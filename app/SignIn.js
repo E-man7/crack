@@ -17,14 +17,12 @@ const SignIn = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigation = useNavigation();
 
-  // Track device information and manage sessions
   const trackDeviceAndSession = async (userId: string, refreshToken: string) => {
     try {
       const deviceId = Device.osBuildId || `${Device.modelId}-${Math.random().toString(36).substring(2, 10)}`;
       const deviceName = Device.modelName || `${Device.brand} ${Device.model}`;
       const deviceType = Device.osName || Platform.OS;
 
-      // Check if device already exists
       const { data: existingDevice, error: fetchError } = await supabase
         .from('user_devices')
         .select('*')
@@ -38,7 +36,6 @@ const SignIn = () => {
       }
 
       if (existingDevice) {
-        // Update existing device record
         await supabase
           .from('user_devices')
           .update({
@@ -49,7 +46,6 @@ const SignIn = () => {
           })
           .eq('id', existingDevice.id);
       } else {
-        // Enforce device limit before adding new device
         await enforceDeviceLimit(userId, async () => {
           await supabase
             .from('user_devices')
@@ -67,7 +63,6 @@ const SignIn = () => {
     }
   };
 
-  // Enforce maximum device limit per user
   const enforceDeviceLimit = async (userId: string, insertCallback: () => Promise<void>) => {
     const { data: existingDevices, error } = await supabase
       .from('user_devices')
@@ -92,7 +87,6 @@ const SignIn = () => {
     await insertCallback();
   };
 
-  // Handle sign-in
   const handleSignIn = async () => {
     if (!selectedSchool || !password || !selectedRole) {
       Alert.alert('Error', 'All fields are required');
@@ -170,111 +164,124 @@ const SignIn = () => {
         />
       </Animated.View>
 
-      <Text style={tw`text-4xl font-bold text-white mb-4`}>Sign In</Text>
-      <Text style={tw`text-lg text-gray-300 mb-8`}>Welcome back to L-Track</Text>
+      {/* Title and Subtitle ABOVE the form */}
+      <Text style={tw`text-4xl font-bold text-white mb-2 text-center`}>Sign In</Text>
+      <Text style={tw`text-lg text-gray-300 mb-6 text-center`}>Welcome back to L-Track</Text>
 
-      {/* School Picker */}
-      <Text style={tw`text-white self-start mb-2 ml-1 text-base`}>School</Text>
-      <View style={tw`w-full border border-gray-500 rounded-full mb-5 bg-gray-800 overflow-hidden`}>
-        <Picker
-          selectedValue={selectedSchool}
-          onValueChange={setSelectedSchool}
-          style={tw`h-14 text-white text-base`}
-          dropdownIconColor="#ffffff"
-          dropdownIconRippleColor="#3b82f6"
-          mode="dropdown"
-          itemStyle={styles.pickerItem}
-        >
-          <Picker.Item label="Select School" value="" />
-          <Picker.Item label="School A" value="school_a" />
-          <Picker.Item label="School B" value="school_b" />
-        </Picker>
-      </View>
+      {/* Add a little space between subtitle and form */}
+      <View style={{ height: 26 }} />
 
-      {/* Role Picker */}
-      <Text style={tw`text-white self-start mb-2 ml-1 text-base`}>Teacher/Parent</Text>
-      <View style={tw`w-full border border-gray-500 rounded-full mb-5 bg-gray-800 overflow-hidden`}>
-        <Picker
-          selectedValue={selectedRole}
-          onValueChange={setSelectedRole}
-          style={tw`h-14 text-white text-base`}
-          dropdownIconColor="#ffffff"
-          dropdownIconRippleColor="#3b82f6"
-          mode="dropdown"
-          itemStyle={styles.pickerItem}
-        >
-          <Picker.Item label="Select Role" value="" />
-          <Picker.Item label="Teacher" value="teacher" />
-          <Picker.Item label="Parent" value="parent" />
-        </Picker>
-      </View>
-
-      {/* Admission Number Input (for Parents) */}
-      {selectedRole === 'parent' && (
-        <>
-          <Text style={tw`text-white self-start mb-2 ml-1 text-base`}>Admission Number</Text>
-          <TextInput
-            style={tw`w-full border border-gray-500 rounded-full p-5 text-base text-white mb-5 bg-gray-800`}
-            placeholder="Enter Admission Number"
-            value={adm_no}
-            onChangeText={setAdmNo}
-            placeholderTextColor="#888888"
-          />
-        </>
-      )}
-
-      {/* TSC Number Input (for Teachers) */}
-      {selectedRole === 'teacher' && (
-        <>
-          <Text style={tw`text-white self-start mb-2 ml-1 text-base`}>TSC Number</Text>
-          <TextInput
-            style={tw`w-full border border-gray-500 rounded-full p-5 text-base text-white mb-5 bg-gray-800`}
-            placeholder="Enter TSC Number"
-            value={tsc_number}
-            onChangeText={setTscNumber}
-            placeholderTextColor="#888888"
-          />
-        </>
-      )}
-
-      {/* Password Input */}
-      <Text style={tw`text-white self-start mb-2 ml-1 text-base`}>Password *</Text>
-      <View style={tw`w-full border border-gray-500 rounded-full flex-row items-center mb-2 bg-gray-800`}>
-        <TextInput
-          style={tw`flex-1 p-5 text-base text-white`}
-          placeholder={password ? '' : 'Enter Password *'}
-          secureTextEntry={!passwordVisible}
-          value={password}
-          onChangeText={setPassword}
-          placeholderTextColor="#888888"
-        />
-        <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)}>
-          <Text style={tw`text-blue-400 font-bold px-5 text-base`}>{passwordVisible ? 'Hide' : 'Show'}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Forgot Password Link */}
-      <TouchableOpacity 
-        style={tw`w-full items-end mb-4`}
-        onPress={() => navigation.navigate('ForgotPassword')}
+      {/* Floating Form Container */}
+      <Animated.View
+        entering={FadeIn.delay(200).duration(600)}
+        style={[
+          tw`w-full bg-white rounded-2xl p-6 mb-4`,
+          styles.shadow,
+          styles.floatingForm // add floating effect
+        ]}
       >
-        <Text style={tw`text-blue-400 font-bold`}>Forgot Password?</Text>
-      </TouchableOpacity>
+        {/* --- Form fields only, no title/subtitle here --- */}
+        {/* School Picker */}
+        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>School</Text>
+        <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
+          <Picker
+            selectedValue={selectedSchool}
+            onValueChange={setSelectedSchool}
+            style={tw`h-14 text-gray-900 text-base`}
+            dropdownIconColor="#6b7280"
+            dropdownIconRippleColor="#3b82f6"
+            mode="dropdown"
+          >
+            <Picker.Item label="Select School" value="" />
+            <Picker.Item label="School A" value="school_a" />
+            <Picker.Item label="School B" value="school_b" />
+          </Picker>
+        </View>
 
-      {/* Sign In Button */}
-      <TouchableOpacity
-        style={[tw`w-full bg-blue-600 rounded-full py-5 mb-5`, isSubmitting && tw`opacity-50`]}
-        onPress={handleSignIn}
-        disabled={isSubmitting}
-      >
-        {isSubmitting ? (
-          <ActivityIndicator color="white" size="large" />
-        ) : (
-          <Text style={tw`text-white text-center text-lg font-bold`}>Sign In</Text>
+        {/* Role Picker */}
+        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Teacher/Parent</Text>
+        <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
+          <Picker
+            selectedValue={selectedRole}
+            onValueChange={setSelectedRole}
+            style={tw`h-14 text-gray-900 text-base`}
+            dropdownIconColor="#6b7280"
+            dropdownIconRippleColor="#3b82f6"
+            mode="dropdown"
+          >
+            <Picker.Item label="Select Role" value="" />
+            <Picker.Item label="Teacher" value="teacher" />
+            <Picker.Item label="Parent" value="parent" />
+          </Picker>
+        </View>
+
+        {/* Admission Number Input (for Parents) */}
+        {selectedRole === 'parent' && (
+          <>
+            <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Admission Number</Text>
+            <TextInput
+              style={tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`}
+              placeholder="Enter Admission Number"
+              value={adm_no}
+              onChangeText={setAdmNo}
+              placeholderTextColor="#9ca3af"
+            />
+          </>
         )}
-      </TouchableOpacity>
 
-      {/* Sign Up Link */}
+        {/* TSC Number Input (for Teachers) */}
+        {selectedRole === 'teacher' && (
+          <>
+            <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>TSC Number</Text>
+            <TextInput
+              style={tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`}
+              placeholder="Enter TSC Number"
+              value={tsc_number}
+              onChangeText={setTscNumber}
+              placeholderTextColor="#9ca3af"
+            />
+          </>
+        )}
+
+        {/* Password Input */}
+        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Password *</Text>
+        <View style={tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`}>
+          <TextInput
+            style={tw`flex-1 px-5 py-4 text-base text-gray-900`}
+            placeholder={password ? '' : 'Enter Password *'}
+            secureTextEntry={!passwordVisible}
+            value={password}
+            onChangeText={setPassword}
+            placeholderTextColor="#9ca3af"
+          />
+          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)}>
+            <Text style={tw`text-blue-600 font-bold px-5 text-base`}>{passwordVisible ? 'Hide' : 'Show'}</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Forgot Password Link */}
+        <TouchableOpacity
+          style={tw`w-full items-end mb-6`}
+          onPress={() => navigation.navigate('ForgotPassword')}
+        >
+          <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
+        </TouchableOpacity>
+
+        {/* Sign In Button */}
+        <TouchableOpacity
+          style={[tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]}
+          onPress={handleSignIn}
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color="white" size="large" />
+          ) : (
+            <Text style={tw`text-white text-center text-lg font-bold`}>Sign In</Text>
+          )}
+        </TouchableOpacity>
+      </Animated.View>
+
+      {/* Sign Up Link (outside the floating container) */}
       <Text style={tw`text-base text-gray-300`}>
         Don't have an account?{' '}
         <Text onPress={() => navigation.navigate('SignUp')} style={tw`text-blue-400 font-bold`}>
@@ -295,13 +302,23 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.2)',
   },
-  pickerItem: {
-    color: '#1f2937',
-    backgroundColor: '#6b7280', // bg-gray-800
+  shadow: {
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 6,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 10,
   },
-  pickerDropdown: {
-    backgroundColor: '#1f2937',
-    borderColor: '#6b7280',
+  floatingForm: {
+    marginTop: -30, // slightly float above center
+    elevation: 16, // extra elevation for floating effect
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
   },
 });
 

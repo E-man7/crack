@@ -1313,7 +1313,7 @@ const AssignmentsScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#49AAAE', // changed from '#f5f5f5' to match Dashboard background
     padding: 15,
   },
   headerContainer: {
@@ -1371,7 +1371,7 @@ const styles = StyleSheet.create({
     padding: 15,
     marginBottom: 15,
     flexDirection: 'row',
-    shadowColor: '#000',
+    shadowColor: '#AEF5F8', // changed from '#000' to match container color
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,

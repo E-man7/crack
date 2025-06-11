@@ -37,7 +37,7 @@ const ProfileScreen = () => {
   const notificationListener = useRef();
   const responseListener = useRef();
 
-  // Request notification permissions
+
   useEffect(() => {
     const requestPermissions = async () => {
       const { status } = await Notifications.requestPermissionsAsync();
@@ -58,7 +58,7 @@ const ProfileScreen = () => {
     };
   }, []);
 
-  // Handle notification when app is in foreground
+  
   useEffect(() => {
     notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
       console.log('Notification received:', notification);
@@ -74,33 +74,23 @@ const ProfileScreen = () => {
     };
   }, []);
 
-  // Schedule lesson reminders
+ 
   useEffect(() => {
     if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused) return;
 
     const scheduleReminders = async () => {
-      // Cancel all existing notifications first
       await Notifications.cancelAllScheduledNotificationsAsync();
-
-      // Schedule new notifications for upcoming lessons
       lessonSchedule.forEach(lesson => {
         const now = new Date();
         const [hours, minutes] = lesson.start_time.split(':').map(Number);
-        
-        // Get the next occurrence of this lesson day
         const lessonDay = getDayNumber(lesson.day);
         const lessonDate = new Date();
-        
-        // Set to next occurrence of this day
         lessonDate.setDate(now.getDate() + ((lessonDay - now.getDay() + 7) % 7));
-        lessonDate.setHours(hours, minutes - 5, 0, 0); // 5 minutes before lesson
-        
-        // If the time has already passed today, schedule for next week
+        lessonDate.setHours(hours, minutes - 5, 0, 0);
         if (lessonDate < now) {
           lessonDate.setDate(lessonDate.getDate() + 7);
         }
 
-        // Schedule notification
         Notifications.scheduleNotificationAsync({
           content: {
             title: 'Upcoming Lesson',
@@ -110,7 +100,7 @@ const ProfileScreen = () => {
           },
           trigger: {
             date: lessonDate,
-            repeats: true, // Repeat weekly
+            repeats: true,
           },
         });
       });
@@ -210,7 +200,7 @@ const ProfileScreen = () => {
     fetchUserSession();
   }, []);
 
-  // Fetch teacher data
+ 
   useEffect(() => {
     if (!tscNumber) return;
 
@@ -294,7 +284,6 @@ const ProfileScreen = () => {
     }
   }, [userType]);
 
-  // Fetch subject performance
   useEffect(() => {
     if (!selectedSubject || !teacher?.class_teacher) return;
 
@@ -453,14 +442,96 @@ const ProfileScreen = () => {
     Alert.alert('Success', 'Profile picture updated successfully!');
   };
 
+  // Dynamic styles based on light mode
+  const dynamicStyles = StyleSheet.create({
+    container: {
+      flex: 1,
+      fontFamily: 'CaliforniaFB',
+      backgroundColor: '#49AAAE',
+    },
+    safeArea: {
+      flex: 1,
+      fontFamily: 'CaliforniaFB',
+      backgroundColor: 'transparent',
+    },
+    profileSection: {
+      backgroundColor: '#037f8c',
+    },
+    header: {
+      fontSize: 20,
+      marginBottom: 12,
+      color: '#037f8c',
+      fontFamily: 'CaliforniaFB',
+      letterSpacing: 0.3,
+      position: 'relative',
+      paddingBottom: 8,
+      borderBottomWidth: 2,
+      borderBottomColor: 'rgba(3, 127, 140, 0.3)',
+    },
+    label: {
+      color: '#FFF',
+      fontSize: 16,
+      marginBottom: 6,
+      fontFamily: 'CaliforniaFB',
+    },
+    value: {
+      color: '#FFF',
+      fontFamily: 'CaliforniaFB',
+      fontSize: 20,
+      fontWeight: '800',
+    },
+    welcomeText: {
+      color: '#FFF',
+      fontSize: 17,
+      fontFamily: 'CaliforniaFB',
+      textAlign: 'left',
+      lineHeight: 26,
+    },
+    scheduleSection: {
+      backgroundColor: '#FFFFFF',
+    },
+    analysisSection: {
+      backgroundColor: '#FFFFFF',
+    },
+    lessonItem: {
+      backgroundColor: 'rgba(255,255,255,0.95)',
+      borderLeftColor: '#037f8c',
+    },
+    notificationCardTitle: {
+      color: '#037f8c',
+      fontSize: 18,
+      marginBottom: 8,
+      fontFamily: 'CaliforniaFB',
+      letterSpacing: 0.3,
+    },
+    notificationCardText: {
+      color: '#555',
+      fontSize: 14,
+      fontFamily: 'CaliforniaFB',
+      lineHeight: 20,
+    },
+    announcementCardContainer: {
+      backgroundColor: '#FFFFFF',
+      borderRadius: 20,
+      padding: 18,
+      marginBottom: 16,
+      marginHorizontal: 4,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.15,
+      shadowRadius: 8,
+      elevation: 5,
+    },
+  });
+
   // Render functions
   const renderLessonItem = ({ item }) => (
-    <View style={styles.lessonItem}>
+    <View style={[styles.lessonItem, dynamicStyles.lessonItem]}>
       <View style={styles.lessonHeader}>
-        <Text style={styles.lessonDay}>{item.day}</Text>
-        <Text style={styles.lessonSubject}>{item.subject}</Text>
+        <Text style={[styles.lessonDay, { color: '#037f8c' }]}>{item.day}</Text>
+        <Text style={[styles.lessonSubject, { color: '#333' }]}>{item.subject}</Text>
       </View>
-      <Text style={styles.lessonTime}>{item.start_time} - {item.end_time}</Text>
+      <Text style={[styles.lessonTime, { color: '#666' }]}>{item.start_time} - {item.end_time}</Text>
     </View>
   );
 
@@ -500,9 +571,56 @@ const ProfileScreen = () => {
     }
   };
 
+  const renderScheduleSection = () => (
+    <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+      <View style={styles.sectionHeader}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+            onPress={() => navigation.navigate('Home')}
+          >
+            Lesson Schedule
+          </Text>
+          <Icon name="calendar-today" size={22} color="#037f8c" style={{ marginLeft: 8 }} />
+        </View>
+        <View style={styles.reminderToggleContainer}>
+          <Text style={[styles.reminderToggleText, { color: '#037f8c' }]}>Reminders</Text>
+          {loadingPreferences ? (
+            <ActivityIndicator size="small" color="#037f8c" />
+          ) : (
+            <Switch
+              value={lessonRemindersEnabled}
+              onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
+              trackColor={{ false: "#767577", true: "#81b0ff" }}
+              thumbColor={lessonRemindersEnabled ? "#037f8c" : "#f4f3f4"}
+              ios_backgroundColor="#3e3e3e"
+            />
+          )}
+        </View>
+      </View>
+      {/* Underline below header */}
+      <View style={{ height: 2, backgroundColor: 'rgba(3, 127, 140, 0.3)', width: 150, marginBottom: 21, borderRadius: 1 }} />
+      
+      {scheduleLoading ? (
+        <ActivityIndicator size="small" color="#037f8c" />
+      ) : scheduleError ? (
+        <Text style={[styles.errorText, { color: '#FF6B6B' }]}>Error loading schedule: {scheduleError}</Text>
+      ) : lessonSchedule.length > 0 ? (
+        <View style={styles.scheduleList}>
+          {lessonSchedule.map((item) => (
+            <View key={`${item.day}-${item.start_time}-${item.subject}`}>
+              {renderLessonItem({ item })}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={[styles.value, dynamicStyles.value]}>No lesson schedule found</Text>
+      )}
+    </View>
+  );
+
   const renderSubjectAnalysis = () => {
     if (!teacher?.class_teacher) return null;
-  
+
     const chartData = {
       labels: subjectPerformance.map(item => item.period),
       datasets: [{
@@ -511,15 +629,29 @@ const ProfileScreen = () => {
         strokeWidth: 2
       }]
     };
-  
+
     return (
-      <View style={styles.analysisSection}>
-        <Text style={styles.header}>Subject Performance Analysis</Text>
+      <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' }}>
+          <Text style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+            onPress={() => navigation.navigate('Home')}
+          >
+            Subject Performance Analysis
+          </Text>
+          <Icon name="show-chart" size={22} color="#037f8c" style={{ marginLeft: 8 }} />
+        </View>
+        {/* Underline below header */}
+        <View style={{ height: 2, backgroundColor: 'rgba(3, 127, 140, 0.3)', width: 250, marginBottom: 12, borderRadius: 1 }} />
+        
         <View style={styles.subjectPickerContainer}>
-          <Text style={styles.pickerLabel}>Select Subject:</Text>
+          <Text style={[styles.pickerLabel, { color: '#037f8c' }]}>Select Subject:</Text>
           <Picker
             selectedValue={selectedSubject}
-            style={styles.subjectPicker}
+            style={[
+              styles.subjectPicker,
+              { color: '#037f8c', backgroundColor: '#FFFFFF' } // dark green text
+            ]}
+            dropdownIconColor="#037f8c" // <-- set dropdown icon color here
             onValueChange={(itemValue) => setSelectedSubject(itemValue)}
             mode="dropdown"
           >
@@ -531,7 +663,7 @@ const ProfileScreen = () => {
         </View>
   
         {analysisLoading ? (
-          <ActivityIndicator size="small" color="#FFF" />
+          <ActivityIndicator size="small" color="#037f8c" />
         ) : subjectPerformance.length > 0 ? (
           <View style={styles.chartContainer}>
             <LineChart
@@ -567,7 +699,7 @@ const ProfileScreen = () => {
                 backgroundColor: '#FFFFFF'
               }}
             />
-            <Text style={styles.chartNote}>
+            <Text style={[styles.chartNote, { color: '#037f8c' }]}>
               {selectedSubject === randomSubject ? (
                 <>
                   Today's featured subject: <Text style={{fontWeight: 'bold'}}>{selectedSubject}</Text> in {teacher.class_teacher}
@@ -580,7 +712,7 @@ const ProfileScreen = () => {
             </Text>
           </View>
         ) : selectedSubject ? (
-          <Text style={styles.value}>
+          <Text style={[styles.value, dynamicStyles.value]}>
             {selectedSubject === randomSubject ? (
               `No performance data available for today's featured subject: ${selectedSubject}`
             ) : (
@@ -588,62 +720,55 @@ const ProfileScreen = () => {
             )}
           </Text>
         ) : (
-          <Text style={styles.value}>Please select a subject to view performance</Text>
+          <Text style={[styles.value, dynamicStyles.value]}>Please select a subject to view performance</Text>
         )}
       </View>
     );
   };
 
-  const renderScheduleSection = () => (
-    <View style={styles.scheduleSection}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.header}>Lesson Schedule</Text>
-        <View style={styles.reminderToggleContainer}>
-          <Text style={styles.reminderToggleText}>Reminders</Text>
-          {loadingPreferences ? (
-            <ActivityIndicator size="small" color="#037f8c" />
-          ) : (
-            <Switch
-              value={lessonRemindersEnabled}
-              onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
-              trackColor={{ false: "#767577", true: "#81b0ff" }}
-              thumbColor={lessonRemindersEnabled ? "#037f8c" : "#f4f3f4"}
-              ios_backgroundColor="#3e3e3e"
-            />
-          )}
-        </View>
-      </View>
-      
-      {scheduleLoading ? (
-        <ActivityIndicator size="small" color="#FFF" />
-      ) : scheduleError ? (
-        <Text style={styles.errorText}>Error loading schedule: {scheduleError}</Text>
-      ) : lessonSchedule.length > 0 ? (
-        <View style={styles.scheduleList}>
-          {lessonSchedule.map((item) => (
-            <View key={`${item.day}-${item.start_time}-${item.subject}`}>
-              {renderLessonItem({ item })}
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.value}>No lesson schedule found</Text>
-      )}
-    </View>
-  );
+  // Fetch user session
+  useEffect(() => {
+    const fetchUserSession = async () => {
+      try {
+        if (!supabase) {
+          throw new Error('Supabase client is not initialized');
+        }
+
+        const { data: { user }, error } = await supabase.auth.getUser();
+        if (error) throw error;
+
+        if (user) {
+          setTscNumber(user.user_metadata?.tsc_number);
+          setAvatarUrl(user.user_metadata?.avatar_url);
+          setUserType(user.user_metadata?.user_type || 'teacher');
+        }
+      } catch (error) {
+        console.error('Error fetching user session:', error);
+        Alert.alert('Error', 'Failed to load user session. Please try again later.');
+      }
+    };
+
+    fetchUserSession();
+  }, []);
 
   return (
-    <LinearGradient colors={['#49AAAE', '#AEF5F8']} style={styles.container}>
-      <StatusBar backgroundColor="#037f8c" barStyle="light-content" />
-      <SafeAreaView style={styles.safeArea}>
-        {/* Add Welcome Message Here */}
+    <LinearGradient 
+      colors={['#49AAAE', '#AEF5F8']} 
+      style={[styles.container, dynamicStyles.container]}
+    >
+      <StatusBar 
+        backgroundColor="#037f8c"
+        barStyle="dark-content"
+      />
+      <SafeAreaView style={[styles.safeArea, dynamicStyles.safeArea]}>
+        {/* Welcome Message */}
         <View style={styles.welcomeContainer}>
-          <Text style={styles.welcomeText}>
+          <Text style={[styles.welcomeText, dynamicStyles.welcomeText]}>
             Welcome Back Teacher <Text style={styles.teacherName}>{teacher?.name?.split(' ')[0] || ''}</Text>, Ready to inspire?
           </Text>
         </View>
 
-        <View style={styles.profileSection}>  
+        <View style={[styles.profileSection, dynamicStyles.profileSection]}>  
           {loading ? (
             <ActivityIndicator size="small" color="#FFF" />
           ) : (
@@ -670,7 +795,10 @@ const ProfileScreen = () => {
                 </View>
               </TouchableOpacity>
               <View style={styles.infoContainer}>
-                {renderProfileInfo()}
+                {/* Pass dynamic label/value color */}
+                <Text style={[styles.label, dynamicStyles.label]}>Name: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.name || 'N/A'}</Text></Text>
+                <Text style={[styles.label, dynamicStyles.label]}>TSC No: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.tsc_number || 'N/A'}</Text></Text>
+                <Text style={[styles.label, dynamicStyles.label]}>Class Teacher: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.class_teacher || 'N/A'}</Text></Text>
               </View>
             </View>
           )}
@@ -683,12 +811,27 @@ const ProfileScreen = () => {
             <>
               {userType === 'teacher' && (
                 <>
-                  {renderScheduleSection()}
-                  {renderSubjectAnalysis()}
+                  <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+                    {renderScheduleSection()}
+                  </View>
+                  <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+                    {renderSubjectAnalysis()}
+                  </View>
                 </>
               )}
-              <View style={styles.announcementCardContainer}>
-                {renderNotificationCard()}
+              <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Notifications')}
+                >
+                  <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+                    {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
+                  </Text>
+                  <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+                    {userType === 'teacher' 
+                      ? 'Click here to send notifications to students or classes.'
+                      : 'Click here to view school announcements.'}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </>
           )}
@@ -760,12 +903,17 @@ const styles = StyleSheet.create({
     fontFamily: 'CaliforniaFB',
   },
   headerContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
     padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: 15,
-    borderBottomColor: 'rgba(44, 62, 80, 0.1)',
-    backgroundColor: 'transparent',
+  },
+  darkModeToggle: {
+    position: 'absolute',
+    right: 20,
+    top: 10,
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
   dashboardHeader: {
     fontSize: 26,
@@ -932,8 +1080,8 @@ const styles = StyleSheet.create({
   subjectPicker: {
     flex: 1,
     height: 50,
-    color: '#037f8c',
-    backgroundColor: 'transparent',
+    color: '#006400',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     fontFamily: 'CaliforniaFB',
   },

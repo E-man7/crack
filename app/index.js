@@ -1,13 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
 import AppNavigator from './AppNavigator';
 import { UserProvider } from './context/UserContext';
 
+const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
+
 export default function App() {
   const [showNavigator, setShowNavigator] = useState(false);
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    progress.value = withRepeat(
+      withTiming(1, { duration: 8000 }),
+      -1,
+      true
+    );
+  }, []);
 
   if (showNavigator) {
     return (
@@ -17,9 +28,28 @@ export default function App() {
     );
   }
 
+  const gradientColors = [
+    interpolateColor(
+      progress.value,
+      [0, 1],
+      ['#205072', '#1a4369']
+    ),
+    interpolateColor(
+      progress.value,
+      [0, 1],
+      ['#1D5FA3', '#1a4b8a']
+    ),
+    interpolateColor(
+      progress.value,
+      [0, 1],
+      ['#143865', '#0e2a4a']
+    )
+  ];
+
   return (
-    <LinearGradient
-      colors={['#0E294A', '#1C6EB6', '#6EA4D8']} // Your brand colors as gradient
+    <AnimatedGradient
+      colors={gradientColors}
+      locations={[0, 0.5, 1]}
       start={{ x: 0.5, y: 0 }}
       end={{ x: 0.5, y: 1 }}
       style={styles.container}
@@ -45,7 +75,7 @@ export default function App() {
           <Text style={styles.buttonText}>Get Started</Text>
         </TouchableOpacity>
       </Animated.View>
-    </LinearGradient>
+    </AnimatedGradient>
   );
 }
 

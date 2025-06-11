@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase } from '../supabase'; // Make sure this path is correct
-
+import { supabase } from '../supabase';
 const UserContext = createContext();
 
 export const UserProvider = ({ children }) => {
@@ -18,12 +17,11 @@ export const UserProvider = ({ children }) => {
     setError(null);
 
     try {
-      // First verify supabase is initialized
       if (!supabase) {
         throw new Error('Supabase client is not initialized');
       }
 
-      // Get authenticated user
+    
       const { data: { user: authUser }, error: sessionError } = await supabase.auth.getUser();
       if (sessionError) throw sessionError;
 
@@ -31,7 +29,7 @@ export const UserProvider = ({ children }) => {
 
       if (!authUser) throw new Error('User not authenticated');
 
-      // Fetch user details
+  
       const { data: userData, error: userError } = await supabase
         .from('users')
         .select('*')
@@ -44,7 +42,7 @@ export const UserProvider = ({ children }) => {
       console.log('User Data:', userData);
       setUser(userData);
 
-      // Fetch teacher details using TSC number
+  
       if (userData?.tsc_number) {
         const { data: teacherData, error: teacherError } = await supabase
           .from('teachers')

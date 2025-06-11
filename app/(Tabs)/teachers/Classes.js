@@ -266,7 +266,7 @@ const ClassesTab = () => {
     return (
       <View style={[
         styles.studentAvatar, 
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: '#5D3FD3' }
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: '#0984e3' }
       ]}>
         <MaterialIcons name="person" size={size / 2} color="#fff" />
       </View>
@@ -409,7 +409,7 @@ const ClassesTab = () => {
       <MaterialCommunityIcons 
         name={selectedClass === item ? 'account-group' : 'account-group-outline'} 
         size={24} 
-        color={teacherClass === item ? '#fff' : '#5D3FD3'} 
+        color={teacherClass === item ? '#fff' : '#0984e3'} 
       />
       <Text style={[
         styles.classText,
@@ -423,7 +423,7 @@ const ClassesTab = () => {
   const renderAttendanceSection = () => (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <MaterialIcons name="calendar-today" size={20} color="#5D3FD3" />
+        <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
         <Text style={styles.cardTitle}>Attendance</Text>
         <Picker
           selectedValue={attendanceFilter}
@@ -432,7 +432,7 @@ const ClassesTab = () => {
             setAttendanceFilter(itemValue);
             fetchStudentDetails(selectedStudent.adm_no);
           }}
-          dropdownIconColor="#5D3FD3"
+          dropdownIconColor="#0984e3"
         >
           <Picker.Item label="Today" value="today" />
           <Picker.Item label="Last Week" value="week" />
@@ -476,7 +476,7 @@ const ClassesTab = () => {
   const renderReportsSection = () => (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <MaterialIcons name="description" size={20} color="#5D3FD3" />
+        <MaterialIcons name="description" size={20} color="#0984e3" />
         <Text style={styles.cardTitle}>Reports</Text>
       </View>
       {studentDetails.reports.length > 0 ? (
@@ -499,7 +499,7 @@ const ClassesTab = () => {
   const renderAcademicPerformance = () => (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <MaterialIcons name="assessment" size={20} color="#5D3FD3" />
+        <MaterialIcons name="assessment" size={20} color="#0984e3" />
         <Text style={styles.cardTitle}>Academic Performance</Text>
       </View>
       {studentDetails.scores.length > 0 ? (
@@ -582,7 +582,7 @@ const ClassesTab = () => {
             )}
           </View>
           <View style={styles.searchContainer}>
-            <MaterialIcons name="search" size={20} color="#888" style={styles.searchIcon} />
+            <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search students..."
@@ -611,7 +611,12 @@ const ClassesTab = () => {
                 {renderAvatar(item)}
                 <View style={styles.studentInfo}>
                   <Text style={styles.studentName}>{item.name}</Text>
-                  <Text style={styles.studentAdmNo}>{item.adm_no}</Text>
+                  <Text style={[
+                    styles.studentAdmNo,
+                    selectedStudent?.adm_no === item.adm_no && { color: '#fff' } // Force white when selected
+                  ]}>
+                    {item.adm_no}
+                  </Text>
                 </View>
                 <MaterialIcons name="chevron-right" size={24} color="#888" />
               </TouchableOpacity>
@@ -676,7 +681,7 @@ const ClassesTab = () => {
                     setSelectedTerm(itemValue);
                     fetchStudentDetails(selectedStudent.adm_no);
                   }}
-                  dropdownIconColor="#5D3FD3"
+                  dropdownIconColor="#0984e3"
                 >
                   <Picker.Item label="Term 1" value="Term 1" />
                   <Picker.Item label="Term 2" value="Term 2" />
@@ -693,7 +698,7 @@ const ClassesTab = () => {
           {displayOption === 'fees' && teacherClass === selectedClass && (
             <View style={styles.card}>
               <View style={styles.cardHeader}>
-                <MaterialIcons name="attach-money" size={20} color="#5D3FD3" />
+                <MaterialIcons name="attach-money" size={20} color="#0984e3" />
                 <Text style={styles.cardTitle}>Fees Information</Text>
               </View>
               {studentDetails.fees.length > 0 ? (
@@ -750,7 +755,7 @@ const ClassesTab = () => {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Mark Attendance</Text>
             <TouchableOpacity onPress={() => setShowAttendanceModal(false)}>
-              <MaterialIcons name="close" size={24} color="#333" />
+              <MaterialIcons name="close" size={24} color="#0984e3" />
             </TouchableOpacity>
           </View>
 
@@ -761,7 +766,7 @@ const ClassesTab = () => {
               onPress={() => setShowDatePicker(true)}
             >
               <Text>{attendanceDate.toDateString()}</Text>
-              <MaterialIcons name="calendar-today" size={20} color="#5D3FD3" />
+              <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
             </TouchableOpacity>
             {showDatePicker && (
               <DateTimePicker
@@ -779,7 +784,7 @@ const ClassesTab = () => {
               selectedValue={attendanceSession}
               style={styles.sessionPicker}
               onValueChange={(itemValue) => setAttendanceSession(itemValue)}
-              dropdownIconColor="#5D3FD3"
+              dropdownIconColor="#0984e3"
             >
               <Picker.Item label="Morning" value="Morning" />
               <Picker.Item label="Afternoon" value="Afternoon" />
@@ -900,7 +905,8 @@ const ClassesTab = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#49AAAE', // changed to match Dashboard background
+    padding: 15,
   },
   header: {
     padding: 16,
@@ -908,6 +914,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
     elevation: 2,
+    borderRadius: 16, // Added for rounded corners
+    margin: 12,       // Added to match card spacing
+    marginBottom: 0,  // Prevent double spacing with next card
   },
   title: {
     fontSize: 22,
@@ -938,6 +947,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 3,
+    width: '96%',           // Make section width consistent with cards
+    alignSelf: 'center',    // Center the section horizontally
   },
   classHeader: {
     flexDirection: 'row',
@@ -952,7 +963,7 @@ const styles = StyleSheet.create({
   markAttendanceButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#6f42c1',
+    backgroundColor: '#0984e3', // changed from #6f42c1
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -986,10 +997,10 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   selectedItem: {
-    backgroundColor: '#6f42c1',
+    backgroundColor: '#0984e3',
   },
   teacherClassItem: {
-    backgroundColor: '#6f42c1',
+    backgroundColor: '#0984e3', 
     borderWidth: 1,
     borderColor: '#5a32a3',
   },
@@ -1013,7 +1024,7 @@ const styles = StyleSheet.create({
   },
   searchIcon: {
     marginRight: 8,
-    color: '#6c757d',
+    color: '#0984e3',
   },
   searchInput: {
     flex: 1,
@@ -1058,6 +1069,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8f9fa',
     paddingHorizontal: 12,
+    width: '96%',
+    alignSelf: 'center',
+    borderRadius: 10,
   },
   studentHeader: {
     flexDirection: 'row',
@@ -1098,7 +1112,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   activeTab: {
-    backgroundColor: '#6f42c1',
+    backgroundColor: '#0984e3',
   },
   tabText: {
     fontSize: 14,
@@ -1128,6 +1142,8 @@ const styles = StyleSheet.create({
     elevation: 1,
     borderWidth: 1,
     borderColor: '#e9ecef',
+    width: '96%',          
+    alignSelf: 'center',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -1225,7 +1241,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    marginHorizontal: 'auto', // Centers the badge in its cell
+    marginHorizontal: 'auto',
     elevation: 1,
   },
   gradeText: {
@@ -1381,8 +1397,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   selectedOption: {
-    backgroundColor: '#6f42c1',
-    borderColor: '#6f42c1',
+    backgroundColor: '#0984e3',
+    borderColor: '#0984e3',    
   },
   selectedOptionAbsent: {
     backgroundColor: '#dc3545',
@@ -1393,8 +1409,8 @@ const styles = StyleSheet.create({
     borderColor: '#ffc107',
   },
   selectedOptionExcused: {
-    backgroundColor: '#6f42c1',
-    borderColor: '#6f42c1',
+    backgroundColor: '#0984e3',
+    borderColor: '#0984e3', 
   },
   optionText: {
     color: '#495057',
@@ -1437,7 +1453,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 12,
     borderRadius: 6,
-    backgroundColor: '#6f42c1',
+    backgroundColor: '#0984e3',
     alignItems: 'center',
     elevation: 2,
   },
