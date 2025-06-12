@@ -6,7 +6,6 @@ const ThemeContext = createContext();
 export const ThemeProvider = ({ children, userId }) => {
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  // Load preference from Supabase
   useEffect(() => {
     if (!userId) return;
     const fetchPreference = async () => {
@@ -20,7 +19,6 @@ export const ThemeProvider = ({ children, userId }) => {
     fetchPreference();
   }, [userId]);
 
-  // Save preference to Supabase
   const toggleDarkMode = async () => {
     const newMode = !isDarkMode;
     setIsDarkMode(newMode);

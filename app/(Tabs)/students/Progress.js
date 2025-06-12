@@ -535,7 +535,7 @@ const ProgressScreen = () => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#4A6FA5" />
+        <ActivityIndicator size="large" color="#fff" /> {/* Changed to white */}
         <Text style={styles.loadingText}>Loading {selectedTerm} data...</Text>
       </View>
     );
@@ -552,13 +552,13 @@ const ProgressScreen = () => {
               style={styles.iconButton}
               onPress={() => setIsDownloadModalVisible(true)}
             >
-              <Icon name="download" size={24} color="#4A6FA5" />
+              <Icon name="download" size={24} color="#fff" />
             </TouchableOpacity>
             <TouchableOpacity 
               style={styles.iconButton}
               onPress={() => setIsTargetModalVisible(true)}
             >
-              <Icon name="flag" size={24} color="#4A6FA5" />
+              <Icon name="flag" size={24} color="#fff" />
             </TouchableOpacity>
           </View>
         </View>
@@ -736,7 +736,7 @@ const ProgressScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FA',
+    backgroundColor: '#037f8c', // Changed from '#F5F7FA' to '#037f8c'
     paddingHorizontal: 16,
     paddingTop: Platform.OS === 'ios' ? 50 : 20,
   },
@@ -744,12 +744,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F7FA',
+    backgroundColor: '#037f8c', // Changed from '#F5F7FA' to '#037f8c'
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#4A6FA5',
+    color: '#fff', // Changed from '#4A6FA5' to white
   },
   headerContainer: {
     flexDirection: 'row',
@@ -761,7 +761,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#2C3E50',
+    color: '#fff', // Changed from '#2C3E50' to white
     marginLeft: 145,
   },
   headerActions: {
@@ -777,7 +777,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#7F8C8D',
+    color: '#fff', // Changed from '#7F8C8D' to white
     marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 0.5,

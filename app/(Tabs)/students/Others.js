@@ -127,7 +127,6 @@ const ExtracurricularScreen = () => {
         <View style={styles.menuButtonPlaceholder} />
       </View>
 
-      {/* Rest of the content remains the same */}
       <Text style={styles.subHeader}>Your Extracurriculars</Text>
       
       <View style={styles.table}>
@@ -249,7 +248,7 @@ const styles = StyleSheet.create({
     padding: 5,
   },
   menuButtonPlaceholder: {
-    width: 28, // Same as menu icon for balance
+    width: 28, 
   },
   header: {
     fontSize: 24,
@@ -281,7 +280,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    backgroundColor: '#0A71F2',
+    backgroundColor: '#037f8c',
     padding: 40,
     borderRadius: 8,
     marginBottom: 30,
