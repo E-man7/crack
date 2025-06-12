@@ -32,7 +32,7 @@ const TabNavigator = () => {
 
             return <Ionicons name={iconName} size={size} color={color} />;
           },
-          tabBarActiveTintColor: 'black',
+          tabBarActiveTintColor: '#0984e3',
           tabBarInactiveTintColor: 'gray',
           tabBarLabelStyle: {
             fontSize: 14,

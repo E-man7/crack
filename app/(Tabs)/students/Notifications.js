@@ -26,8 +26,10 @@ const NotificationsScreen = () => {
   const [prevNotificationCount, setPrevNotificationCount] = useState(0);
 
   const fetchData = async () => {
+    setLoading(false);
+    setRefreshing(false);
     try {
-      setRefreshing(true);
+      setRefreshing(false);
       
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -166,7 +168,7 @@ const NotificationsScreen = () => {
           <MaterialIcons 
             name={notification.is_important ? 'error' : 'notifications'} 
             size={24} 
-            color={notification.is_important ? '#FF5252' : '#037f8c'} 
+            color={notification.is_important ? '#FF5252' : '#0984e3'} // changed from #037f8c to #0984e3
           />
         </View>
         <Text style={styles.notificationTitle}>{notification.title}</Text>
@@ -338,28 +340,28 @@ const NotificationsScreen = () => {
 const toastConfig = {
   success: ({ text1, text2, props, ...rest }) => (
     <View style={styles.toastSuccess}>
-      <MaterialIcons name="check-circle" size={24} color="white" />
+      <MaterialIcons name="check-circle" size={24} color="#0984e3" />
       <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1}</Text>
-        <Text style={styles.toastText2}>{text2}</Text>
+        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
+        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
       </View>
     </View>
   ),
   error: ({ text1, text2, props, ...rest }) => (
     <View style={styles.toastError}>
-      <MaterialIcons name="error" size={24} color="white" />
+      <MaterialIcons name="error" size={24} color="#FF5252" />
       <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1}</Text>
-        <Text style={styles.toastText2}>{text2}</Text>
+        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
+        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
       </View>
     </View>
   ),
   info: ({ text1, text2, props, ...rest }) => (
     <View style={styles.toastInfo}>
-      <MaterialIcons name="info" size={24} color="white" />
+      <MaterialIcons name="info" size={24} color="#0984e3" />
       <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1}</Text>
-        <Text style={styles.toastText2}>{text2}</Text>
+        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
+        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
       </View>
     </View>
   ),
@@ -409,10 +411,10 @@ const styles = StyleSheet.create({
   headerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center', // Changed from 'space-between' to 'center'
+    justifyContent: 'center', 
     marginTop: 24,
     marginBottom: 16,
-    position: 'relative', // Add this for absolute positioning of the count
+    position: 'relative', 
   },
   header: {
     fontSize: 24,
@@ -422,14 +424,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   notificationCount: {
-    backgroundColor: '#037f8c',
+    backgroundColor: '#0984e3',
     width: 28,
     height: 28,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    position: 'absolute', // Add absolute positioning
-    right: 0, // Position on the right
+    position: 'absolute',
+    right: 0, 
   },
   notificationCountText: {
     color: 'white',
@@ -477,7 +479,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
     borderLeftWidth: 4,
-    borderLeftColor: '#0984e3', // blue accent
+    borderLeftColor: '#0984e3',
   },
   importantCard: {
     borderLeftColor: '#FF5252',
