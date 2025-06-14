@@ -16,6 +16,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { format } from 'date-fns';
+import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 
 interface Assignment {
   id: string;
@@ -45,7 +46,192 @@ interface AssignmentFile {
   teacher_comments: string | null;
 }
 
+const windowHeight = Dimensions.get('window').height;
+
+const getStyles = (isDarkMode: boolean) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: isDarkMode ? '#181A20' : '#f5f5f5',
+  },
+  listContainer: {
+    padding: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? '#181A20' : '#f5f5f5',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: isDarkMode ? '#BBB' : '#666',
+  },
+  headerContainer: {
+    padding: 16,
+    backgroundColor: isDarkMode ? '#23262F' : '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: {
+    fontSize: 24,
+    fontWeight: '900',
+    color: isDarkMode ? '#0984e3' : '#2C3E50',
+  },
+  assignmentCard: {
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    padding: 18,
+    borderRadius: 12,
+    marginBottom: 18,
+    // Enhanced shadow
+    shadowColor: '#0984e3', // blue shadow for both modes
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8, // higher elevation for Android
+  },
+  assignmentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  assignmentName: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
+    flex: 1,
+  },
+  assignmentDeadline: {
+    fontSize: 14,
+    color: isDarkMode ? '#BBB' : '#666',
+    marginLeft: 8,
+  },
+  assignmentDescription: {
+    fontSize: 14,
+    color: isDarkMode ? '#BBB' : '#444',
+    marginBottom: 8,
+  },
+  assignmentFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  assignmentStatus: {
+    fontSize: 14,
+    color: isDarkMode ? '#BBB' : '#444',
+  },
+  assignmentCategory: {
+    fontSize: 14,
+    color: isDarkMode ? '#0984e3' : '#037f8c',
+    fontWeight: 'bold',
+  },
+  statusSubmitted: {
+    color: '#4CAF50',
+    fontWeight: 'bold',
+  },
+  statusInProgress: {
+    color: '#FFC107',
+    fontWeight: 'bold',
+  },
+  statusNotStarted: {
+    color: '#F44336',
+    fontWeight: 'bold',
+  },
+  modalContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  modalContent: {
+    width: '90%',
+    maxHeight: windowHeight * 0.8,
+    backgroundColor: isDarkMode ? '#23262F' : 'white',
+    borderRadius: 12,
+    padding: 20,
+    // Enhanced shadow for modal
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.30,
+    shadowRadius: 24,
+    elevation: 16,
+  },
+  closeButton: {
+    alignSelf: 'flex-end',
+    padding: 5,
+  },
+  modalHeader: {
+    marginBottom: 20,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: isDarkMode ? '#23262F' : '#eee',
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
+    marginBottom: 8,
+  },
+  modalDeadline: {
+    fontSize: 16,
+    color: isDarkMode ? '#BBB' : '#666',
+  },
+  detailItem: {
+    marginBottom: 15,
+  },
+  detailLabel: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
+    marginBottom: 3,
+  },
+  detailValue: {
+    fontSize: 16,
+    color: isDarkMode ? '#FFF' : '#333',
+  },
+  arrayContainer: {
+    marginTop: 5,
+  },
+  attachmentsSection: {
+    marginTop: 15,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
+    marginBottom: 10,
+  },
+  attachmentItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    backgroundColor: isDarkMode ? '#181A20' : '#f9f9f9',
+    borderRadius: 5,
+    marginBottom: 8,
+  },
+  attachmentInfo: {
+    flex: 1,
+    marginLeft: 10,
+    marginRight: 10,
+  },
+  attachmentText: {
+    color: isDarkMode ? '#FFF' : '#333',
+  },
+  fileSize: {
+    fontSize: 12,
+    color: isDarkMode ? '#BBB' : '#666',
+  },
+});
+
 const AssignmentScreen = () => {
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); // <-- This line is required
+
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -233,7 +419,7 @@ const AssignmentScreen = () => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#037f8c" />
+        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
     );
   }
@@ -300,7 +486,7 @@ const AssignmentScreen = () => {
               style={styles.closeButton}
               onPress={() => setModalVisible(false)}
             >
-              <Icon name="close" size={24} color="#037f8c" />
+              <Icon name="close" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
             </Pressable>
 
             <ScrollView>
@@ -336,7 +522,7 @@ const AssignmentScreen = () => {
                           <Icon 
                             name={getFileIcon(file.file_type)} 
                             size={20} 
-                            color="#037f8c" 
+                            color={isDarkMode ? "#0984e3" : "#037f8c"} 
                           />
                           <View style={styles.attachmentInfo}>
                             <Text style={styles.attachmentText} numberOfLines={1}>
@@ -349,9 +535,9 @@ const AssignmentScreen = () => {
                             )}
                           </View>
                           {fileLoading === file.id ? (
-                            <ActivityIndicator size="small" color="#037f8c" />
+                            <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
                           ) : (
-                            <Icon name="download" size={20} color="#037f8c" />
+                            <Icon name="download" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                           )}
                         </TouchableOpacity>
                       ))}
@@ -370,11 +556,11 @@ const AssignmentScreen = () => {
                             console.error('Failed to open attachment:', err)
                           )}
                         >
-                          <Icon name="insert-drive-file" size={20} color="#037f8c" />
+                          <Icon name="insert-drive-file" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                           <Text style={styles.attachmentText} numberOfLines={1}>
                             Attachment {index + 1}
                           </Text>
-                          <Icon name="download" size={20} color="#037f8c" />
+                          <Icon name="download" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -388,187 +574,5 @@ const AssignmentScreen = () => {
     </View>
   );
 };
-
-const windowHeight = Dimensions.get('window').height;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  listContainer: {
-    padding: 16,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  emptyText: {
-    fontSize: 16,
-    color: '#666',
-  },
-  headerContainer: {
-    padding: 16,
-    backgroundColor: '#f5f5f5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerText: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#2C3E50',
-  },
-  assignmentCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  assignmentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  assignmentName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#037f8c',
-    flex: 1,
-  },
-  assignmentDeadline: {
-    fontSize: 14,
-    color: '#666',
-    marginLeft: 8,
-  },
-  assignmentDescription: {
-    fontSize: 14,
-    color: '#444',
-    marginBottom: 8,
-  },
-  assignmentFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  assignmentStatus: {
-    fontSize: 14,
-    color: '#444',
-  },
-  assignmentCategory: {
-    fontSize: 14,
-    color: '#037f8c',
-    fontWeight: 'bold',
-  },
-  statusSubmitted: {
-    color: '#4CAF50',
-    fontWeight: 'bold',
-  },
-  statusInProgress: {
-    color: '#FFC107',
-    fontWeight: 'bold',
-  },
-  statusNotStarted: {
-    color: '#F44336',
-    fontWeight: 'bold',
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  modalContent: {
-    width: '90%',
-    maxHeight: windowHeight * 0.8,
-    backgroundColor: 'white',
-    borderRadius: 10,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  closeButton: {
-    alignSelf: 'flex-end',
-    padding: 5,
-  },
-  modalHeader: {
-    marginBottom: 20,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#037f8c',
-    marginBottom: 8,
-  },
-  modalDeadline: {
-    fontSize: 16,
-    color: '#666',
-  },
-  detailItem: {
-    marginBottom: 15,
-  },
-  detailLabel: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#037f8c',
-    marginBottom: 3,
-  },
-  detailValue: {
-    fontSize: 16,
-    color: '#333',
-  },
-  arrayContainer: {
-    marginTop: 5,
-  },
-  attachmentsSection: {
-    marginTop: 15,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#037f8c',
-    marginBottom: 10,
-  },
-  attachmentItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    backgroundColor: '#f9f9f9',
-    borderRadius: 5,
-    marginBottom: 8,
-  },
-  attachmentInfo: {
-    flex: 1,
-    marginLeft: 10,
-    marginRight: 10,
-  },
-  attachmentText: {
-    color: '#333',
-  },
-  fileSize: {
-    fontSize: 12,
-    color: '#666',
-  },
-});
 
 export default AssignmentScreen;

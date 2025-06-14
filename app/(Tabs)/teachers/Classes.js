@@ -9,6 +9,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import supabase from '../../supabase';
+import { useTheme } from '../../ThemeContext';
 
 const { width } = Dimensions.get('window');
 
@@ -36,6 +37,601 @@ const ClassesTab = () => {
   const [isMarkingAttendance, setIsMarkingAttendance] = useState(false);
   const [attendanceSession, setAttendanceSession] = useState('Morning');
   const [attendanceFilter, setAttendanceFilter] = useState('today');
+  const { isDarkMode } = useTheme();
+
+  
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
+      padding: 15,
+    },
+    header: {
+      padding: 16,
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+      elevation: 2,
+      borderRadius: 16,
+      margin: 12,
+      marginBottom: 0,
+    },
+    title: {
+      fontSize: 22,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#212529',
+      textAlign: 'center',
+      fontFamily: 'sans-serif-medium',
+    },
+    subtitle: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#6c757d',
+      textAlign: 'center',
+      marginTop: 4,
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? 'rgba(24,26,32,0.7)' : 'rgba(255,255,255,0.7)',
+    },
+    section: {
+      margin: 12,
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      borderRadius: 10,
+      padding: 16,
+      elevation: 12,
+      shadowColor: isDarkMode ? '#000' : '#0984e3',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.35,
+      shadowRadius: 24,
+      width: '96%',
+      alignSelf: 'center',
+    },
+    classHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    attendanceButtonsContainer: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    markAttendanceButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#0984e3',
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      elevation: 2,
+    },
+    markAttendanceButtonText: {
+      color: '#ffffff',
+      marginLeft: 6,
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    sectionTitle: {
+      fontSize: 17,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#343a40',
+      marginBottom: 8,
+    },
+    horizontalList: {
+      paddingVertical: 8,
+    },
+    classItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginRight: 8,
+      minWidth: 100,
+      justifyContent: 'center',
+      elevation: 1,
+    },
+    selectedItem: {
+      backgroundColor: '#0984e3',
+      borderColor: '#0984e3',
+      elevation: 4,
+      shadowOpacity: 0.4,
+    },
+    teacherClassItem: {
+      backgroundColor: '#0984e3',
+      borderWidth: 1,
+      borderColor: '#5a32a3',
+    },
+    classText: {
+      marginLeft: 6,
+      fontSize: 15,
+      fontWeight: '500',
+      color: isDarkMode ? '#FFF' : '#495057',
+    },
+    teacherClassText: {
+      color: '#ffffff',
+    },
+    searchContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#181A20' : '#e3f2fd', // darker in dark mode, lighter blue in light
+      borderRadius: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      marginBottom: 16,
+      borderWidth: 2,
+      borderColor: isDarkMode ? '#0984e3' : '#0984e3',
+      elevation: 3,
+      shadowColor: '#0984e3',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.18,
+      shadowRadius: 6,
+    },
+    searchIcon: {
+      marginRight: 10,
+      color: '#0984e3',
+    },
+    searchInput: {
+      flex: 1,
+      height: 40,
+      color: isDarkMode ? '#FFF' : '#212529',
+      fontSize: 17,
+      fontWeight: '500',
+      backgroundColor: 'transparent',
+      paddingLeft: 0,
+    },
+    listContent: {
+      paddingBottom: 8,
+    },
+    studentItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#23262F' : '#f1f3f5', // lighter in light mode
+      borderRadius: 8,
+      padding: 12,
+      marginBottom: 8,
+      borderWidth: 2, // thicker border
+      borderColor: isDarkMode ? '#343a40' : '#0984e3', // blue border in light mode
+      elevation: 2, // more shadow
+      shadowColor: isDarkMode ? '#000' : '#0984e3',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+    },
+    selectedItem: {
+      backgroundColor: '#0984e3', // strong blue
+      borderColor: '#0984e3',
+      elevation: 4,
+      shadowOpacity: 0.4,
+    },
+    studentName: {
+      fontSize: 15,
+      fontWeight: '600', // bolder
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    studentAdmNo: {
+      fontSize: 13,
+      color: isDarkMode ? '#FFF' : '#6c757d',
+      marginTop: 2,
+    },
+    detailsContainer: {
+      flex: 1,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      paddingHorizontal: 12,
+      width: '96%',
+      alignSelf: 'center',
+      borderRadius: 10,
+    },
+    studentHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      borderRadius: 10,
+      padding: 16,
+      marginVertical: 12,
+      elevation: 12,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      shadowColor: isDarkMode ? '#000' : '#0984e3',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.35,
+      shadowRadius: 24,
+    },
+    studentHeaderInfo: {
+      flex: 1,
+      marginLeft: 12,
+    },
+    studentHeaderName: {
+      fontSize: 18,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    studentHeaderDetails: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#6c757d', // changed to white
+      marginTop: 4,
+    },
+    tabsContainer: {
+      flexDirection: 'row',
+      backgroundColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 8,
+      padding: 2,
+      marginBottom: 12,
+    },
+    tabButton: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 6,
+      alignItems: 'center',
+    },
+    activeTab: {
+      backgroundColor: '#0984e3',
+    },
+    tabText: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: isDarkMode ? '#FFF' : '#6c757d', // changed to white
+    },
+    activeTabText: {
+      color: '#ffffff',
+    },
+    pickerContainer: {
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      borderRadius: 8,
+      marginBottom: 12,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+    },
+    picker: {
+      height: 46,
+      color: isDarkMode ? '#FFF' : '#212529',
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    },
+    card: {
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      borderRadius: 10,
+      padding: 16,
+      marginBottom: 12,
+      elevation: 12,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      width: '96%',
+      alignSelf: 'center',
+      shadowColor: isDarkMode ? '#000' : '#0984e3',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.35,
+      shadowRadius: 24,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    cardTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#212529',
+      marginLeft: 8,
+    },
+    attendanceTable: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 8,
+      overflow: 'hidden',
+    },
+    attendanceTableHeader: {
+      flexDirection: 'row',
+      backgroundColor: isDarkMode ? '#23262F' : '#f1f3f5',
+      paddingVertical: 10,
+    },
+    attendanceTableHeaderText: {
+      flex: 1,
+      textAlign: 'center',
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#495057',
+    },
+    attendanceTableRow: {
+      flexDirection: 'row',
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+      alignItems: 'center',
+    },
+    attendanceTableCell: {
+      flex: 1,
+      textAlign: 'center',
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontSize: 14,
+    },
+    statusBadge: {
+      flex: 1,
+      paddingVertical: 4,
+      borderRadius: 6,
+      marginHorizontal: 4,
+      alignItems: 'center',
+    },
+    statusText: {
+      color: '#ffffff',
+      fontWeight: '500',
+      fontSize: 12,
+    },
+    table: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 8,
+      overflow: 'hidden',
+      marginVertical: 8,
+    },
+    tableHeader: {
+      flexDirection: 'row',
+      backgroundColor: isDarkMode ? '#23262F' : '#f1f3f5',
+      paddingVertical: 12,
+      paddingHorizontal: 4,
+    },
+    tableHeaderText: {
+      flex: 1,
+      textAlign: 'center',
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontSize: 14,
+      paddingVertical: 4,
+    },
+    tableRow: {
+      flexDirection: 'row',
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+      alignItems: 'center',
+      paddingHorizontal: 4,
+    },
+    tableCell: {
+      flex: 1,
+      textAlign: 'left',
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontSize: 14,
+      paddingVertical: 4,
+      marginHorizontal: 2,
+    },
+    gradeBadge: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginHorizontal: 'auto',
+      elevation: 1,
+    },
+    gradeText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: 13,
+      textAlign: 'center',
+      width: '100%',
+    },
+    reportItem: {
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      borderRadius: 8,
+      padding: 12,
+      marginBottom: 8,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+    },
+    reportType: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#212529',
+      marginBottom: 4,
+    },
+    reportScore: {
+      fontSize: 13,
+      color: isDarkMode ? '#FFF' : '#495057', // changed to white
+      marginBottom: 2,
+    },
+    reportPeriod: {
+      fontSize: 12,
+      color: isDarkMode ? '#FFF' : '#6c757d', // changed to white
+    },
+    feeItem: {
+      marginBottom: 12,
+    },
+    feeInfo: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 6,
+    },
+    feeLabel: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#495057',
+    },
+    feeAmount: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    noDataText: {
+      textAlign: 'center',
+      color: isDarkMode ? '#FFF' : '#6c757d', // changed to white
+      fontStyle: 'italic',
+      paddingVertical: 16,
+    },
+    sessionPickerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+    },
+    sessionLabel: {
+      fontSize: 15,
+      marginRight: 10,
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontWeight: '500',
+    },
+    dateLabel: {
+      fontSize: 15,
+      marginRight: 10,
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontWeight: '500',
+    },
+    modalContainer: {
+      flex: 1,
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: '600',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    datePickerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
+    },
+    dateInput: {
+      flex: 1,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 10,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 6,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+    },
+    attendanceList: {
+      flex: 1,
+      padding: 12,
+    },
+    attendanceRecord: {
+      marginBottom: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 8,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+    },
+    smallPicker: {
+      width: 120,
+      height: 30,
+      fontSize: 12,
+      color: isDarkMode ? '#FFF' : '#212529',
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    },
+    studentInfoContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    studentInfoText: {
+      marginLeft: 12,
+    },
+    attendanceOptions: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+      gap: 4,
+    },
+    attendanceOption: {
+      flex: 1,
+      padding: 8,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+    },
+    selectedOption: {
+      backgroundColor: '#0984e3',
+      borderColor: '#0984e3',
+    },
+    selectedOptionAbsent: {
+      backgroundColor: '#dc3545',
+      borderColor: '#dc3545',
+    },
+    selectedOptionLate: {
+      backgroundColor: '#ffc107',
+      borderColor: '#ffc107',
+    },
+    selectedOptionExcused: {
+      backgroundColor: '#0984e3',
+      borderColor: '#0984e3',
+    },
+    optionText: {
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    selectedOptionText: {
+      color: '#ffffff',
+    },
+    reasonInput: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      borderRadius: 6,
+      padding: 10,
+      marginTop: 8,
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    modalFooter: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      padding: 12,
+      borderTopWidth: 1,
+      borderTopColor: isDarkMode ? '#23262F' : '#e9ecef',
+      gap: 8,
+    },
+    cancelButton: {
+      flex: 1,
+      padding: 12,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#e9ecef',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+    },
+    cancelButtonText: {
+      color: isDarkMode ? '#FFF' : '#495057',
+      fontWeight: '500',
+    },
+    submitButton: {
+      flex: 1,
+      padding: 12,
+      borderRadius: 6,
+      backgroundColor: '#0984e3',
+      alignItems: 'center',
+      elevation: 2,
+    },
+    submitButtonText: {
+      color: '#ffffff',
+      fontWeight: '500',
+    },
+    progressText: {
+      color: isDarkMode ? '#FFF' : '#212529',
+      fontSize: 12,
+      marginLeft: 8,
+    },
+    studentAvatar: {
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: '#0984e3',
+      overflow: 'hidden',
+    },
+  });
 
   useEffect(() => {
     fetchClasses();
@@ -409,7 +1005,11 @@ const ClassesTab = () => {
       <MaterialCommunityIcons 
         name={selectedClass === item ? 'account-group' : 'account-group-outline'} 
         size={24} 
-        color={teacherClass === item ? '#fff' : '#0984e3'} 
+        color={
+          selectedClass === item || teacherClass === item
+            ? '#fff'
+            : '#0984e3'
+        }
       />
       <Text style={[
         styles.classText,
@@ -539,7 +1139,6 @@ const ClassesTab = () => {
           <Text style={styles.subtitle}>Class Teacher: {teacherClass}</Text>
         )}
       </View>
-
       {isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#5D3FD3" />
@@ -618,7 +1217,9 @@ const ClassesTab = () => {
                     {item.adm_no}
                   </Text>
                 </View>
-                <MaterialIcons name="chevron-right" size={24} color="#888" />
+                <View style={styles.chevronContainer}>
+                  <MaterialIcons name="chevron-right" size={24} color="#888" />
+                </View>
               </TouchableOpacity>
             )}
             contentContainerStyle={styles.listContent}
@@ -902,565 +1503,6 @@ const ClassesTab = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#49AAAE', // changed to match Dashboard background
-    padding: 15,
-  },
-  header: {
-    padding: 16,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    elevation: 2,
-    borderRadius: 16, // Added for rounded corners
-    margin: 12,       // Added to match card spacing
-    marginBottom: 0,  // Prevent double spacing with next card
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#212529',
-    textAlign: 'center',
-    fontFamily: 'sans-serif-medium',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#6c757d',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.7)',
-  },
-  section: {
-    margin: 12,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 16,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    width: '96%',           // Make section width consistent with cards
-    alignSelf: 'center',    // Center the section horizontally
-  },
-  classHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  attendanceButtonsContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  markAttendanceButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0984e3', // changed from #6f42c1
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    elevation: 2,
-  },
-  markAttendanceButtonText: {
-    color: '#ffffff',
-    marginLeft: 6,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#343a40',
-    marginBottom: 8,
-  },
-  horizontalList: {
-    paddingVertical: 8,
-  },
-  classItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e9ecef',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginRight: 8,
-    minWidth: 100,
-    justifyContent: 'center',
-    elevation: 1,
-  },
-  selectedItem: {
-    backgroundColor: '#0984e3',
-  },
-  teacherClassItem: {
-    backgroundColor: '#0984e3', 
-    borderWidth: 1,
-    borderColor: '#5a32a3',
-  },
-  classText: {
-    marginLeft: 6,
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#495057',
-  },
-  teacherClassText: {
-    color: '#ffffff',
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e9ecef',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 12,
-  },
-  searchIcon: {
-    marginRight: 8,
-    color: '#0984e3',
-  },
-  searchInput: {
-    flex: 1,
-    height: 36,
-    color: '#212529',
-    fontSize: 15,
-  },
-  listContent: {
-    paddingBottom: 8,
-  },
-  studentItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    elevation: 1,
-  },
-  studentAvatar: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-    overflow: 'hidden',
-  },
-  studentInfo: {
-    flex: 1,
-  },
-  studentName: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#212529',
-  },
-  studentAdmNo: {
-    fontSize: 13,
-    color: '#6c757d',
-    marginTop: 2,
-  },
-  detailsContainer: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-    paddingHorizontal: 12,
-    width: '96%',
-    alignSelf: 'center',
-    borderRadius: 10,
-  },
-  studentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 16,
-    marginVertical: 12,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-  },
-  studentHeaderInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  studentHeaderName: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#212529',
-  },
-  studentHeaderDetails: {
-    fontSize: 14,
-    color: '#6c757d',
-    marginTop: 4,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#e9ecef',
-    borderRadius: 8,
-    padding: 2,
-    marginBottom: 12,
-  },
-  tabButton: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 6,
-    alignItems: 'center',
-  },
-  activeTab: {
-    backgroundColor: '#0984e3',
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#6c757d',
-  },
-  activeTabText: {
-    color: '#ffffff',
-  },
-  pickerContainer: {
-    backgroundColor: '#ffffff',
-    borderRadius: 8,
-    marginBottom: 12,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-  },
-  picker: {
-    height: 46,
-    color: '#212529',
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 12,
-    elevation: 1,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    width: '96%',          
-    alignSelf: 'center',
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#212529',
-    marginLeft: 8,
-  },
-  attendanceTable: {
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  attendanceTableHeader: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f3f5',
-    paddingVertical: 10,
-  },
-  attendanceTableHeaderText: {
-    flex: 1,
-    textAlign: 'center',
-    fontWeight: '600',
-    color: '#495057',
-  },
-  attendanceTableRow: {
-    flexDirection: 'row',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    alignItems: 'center',
-  },
-  attendanceTableCell: {
-    flex: 1,
-    textAlign: 'center',
-    color: '#495057',
-    fontSize: 14,
-  },
-  statusBadge: {
-    flex: 1,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginHorizontal: 4,
-    alignItems: 'center',
-  },
-  statusText: {
-    color: '#ffffff',
-    fontWeight: '500',
-    fontSize: 12,
-  },
-  table: {
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginVertical: 8,
-  },
-  tableHeader: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f3f5',
-    paddingVertical: 12,
-    paddingHorizontal: 4,
-  },
-  tableHeaderText: {
-    flex: 1,
-    textAlign: 'center',
-    fontWeight: '600',
-    color: '#495057',
-    fontSize: 14,
-    paddingVertical: 4,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  tableCell: {
-    flex: 1,
-    textAlign: 'left',
-    color: '#495057',
-    fontSize: 14,
-    paddingVertical: 4,
-    marginHorizontal: 2,
-  },
-  gradeBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginHorizontal: 'auto',
-    elevation: 1,
-  },
-  gradeText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
-    fontSize: 13,
-    textAlign: 'center',
-    width: '100%',
-  },
-  reportItem: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-  },
-  reportType: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#212529',
-    marginBottom: 4,
-  },
-  reportScore: {
-    fontSize: 13,
-    color: '#495057',
-    marginBottom: 2,
-  },
-  reportPeriod: {
-    fontSize: 12,
-    color: '#6c757d',
-  },
-  feeItem: {
-    marginBottom: 12,
-  },
-  feeInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  feeLabel: {
-    fontSize: 14,
-    color: '#495057',
-  },
-  feeAmount: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#212529',
-  },
-  noDataText: {
-    textAlign: 'center',
-    color: '#6c757d',
-    fontStyle: 'italic',
-    paddingVertical: 16,
-  },
-  sessionPickerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-  },
-  sessionLabel: {
-    fontSize: 15,
-    marginRight: 10,
-    color: '#495057',
-    fontWeight: '500',
-  },
-  sessionPicker: {
-    flex: 1,
-    height: 46,
-    color: '#212529',
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#212529',
-  },
-  datePickerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-  },
-  dateLabel: {
-    fontSize: 15,
-    marginRight: 10,
-    color: '#495057',
-    fontWeight: '500',
-  },
-  dateInput: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 6,
-    backgroundColor: '#f8f9fa',
-  },
-  attendanceList: {
-    flex: 1,
-    padding: 12,
-  },
-  attendanceRecord: {
-    marginBottom: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 8,
-    backgroundColor: '#f8f9fa',
-  },
-  smallPicker: {
-    width: 120,
-    height: 30,
-    fontSize: 12,
-  },
-  studentInfoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  studentInfoText: {
-    marginLeft: 12,
-  },
-  attendanceOptions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    gap: 4,
-  },
-  attendanceOption: {
-    flex: 1,
-    padding: 8,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-  },
-  selectedOption: {
-    backgroundColor: '#0984e3',
-    borderColor: '#0984e3',    
-  },
-  selectedOptionAbsent: {
-    backgroundColor: '#dc3545',
-    borderColor: '#dc3545',
-  },
-  selectedOptionLate: {
-    backgroundColor: '#ffc107',
-    borderColor: '#ffc107',
-  },
-  selectedOptionExcused: {
-    backgroundColor: '#0984e3',
-    borderColor: '#0984e3', 
-  },
-  optionText: {
-    color: '#495057',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  selectedOptionText: {
-    color: '#ffffff',
-  },
-  reasonInput: {
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 6,
-    padding: 10,
-    marginTop: 8,
-    backgroundColor: '#ffffff',
-  },
-  modalFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    padding: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
-    gap: 8,
-  },
-  cancelButton: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-  },
-  cancelButtonText: {
-    color: '#495057',
-    fontWeight: '500',
-  },
-  submitButton: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 6,
-    backgroundColor: '#0984e3',
-    alignItems: 'center',
-    elevation: 2,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-    fontWeight: '500',
-  },
-});
+
 
 export default ClassesTab;

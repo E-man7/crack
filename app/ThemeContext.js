@@ -4,37 +4,48 @@ import supabase from './supabase';
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children, userId }) => {
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [themePreference, setThemePreference] = useState('light'); // 'light' | 'dark' | 'system'
 
+  // Load preference from Supabase
   useEffect(() => {
     if (!userId) return;
     const fetchPreference = async () => {
       const { data, error } = await supabase
         .from('user_preferences')
-        .select('dark_mode')
+        .select('theme_preference')
         .eq('user_id', userId)
         .single();
-      if (!error) setIsDarkMode(data?.dark_mode ?? false);
+      if (!error && data?.theme_preference) {
+        setThemePreference(data.theme_preference);
+      }
     };
     fetchPreference();
   }, [userId]);
 
-  const toggleDarkMode = async () => {
-    const newMode = !isDarkMode;
-    setIsDarkMode(newMode);
+  // Save preference to Supabase
+  const toggleTheme = async () => {
+    const newTheme =
+      themePreference === 'light'
+        ? 'dark'
+        : themePreference === 'dark'
+        ? 'light'
+        : 'light'; // fallback for 'system'
+    setThemePreference(newTheme);
     if (userId) {
       await supabase
         .from('user_preferences')
         .upsert({
           user_id: userId,
-          dark_mode: newMode,
+          theme_preference: newTheme,
           updated_at: new Date().toISOString(),
         });
     }
   };
 
+  const isDarkMode = themePreference === 'dark';
+
   return (
-    <ThemeContext.Provider value={{ isDarkMode, toggleDarkMode }}>
+    <ThemeContext.Provider value={{ isDarkMode, themePreference, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

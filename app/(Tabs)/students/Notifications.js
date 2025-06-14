@@ -15,8 +15,12 @@ import { MaterialIcons } from '@expo/vector-icons';
 import supabase from '../../supabase';
 import { format, isToday, isThisWeek, parseISO } from 'date-fns';
 import Toast from 'react-native-toast-message';
+import { useTheme } from '../../ThemeContext'; 
 
 const NotificationsScreen = () => {
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); 
+
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -201,7 +205,7 @@ const NotificationsScreen = () => {
   if (loading && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#037f8c" />
+        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
     );
   }
@@ -226,8 +230,8 @@ const NotificationsScreen = () => {
           <RefreshControl 
             refreshing={refreshing} 
             onRefresh={fetchData}
-            colors={['#037f8c']}
-            tintColor="#037f8c"
+            colors={[isDarkMode ? '#0984e3' : '#037f8c']}
+            tintColor={isDarkMode ? '#0984e3' : '#037f8c'}
           />
         }
       >
@@ -332,73 +336,43 @@ const NotificationsScreen = () => {
         </Pressable>
       </Modal>
 
-      <Toast config={toastConfig} />
+      <Toast />
     </SafeAreaView>
   );
 };
 
-const toastConfig = {
-  success: ({ text1, text2, props, ...rest }) => (
-    <View style={styles.toastSuccess}>
-      <MaterialIcons name="check-circle" size={24} color="#0984e3" />
-      <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
-        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
-      </View>
-    </View>
-  ),
-  error: ({ text1, text2, props, ...rest }) => (
-    <View style={styles.toastError}>
-      <MaterialIcons name="error" size={24} color="#FF5252" />
-      <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
-        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
-      </View>
-    </View>
-  ),
-  info: ({ text1, text2, props, ...rest }) => (
-    <View style={styles.toastInfo}>
-      <MaterialIcons name="info" size={24} color="#0984e3" />
-      <View style={styles.toastContent}>
-        <Text style={styles.toastText1}>{text1 ? String(text1) : ''}</Text>
-        <Text style={styles.toastText2}>{text2 ? String(text2) : ''}</Text>
-      </View>
-    </View>
-  ),
-};
-
-const styles = StyleSheet.create({
+const getStyles = (isDarkMode) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
   },
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: isDarkMode ? '#181A20' : '#FAFAFA',
     paddingHorizontal: 20,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FAFAFA',
+    backgroundColor: isDarkMode ? '#181A20' : '#FAFAFA',
   },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FAFAFA',
+    backgroundColor: isDarkMode ? '#181A20' : '#FAFAFA',
     padding: 20,
   },
   errorText: {
     fontSize: 18,
-    color: '#333',
+    color: isDarkMode ? '#FFF' : '#333',
     marginTop: 16,
     marginBottom: 24,
     fontWeight: '500',
   },
   retryButton: {
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
@@ -419,7 +393,7 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#2C3E50',
+    color: isDarkMode ? '#0984e3' : '#2C3E50',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -448,12 +422,12 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#333',
+    color: isDarkMode ? '#FFF' : '#333',
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 16,
-    color: '#666',
+    color: isDarkMode ? '#BBB' : '#666',
     marginTop: 8,
     textAlign: 'center',
   },
@@ -463,27 +437,27 @@ const styles = StyleSheet.create({
   groupHeader: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#666',
+    color: isDarkMode ? '#BBB' : '#666',
     marginBottom: 12,
     marginTop: 8,
     letterSpacing: 0.5,
   },
   notificationCard: {
-    backgroundColor: '#fff',
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
     padding: 18,
     borderRadius: 12,
     marginBottom: 18,
-    shadowColor: '#74b9ff',
+    shadowColor: '#74b9ff', // keep shadow color even in dark mode
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 5,
     borderLeftWidth: 4,
-    borderLeftColor: '#0984e3',
+    borderLeftColor: isDarkMode ? '#0984e3' : '#0984e3',
   },
   importantCard: {
     borderLeftColor: '#FF5252',
-    backgroundColor: '#FFF6F6',
+    backgroundColor: isDarkMode ? '#3A1A1A' : '#FFF6F6',
   },
   notificationHeader: {
     flexDirection: 'row',
@@ -498,13 +472,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     marginBottom: 8,
-    color: '#2d3436',
+    color: isDarkMode ? '#FFF' : '#2d3436',
     flex: 1,
   },
   notificationContent: {
     fontSize: 15,
     marginBottom: 10,
-    color: '#555',
+    color: isDarkMode ? '#BBB' : '#555',
     lineHeight: 22,
   },
   notificationFooter: {
@@ -514,27 +488,28 @@ const styles = StyleSheet.create({
   },
   notificationDate: {
     fontSize: 12,
-    color: '#636e72',
+    color: isDarkMode ? '#BBB' : '#636e72',
   },
   recipientBadge: {
     fontSize: 13,
     color: '#0984e3',
     fontWeight: '600',
-    backgroundColor: 'rgba(152, 193, 255, 0.2)',
+    backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(152, 193, 255, 0.2)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
     alignSelf: 'flex-start',
   },
   classBadge: {
-    backgroundColor: '#E3F2FD',
+    backgroundColor: isDarkMode ? '#23262F' : '#E3F2FD',
   },
   personalBadge: {
-    backgroundColor: '#E8F5E9',
+    backgroundColor: isDarkMode ? '#23262F' : '#E8F5E9',
   },
   recipientText: {
     fontSize: 12,
     fontWeight: '500',
+    color: isDarkMode ? '#0984e3' : '#0984e3',
   },
   modalOverlay: {
     flex: 1,
@@ -547,7 +522,7 @@ const styles = StyleSheet.create({
     maxHeight: '80%',
   },
   modalContent: {
-    backgroundColor: 'white',
+    backgroundColor: isDarkMode ? '#23262F' : 'white',
     borderRadius: 12,
     padding: 20,
     width: '100%',
@@ -562,7 +537,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: isDarkMode ? '#FFF' : '#333',
     flex: 1,
     marginRight: 10,
   },
@@ -571,7 +546,7 @@ const styles = StyleSheet.create({
   },
   modalDate: {
     fontSize: 14,
-    color: '#666',
+    color: isDarkMode ? '#BBB' : '#666',
     marginBottom: 15,
   },
   modalBody: {
@@ -583,7 +558,7 @@ const styles = StyleSheet.create({
   modalText: {
     fontSize: 16,
     lineHeight: 24,
-    color: '#333',
+    color: isDarkMode ? '#FFF' : '#333',
     marginBottom: 15,
   },
   modalBadge: {

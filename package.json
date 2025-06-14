@@ -49,7 +49,7 @@
     "expo-network": "~7.0.5",
     "expo-notifications": "^0.29.14",
     "expo-print": "~14.0.3",
-    "expo-router": "~4.0.19",
+    "expo-router": "~4.0.21",
     "expo-sharing": "~13.0.1",
     "expo-splash-screen": "~0.29.24",
     "expo-status-bar": "~2.0.1",

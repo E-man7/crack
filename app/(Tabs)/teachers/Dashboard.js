@@ -11,6 +11,7 @@ import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import * as Notifications from 'expo-notifications';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '../../ThemeContext'; 
 
 const ProfileScreen = () => {
   const navigation = useNavigation();
@@ -36,8 +37,10 @@ const ProfileScreen = () => {
   const [loadingPreferences, setLoadingPreferences] = useState(true);
   const notificationListener = useRef();
   const responseListener = useRef();
+  const { isDarkMode } = useTheme(); 
 
 
+ 
   useEffect(() => {
     const requestPermissions = async () => {
       const { status } = await Notifications.requestPermissionsAsync();
@@ -74,7 +77,7 @@ const ProfileScreen = () => {
     };
   }, []);
 
- 
+
   useEffect(() => {
     if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused) return;
 
@@ -200,7 +203,7 @@ const ProfileScreen = () => {
     fetchUserSession();
   }, []);
 
- 
+
   useEffect(() => {
     if (!tscNumber) return;
 
@@ -442,87 +445,6 @@ const ProfileScreen = () => {
     Alert.alert('Success', 'Profile picture updated successfully!');
   };
 
-  // Dynamic styles based on light mode
-  const dynamicStyles = StyleSheet.create({
-    container: {
-      flex: 1,
-      fontFamily: 'CaliforniaFB',
-      backgroundColor: '#49AAAE',
-    },
-    safeArea: {
-      flex: 1,
-      fontFamily: 'CaliforniaFB',
-      backgroundColor: 'transparent',
-    },
-    profileSection: {
-      backgroundColor: '#037f8c',
-    },
-    header: {
-      fontSize: 20,
-      marginBottom: 12,
-      color: '#037f8c',
-      fontFamily: 'CaliforniaFB',
-      letterSpacing: 0.3,
-      position: 'relative',
-      paddingBottom: 8,
-      borderBottomWidth: 2,
-      borderBottomColor: 'rgba(3, 127, 140, 0.3)',
-    },
-    label: {
-      color: '#FFF',
-      fontSize: 16,
-      marginBottom: 6,
-      fontFamily: 'CaliforniaFB',
-    },
-    value: {
-      color: '#FFF',
-      fontFamily: 'CaliforniaFB',
-      fontSize: 20,
-      fontWeight: '800',
-    },
-    welcomeText: {
-      color: '#FFF',
-      fontSize: 17,
-      fontFamily: 'CaliforniaFB',
-      textAlign: 'left',
-      lineHeight: 26,
-    },
-    scheduleSection: {
-      backgroundColor: '#FFFFFF',
-    },
-    analysisSection: {
-      backgroundColor: '#FFFFFF',
-    },
-    lessonItem: {
-      backgroundColor: 'rgba(255,255,255,0.95)',
-      borderLeftColor: '#037f8c',
-    },
-    notificationCardTitle: {
-      color: '#037f8c',
-      fontSize: 18,
-      marginBottom: 8,
-      fontFamily: 'CaliforniaFB',
-      letterSpacing: 0.3,
-    },
-    notificationCardText: {
-      color: '#555',
-      fontSize: 14,
-      fontFamily: 'CaliforniaFB',
-      lineHeight: 20,
-    },
-    announcementCardContainer: {
-      backgroundColor: '#FFFFFF',
-      borderRadius: 20,
-      padding: 18,
-      marginBottom: 16,
-      marginHorizontal: 4,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.15,
-      shadowRadius: 8,
-      elevation: 5,
-    },
-  });
 
   // Render functions
   const renderLessonItem = ({ item }) => (
@@ -649,9 +571,12 @@ const ProfileScreen = () => {
             selectedValue={selectedSubject}
             style={[
               styles.subjectPicker,
-              { color: '#037f8c', backgroundColor: '#FFFFFF' } // dark green text
+              {
+                color: isDarkMode ? '#FFF' : '#037f8c',
+                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
+              }
             ]}
-            dropdownIconColor="#037f8c" // <-- set dropdown icon color here
+            dropdownIconColor={isDarkMode ? '#FFF' : '#037f8c'}
             onValueChange={(itemValue) => setSelectedSubject(itemValue)}
             mode="dropdown"
           >
@@ -673,30 +598,34 @@ const ProfileScreen = () => {
               yAxisLabel=""
               yAxisSuffix="%"
               chartConfig={{
-                backgroundColor: '#FFFFFF',
-                backgroundGradientFrom: '#FFFFFF',
-                backgroundGradientTo: '#FFFFFF',
+                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
                 decimalPlaces: 0,
-                color: (opacity = 1) => `rgba(3, 127, 140, ${opacity})`,
-                labelColor: (opacity = 1) => `rgba(3, 127, 140, ${opacity})`,
+                color: (opacity = 1) => isDarkMode 
+                  ? `rgba(255,255,255,${opacity})` 
+                  : `rgba(3, 127, 140, ${opacity})`,
+                labelColor: (opacity = 1) => isDarkMode 
+                  ? `rgba(255,255,255,${opacity})` 
+                  : `rgba(3, 127, 140, ${opacity})`,
                 style: {
                   borderRadius: 12
                 },
                 propsForDots: {
                   r: '6',
                   strokeWidth: '2',
-                  stroke: '#037f8c'
+                  stroke: isDarkMode ? '#FFF' : '#037f8c'
                 },
                 propsForBackgroundLines: {
                   strokeWidth: 1,
-                  stroke: 'rgba(3, 127, 140, 0.2)'
+                  stroke: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(3, 127, 140, 0.2)'
                 }
               }}
               bezier
               style={{
                 marginVertical: 8,
                 borderRadius: 12,
-                backgroundColor: '#FFFFFF'
+                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
               }}
             />
             <Text style={[styles.chartNote, { color: '#037f8c' }]}>
@@ -751,14 +680,390 @@ const ProfileScreen = () => {
     fetchUserSession();
   }, []);
 
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      fontFamily: 'CaliforniaFB',
+      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
+    },
+    safeArea: {
+      flex: 1,
+      fontFamily: 'CaliforniaFB',
+      backgroundColor: isDarkMode ? 'transparent' : 'transparent',
+    },
+    headerContainer: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      padding: 16,
+    },
+    darkModeToggle: {
+      position: 'absolute',
+      right: 20,
+      top: 10,
+      padding: 8,
+      borderRadius: 20,
+      backgroundColor: 'rgba(255,255,255,0.2)',
+    },
+    dashboardHeader: {
+      fontSize: 26,
+      color: '#212529',
+      fontFamily: 'CaliforniaFB',
+      fontWeight: '800',
+      letterSpacing: 0.5,
+    },
+    profileSection: {
+      backgroundColor: '#037f8c', // Always use the same color
+      padding: 26,
+      marginBottom: 16,
+      shadowColor: '#037f8c', // changed
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
+      elevation: 12,
+      borderRadius: 30,
+      marginHorizontal: 20,
+      overflow: 'hidden',
+      marginTop: 12,
+      fontFamily: 'CaliforniaFB',
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 32,
+    },
+    scheduleSection: {
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+      padding: 20,
+      borderRadius: 20,
+      marginBottom: 16,
+      shadowColor: '#037f8c', // changed
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.18,
+      shadowRadius: 14,
+      elevation: 10,
+      minHeight: 300,
+      borderLeftWidth: 0,
+      borderLeftColor: 'transparent',
+    },
+    analysisSection: {
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+      padding: 16,
+      borderRadius: 20,
+      marginBottom: 16,
+      shadowColor: '#037f8c', // changed
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.18,
+      shadowRadius: 14,
+      elevation: 5,
+      borderTopWidth: 0,
+      borderTopColor: 'transparent',
+    },
+    header: {
+      fontSize: 20,
+      marginBottom: 12,
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      fontFamily: 'CaliforniaFB',
+      letterSpacing: 0.3,
+      position: 'relative',
+      paddingBottom: 8,
+      borderBottomWidth: 2,
+      borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(3, 127, 140, 0.3)',
+    },
+    profileContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    imageContainer: {
+      marginRight: 16,
+      position: 'relative',
+      marginBottom: 15,
+      marginTop: -15,
+    },
+    profileImage: {
+      width: 90,
+      height: 90,
+      borderRadius: 45,
+      backgroundColor: '#DDD',
+      borderWidth: 3,
+      borderColor: isDarkMode ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.5)',
+    },
+    uploadingOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: isDarkMode ? 'rgba(0,0,0,0.7)' : 'rgba(0,0,0,0.5)',
+      borderRadius: 45,
+    },
+    infoContainer: {
+      flex: 1,
+      marginBottom: 15,
+      marginTop: -15,
+    },
+    label: {
+      fontSize: 16,
+      marginBottom: 6,
+      color: isDarkMode ? '#DDD' : '#FFF',
+      fontFamily: 'CaliforniaFB',
+    },
+    value: {
+      color: isDarkMode ? '#FFF' : '#FFF',
+      fontFamily: 'CaliforniaFB',
+      fontSize: 20,
+      fontWeight: '800',
+    },
+    lessonItem: {
+      backgroundColor: isDarkMode ? 'rgba(36,38,47,0.95)' : 'rgba(255,255,255,0.95)',
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 12,
+      minHeight: 80,
+      borderLeftWidth: 4,
+      borderLeftColor: '#037f8c',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
+      elevation: 1,
+    },
+    lessonDay: {
+      fontSize: 16,
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      marginBottom: 4,
+      fontFamily: 'CaliforniaFB',
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    lessonSubject: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#333',
+      marginBottom: 4,
+      fontFamily: 'CaliforniaFB',
+      fontWeight: '600',
+    },
+    lessonTime: {
+      fontSize: 14,
+      color: isDarkMode ? '#BBB' : '#666',
+      fontFamily: 'CaliforniaFB',
+      fontStyle: 'italic',
+    },
+    scheduleList: {
+      paddingBottom: 8,
+    },
+    subjectPickerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 16,
+      backgroundColor: 'rgba(3, 127, 140, 0.2)',
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderWidth: 1,
+      borderColor: 'rgba(3, 127, 140, 0.3)',
+    },
+    pickerLabel: {
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      marginRight: 10,
+      fontSize: 16,
+      fontFamily: 'CaliforniaFB',
+      opacity: 0.9,
+    },
+    subjectPicker: {
+      flex: 1,
+      height: 50,
+      color: isDarkMode ? '#FFF' : '#006400',
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+      borderRadius: 8,
+      fontFamily: 'CaliforniaFB',
+    },
+    chartNote: {
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      fontSize: 14,
+      marginTop: 12,
+      textAlign: 'center',
+      fontFamily: 'CaliforniaFB',
+      lineHeight: 20,
+    },
+    notificationCardTitle: {
+      fontSize: 18,
+      marginBottom: 8,
+      color: '#037f8c',
+      fontFamily: 'CaliforniaFB',
+      letterSpacing: 0.3,
+    },
+    notificationCardText: {
+      fontSize: 14,
+      color: isDarkMode ? '#BBB' : '#555',
+      fontFamily: 'CaliforniaFB',
+      lineHeight: 20,
+    },
+    errorText: {
+      color: '#FF6B6B',
+      fontSize: 14,
+      fontFamily: 'CaliforniaFB',
+      textAlign: 'center',
+      paddingVertical: 8,
+    },
+    modalContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.7)',
+    },
+    modalContent: {
+      width: '90%',
+      backgroundColor: isDarkMode ? '#23262F' : 'white',
+      borderRadius: 16,
+      padding: 20,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.3,
+      shadowRadius: 15,
+      elevation: 10,
+    },
+    modalTitle: {
+      fontSize: 20,
+      marginBottom: 20,
+      textAlign: 'center',
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      fontFamily: 'CaliforniaFB',
+      paddingBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.2)' : '#F5F5F5',
+    },
+    modalOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: '#f0f0f0',
+    },
+    modalOptionText: {
+      marginLeft: 15,
+      fontSize: 16,
+      fontFamily: 'CaliforniaFB',
+      color: isDarkMode ? '#FFF' : '#2C3E50',
+    },
+    avatarSectionTitle: {
+      marginTop: 15,
+      marginBottom: 10,
+      fontSize: 16,
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      fontFamily: 'CaliforniaFB',
+      textAlign: 'center',
+    },
+    avatarList: {
+      paddingVertical: 10,
+    },
+    avatarImage: {
+      width: 70,
+      height: 70,
+      borderRadius: 35,
+      marginRight: 15,
+      borderWidth: 3,
+      borderColor: isDarkMode ? '#FFF' : '#037f8c',
+    },
+    modalCloseButton: {
+      marginTop: 20,
+      padding: 12,
+      backgroundColor: isDarkMode ? '#037f8c' : '#037f8c',
+      borderRadius: 8,
+      alignItems: 'center',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    modalCloseButtonText: {
+      color: 'white',
+      fontSize: 16,
+      fontFamily: 'CaliforniaFB',
+      letterSpacing: 0.5,
+    },
+    reminderToggleContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    reminderToggleText: {
+      marginRight: 8,
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      fontSize: 14,
+      fontFamily: 'CaliforniaFB',
+    },
+    lessonHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 4,
+    },
+    sectionHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    announcementCardContainer: {
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+      borderRadius: 20,
+      padding: 18,
+      marginBottom: 16,
+      marginHorizontal: 4,
+      shadowColor: '#037f8c', // changed
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.18,
+      shadowRadius: 7,
+      elevation: 5,
+    },
+    welcomeContainer: {
+      paddingHorizontal: 30,
+      paddingTop: 20,
+      paddingBottom: 10,
+      marginBottom: -10,
+    },
+    welcomeText: {
+      fontSize: 17,
+      color: '#FFF',
+      fontFamily: 'CaliforniaFB',
+      textAlign: 'left',
+      lineHeight: 26,
+    },
+    teacherName: {
+      fontWeight: 'bold',
+      textTransform: 'capitalize',
+    },
+  });
+
+  const dynamicStyles = {
+    container: {},
+    safeArea: {},
+    welcomeText: {},
+    profileSection: {},
+    uploadingOverlay: {},
+    profileImage: {},
+    infoContainer: {},
+    label: {},
+    value: {},
+    scheduleSection: {},
+    analysisSection: {},
+    announcementCardContainer: {},
+    notificationCardTitle: {},
+    notificationCardText: {},
+    modalContent: {},
+    modalTitle: {},
+    modalOptionText: {},
+    avatarSectionTitle: {},
+    avatarImage: {},
+    modalCloseButton: {},
+    modalCloseButtonText: {},
+    // Add any other keys you use in your JSX
+  };
+
   return (
     <LinearGradient 
-      colors={['#49AAAE', '#AEF5F8']} 
+      colors={isDarkMode ? ['#23262F', '#181A20'] : ['#49AAAE', '#AEF5F8']} 
       style={[styles.container, dynamicStyles.container]}
     >
       <StatusBar 
-        backgroundColor="#037f8c"
-        barStyle="dark-content"
+        backgroundColor={isDarkMode ? "#23262F" : "#037f8c"}
+        barStyle={isDarkMode ? "light-content" : "dark-content"}
       />
       <SafeAreaView style={[styles.safeArea, dynamicStyles.safeArea]}>
         {/* Welcome Message */}
@@ -779,7 +1084,7 @@ const ProfileScreen = () => {
               }}>
                 <View style={styles.imageContainer}>
                   {uploading ? (
-                    <View style={[styles.profileImage, styles.uploadingOverlay]}>
+                    <View style={[styles.profileImage, styles.uploadingOverlay, dynamicStyles.uploadingOverlay]}>
                       <ActivityIndicator size="large" color="#FFF" />
                     </View>
                   ) : (
@@ -788,14 +1093,13 @@ const ProfileScreen = () => {
                         uri: avatarUrl || 'https://via.placeholder.com/150',
                         cache: 'reload'
                       }}
-                      style={styles.profileImage}
+                      style={[styles.profileImage, dynamicStyles.profileImage]}
                       onError={() => setAvatarUrl(null)}
                     />
                   )}
                 </View>
               </TouchableOpacity>
-              <View style={styles.infoContainer}>
-                {/* Pass dynamic label/value color */}
+              <View style={[styles.infoContainer, dynamicStyles.infoContainer]}>
                 <Text style={[styles.label, dynamicStyles.label]}>Name: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.name || 'N/A'}</Text></Text>
                 <Text style={[styles.label, dynamicStyles.label]}>TSC No: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.tsc_number || 'N/A'}</Text></Text>
                 <Text style={[styles.label, dynamicStyles.label]}>Class Teacher: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.class_teacher || 'N/A'}</Text></Text>
@@ -847,20 +1151,20 @@ const ProfileScreen = () => {
           onRequestClose={() => setShowImagePickerModal(false)}
         >
           <View style={styles.modalContainer}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Choose Profile Image</Text>
+            <View style={[styles.modalContent, dynamicStyles.modalContent]}>
+              <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
               
               <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
                 <Icon name="photo-library" size={24} color="#037f8c" />
-                <Text style={styles.modalOptionText}>Choose from Gallery</Text>
+                <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Choose from Gallery</Text>
               </TouchableOpacity>
               
               <TouchableOpacity style={styles.modalOption} onPress={takePhoto}>
                 <Icon name="camera-alt" size={24} color="#037f8c" />
-                <Text style={styles.modalOptionText}>Take a Photo</Text>
+                <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Take a Photo</Text>
               </TouchableOpacity>
               
-              <Text style={styles.avatarSectionTitle}>Or select an avatar:</Text>
+              <Text style={[styles.avatarSectionTitle, dynamicStyles.avatarSectionTitle]}>Or select an avatar:</Text>
               
               {loadingAvatars ? (
                 <ActivityIndicator size="small" color="#037f8c" />
@@ -872,7 +1176,7 @@ const ProfileScreen = () => {
                   keyExtractor={(item) => item.name}
                   renderItem={({ item }) => (
                     <TouchableOpacity onPress={() => selectAvatar(item.uri)}>
-                      <Image source={{ uri: item.uri }} style={styles.avatarImage} />
+                      <Image source={{ uri: item.uri }} style={[styles.avatarImage, dynamicStyles.avatarImage]} />
                     </TouchableOpacity>
                   )}
                   contentContainerStyle={styles.avatarList}
@@ -880,10 +1184,10 @@ const ProfileScreen = () => {
               )}
               
               <TouchableOpacity 
-                style={styles.modalCloseButton} 
+                style={[styles.modalCloseButton, dynamicStyles.modalCloseButton]} 
                 onPress={() => setShowImagePickerModal(false)}
               >
-                <Text style={styles.modalCloseButtonText}>Cancel</Text>
+                <Text style={[styles.modalCloseButtonText, dynamicStyles.modalCloseButtonText]}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -892,354 +1196,5 @@ const ProfileScreen = () => {
     </LinearGradient>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    fontFamily: 'CaliforniaFB', 
-  },
-  safeArea: {
-    flex: 1,
-    fontFamily: 'CaliforniaFB',
-  },
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    padding: 16,
-  },
-  darkModeToggle: {
-    position: 'absolute',
-    right: 20,
-    top: 10,
-    padding: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  dashboardHeader: {
-    fontSize: 26,
-    color: '#212529',
-    fontFamily: 'CaliforniaFB',
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  profileSection: {
-    backgroundColor: '#037f8c',
-    padding: 26,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 60,
-    borderRadius: 30,
-    marginHorizontal: 20,
-    overflow: 'hidden',
-    marginTop: 12,
-    fontFamily: 'CaliforniaFB',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  scheduleSection: {
-    backgroundColor: '#FFFFFF',
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
-    minHeight: 300,
-    borderLeftWidth: 0,
-    borderLeftColor: 'transparent',
-  },
-  analysisSection: {
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    borderRadius: 20,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
-    borderTopWidth: 0,
-    borderTopColor: 'transparent',
-  },
-  header: {
-    fontSize: 20,
-    marginBottom: 12,
-    color: '#037f8c',
-    fontFamily: 'CaliforniaFB', 
-    letterSpacing: 0.3,
-    position: 'relative',
-    paddingBottom: 8,
-    borderBottomWidth: 2,
-    borderBottomColor: 'rgba(3, 127, 140, 0.3)',
-  },
-  profileContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  imageContainer: {
-    marginRight: 16,
-    position: 'relative',
-    marginBottom: 15,
-    marginTop: -15,
-  },
-  profileImage: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: '#DDD',
-    borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.5)',
-  },
-  uploadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 45,
-  },
-  infoContainer: {
-    flex: 1,
-    marginBottom: 15,
-    marginTop: -15,
-  },
-  label: {
-    fontSize: 16,
-    marginBottom: 6,
-    color: '#FFF',
-    fontFamily: 'CaliforniaFB', 
-  },
-  value: {
-    color: '#FFF',
-    fontFamily: 'CaliforniaFB',
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  lessonItem: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    minHeight: 80,
-    borderLeftWidth: 4,
-    borderLeftColor: '#037f8c',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  lessonDay: {
-    fontSize: 16,
-    color: '#037f8c',
-    marginBottom: 4,
-    fontFamily: 'CaliforniaFB', 
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  lessonSubject: {
-    fontSize: 14,
-    color: '#333',
-    marginBottom: 4,
-    fontFamily: 'CaliforniaFB',
-    fontWeight: '600',
-  },
-  lessonTime: {
-    fontSize: 14,
-    color: '#666',
-    fontFamily: 'CaliforniaFB',
-    fontStyle: 'italic',
-  },
-  scheduleList: {
-    paddingBottom: 8,
-  },
-  subjectPickerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    backgroundColor: 'rgba(3, 127, 140, 0.2)',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(3, 127, 140, 0.3)',
-  },
-  pickerLabel: {
-    color: '#037f8c',
-    marginRight: 10,
-    fontSize: 16,
-    fontFamily: 'CaliforniaFB', 
-    opacity: 0.9,
-  },
-  subjectPicker: {
-    flex: 1,
-    height: 50,
-    color: '#006400',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    fontFamily: 'CaliforniaFB',
-  },
-  chartNote: {
-    color: '#037f8c',
-    fontSize: 14,
-    marginTop: 12,
-    textAlign: 'center',
-    fontFamily: 'CaliforniaFB',
-    lineHeight: 20,
-  },
-  notificationCardTitle: {
-    fontSize: 18,
-    marginBottom: 8,
-    color: '#037f8c',
-    fontFamily: 'CaliforniaFB',
-    letterSpacing: 0.3,
-  },
-  notificationCardText: {
-    fontSize: 14,
-    color: '#555',
-    fontFamily: 'CaliforniaFB',
-    lineHeight: 20,
-  },
-  errorText: {
-    color: '#FF6B6B',
-    fontSize: 14,
-    fontFamily: 'CaliforniaFB',
-    textAlign: 'center',
-    paddingVertical: 8,
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
-  },
-  modalContent: {
-    width: '90%',
-    backgroundColor: 'white',
-    borderRadius: 16,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 15,
-    elevation: 10,
-  },
-  modalTitle: {
-    fontSize: 20,
-    marginBottom: 20,
-    textAlign: 'center',
-    color: '#037f8c',
-    fontFamily: 'CaliforniaFB', // Changed font
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F5',
-  },
-  modalOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  modalOptionText: {
-    marginLeft: 15,
-    fontSize: 16,
-    fontFamily: 'CaliforniaFB', // Changed font
-    color: '#2C3E50',
-  },
-  avatarSectionTitle: {
-    marginTop: 15,
-    marginBottom: 10,
-    fontSize: 16,
-    color: '#037f8c',
-    fontFamily: 'CaliforniaFB', // Changed font
-    textAlign: 'center',
-  },
-  avatarList: {
-    paddingVertical: 10,
-  },
-  avatarImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    marginRight: 15,
-    borderWidth: 3,
-    borderColor: '#037f8c',
-  },
-  modalCloseButton: {
-    marginTop: 20,
-    padding: 12,
-    backgroundColor: '#037f8c',
-    borderRadius: 8,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  modalCloseButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontFamily: 'CaliforniaFB',
-    letterSpacing: 0.5,
-  },
-  reminderToggleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  reminderToggleText: {
-    marginRight: 8,
-    color: '#037f8c',
-    fontSize: 14,
-    fontFamily: 'CaliforniaFB', 
-  },
-  lessonHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  announcementCardContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 16,
-    marginHorizontal: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  welcomeContainer: {
-    paddingHorizontal: 30,
-    paddingTop: 20,
-    paddingBottom: 10,
-    marginBottom: -10,
-  },
-  welcomeText: {
-    fontSize: 17,
-    color: '#FFF',
-    fontFamily: 'CaliforniaFB',
-    textAlign: 'left',
-    lineHeight: 26,
-  },
-  teacherName: {
-    fontWeight: 'bold',
-    textTransform: 'capitalize',
-  },
-});
 
 export default ProfileScreen;

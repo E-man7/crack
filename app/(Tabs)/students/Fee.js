@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator  , Image, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import supabase from '../../supabase';
 import * as Clipboard from 'expo-clipboard';
+import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 
 // Payment provider color mapping
 const PAYMENT_PROVIDER_COLORS = {
@@ -38,7 +39,328 @@ const PAYMENT_PROVIDER_COLORS = {
   'DEFAULT_MOBILE': '#4caf50'
 };
 
+const getStyles = (isDarkMode) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+  },
+  contentContainer: {
+    paddingBottom: 20,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+  },
+  loadingText: {
+    marginTop: 15,
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+  },
+  errorText: {
+    fontSize: 16,
+    color: '#e74c3c',
+    textAlign: 'center',
+    marginVertical: 20,
+  },
+  retryButton: {
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
+    paddingVertical: 12,
+    paddingHorizontal: 25,
+    borderRadius: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  retryText: {
+    color: '#fff',
+    fontWeight: '600',
+    marginLeft: 10,
+  },
+  headerContainer: {
+    padding: 20,
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
+    paddingBottom: 15,
+  },
+  headerText: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#fff',
+    textAlign: 'center',
+  },
+  subHeaderText: {
+    fontSize: 14,
+    color: '#fff',
+    textAlign: 'center',
+    marginTop: 5,
+    opacity: 0.9,
+  },
+  card: {
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginHorizontal: 16,
+    marginVertical: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: isDarkMode ? '#0984e3' : '#2c3e50',
+    marginBottom: 12,
+  },
+  progressContainer: {
+    height: 10,
+    backgroundColor: isDarkMode ? '#23262F' : '#ecf0f1',
+    borderRadius: 5,
+    marginVertical: 10,
+    overflow: 'hidden',
+  },
+  progressBar: {
+    height: '100%',
+    borderRadius: 5,
+    backgroundColor: '#27ae60',
+  },
+  progressTextContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 5,
+  },
+  progressText: {
+    fontSize: 13,
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  outstandingText: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 10,
+  },
+  dueDateText: {
+    fontSize: 14,
+    color: isDarkMode ? '#BBB' : '#2c3e50',
+    marginLeft: 10,
+  },
+  paymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 15,
+    borderRadius: 10,
+    marginVertical: 8,
+  },
+  selectedOption: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    marginBottom: 0,
+  },
+  paymentOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  paymentIcon: {
+    marginRight: 10,
+  },
+  paymentText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  paymentOptionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  primaryBadge: {
+    backgroundColor: 'rgba(0,0,0,0.2)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginRight: 10,
+  },
+  primaryBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  paymentDetails: {
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+    padding: 15,
+    borderTopWidth: 0,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    marginBottom: 8,
+    alignItems: 'center',
+  },
+  detailLabel: {
+    fontWeight: '600',
+    width: 120,
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+  },
+  detailValue: {
+    flex: 1,
+    color: isDarkMode ? '#FFF' : '#2c3e50',
+  },
+  copyIcon: {
+    marginLeft: 10,
+  },
+  copyButton: {
+    backgroundColor: '#3498db',
+    padding: 10,
+    borderRadius: 5,
+    marginTop: 10,
+    alignSelf: 'flex-end',
+  },
+  copyText: {
+    color: '#fff',
+    fontSize: 14,
+  },
+  noPaymentOptions: {
+    alignItems: 'center',
+    padding: 20,
+  },
+  noPaymentOptionsText: {
+    marginTop: 10,
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+  },
+  dropdown: {
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    padding: 15,
+    borderRadius: 10,
+    marginHorizontal: 16,
+    marginVertical: 8,
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dropdownText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: isDarkMode ? '#0984e3' : '#2c3e50',
+    flex: 1,
+    marginLeft: 10,
+  },
+  dropdownContent: {
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    padding: 15,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+  },
+  transactionItem: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: isDarkMode ? '#23262F' : '#ecf0f1',
+  },
+  transactionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 5,
+  },
+  transactionRef: {
+    fontWeight: 'bold',
+    color: isDarkMode ? '#FFF' : '#2c3e50',
+  },
+  transactionAmount: {
+    color: '#27ae60',
+    fontWeight: 'bold',
+  },
+  transactionFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  transactionDate: {
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+    fontSize: 12,
+  },
+  transactionMethod: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  transactionMethodText: {
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+    fontSize: 12,
+    marginLeft: 5,
+  },
+  noDataText: {
+    textAlign: 'center',
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+    fontStyle: 'italic',
+    paddingVertical: 10,
+  },
+  policyText: {
+    fontSize: 14,
+    color: isDarkMode ? '#BBB' : '#555',
+    lineHeight: 20,
+  },
+  contactButton: {
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
+    padding: 12,
+    borderRadius: 5,
+    marginTop: 15,
+    alignItems: 'center',
+  },
+  contactText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  providerLogo: {
+    width: 24,
+    height: 24,
+    marginRight: 10,
+    resizeMode: 'contain'
+  },
+  noPolicyContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    backgroundColor: isDarkMode ? '#23262F' : '#f5f5f5',
+    borderRadius: 8,
+    marginBottom: 15,
+  },
+  noPolicyText: {
+    marginLeft: 10,
+    color: isDarkMode ? '#BBB' : '#7f8c8d',
+    flex: 1,
+  },
+  contactButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  contactIcon: {
+    marginRight: 12,
+  },
+  contactDetailText: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12,
+    marginTop: 2,
+  },
+});
+
 const Fee = () => {
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); // <-- This line is required
+
   const [feeData, setFeeData] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -543,323 +865,5 @@ const Fee = () => {
     </ScrollView>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-  },
-  contentContainer: {
-    paddingBottom: 20,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-  },
-  loadingText: {
-    marginTop: 15,
-    color: '#7f8c8d',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#f8f9fa',
-  },
-  errorText: {
-    fontSize: 16,
-    color: '#e74c3c',
-    textAlign: 'center',
-    marginVertical: 20,
-  },
-  retryButton: {
-    backgroundColor: '#037f8c',
-    paddingVertical: 12,
-    paddingHorizontal: 25,
-    borderRadius: 25,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  retryText: {
-    color: '#fff',
-    fontWeight: '600',
-    marginLeft: 10,
-  },
-  headerContainer: {
-    padding: 20,
-    backgroundColor: '#037f8c',
-    paddingBottom: 15,
-  },
-  headerText: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#fff',
-    textAlign: 'center',
-  },
-  subHeaderText: {
-    fontSize: 14,
-    color: '#fff',
-    textAlign: 'center',
-    marginTop: 5,
-    opacity: 0.9,
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginHorizontal: 16,
-    marginVertical: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#2c3e50',
-    marginBottom: 12,
-  },
-  progressContainer: {
-    height: 10,
-    backgroundColor: '#ecf0f1',
-    borderRadius: 5,
-    marginVertical: 10,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: '100%',
-    borderRadius: 5,
-    backgroundColor: '#27ae60',
-  },
-  progressTextContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  progressText: {
-    fontSize: 13,
-    color: '#7f8c8d',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  outstandingText: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 10,
-  },
-  dueDateText: {
-    fontSize: 14,
-    color: '#2c3e50',
-    marginLeft: 10,
-  },
-  paymentOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 15,
-    borderRadius: 10,
-    marginVertical: 8,
-  },
-  selectedOption: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    marginBottom: 0,
-  },
-  paymentOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  paymentIcon: {
-    marginRight: 10,
-  },
-  paymentText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  paymentOptionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  primaryBadge: {
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginRight: 10,
-  },
-  primaryBadgeText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  paymentDetails: {
-    backgroundColor: '#f8f9fa',
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    padding: 15,
-    borderTopWidth: 0,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    marginBottom: 8,
-    alignItems: 'center',
-  },
-  detailLabel: {
-    fontWeight: '600',
-    width: 120,
-    color: '#7f8c8d',
-  },
-  detailValue: {
-    flex: 1,
-    color: '#2c3e50',
-  },
-  copyIcon: {
-    marginLeft: 10,
-  },
-  copyButton: {
-    backgroundColor: '#3498db',
-    padding: 10,
-    borderRadius: 5,
-    marginTop: 10,
-    alignSelf: 'flex-end',
-  },
-  copyText: {
-    color: '#fff',
-    fontSize: 14,
-  },
-  noPaymentOptions: {
-    alignItems: 'center',
-    padding: 20,
-  },
-  noPaymentOptionsText: {
-    marginTop: 10,
-    color: '#7f8c8d',
-  },
-  dropdown: {
-    backgroundColor: '#fff',
-    padding: 15,
-    borderRadius: 10,
-    marginHorizontal: 16,
-    marginVertical: 8,
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  dropdownText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#2c3e50',
-    flex: 1,
-    marginLeft: 10,
-  },
-  dropdownContent: {
-    backgroundColor: '#fff',
-    padding: 15,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-  },
-  transactionItem: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#ecf0f1',
-  },
-  transactionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  transactionRef: {
-    fontWeight: 'bold',
-    color: '#2c3e50',
-  },
-  transactionAmount: {
-    color: '#27ae60',
-    fontWeight: 'bold',
-  },
-  transactionFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  transactionDate: {
-    color: '#7f8c8d',
-    fontSize: 12,
-  },
-  transactionMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  transactionMethodText: {
-    color: '#7f8c8d',
-    fontSize: 12,
-    marginLeft: 5,
-  },
-  noDataText: {
-    textAlign: 'center',
-    color: '#7f8c8d',
-    fontStyle: 'italic',
-    paddingVertical: 10,
-  },
-  policyText: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-  },
-  contactButton: {
-    backgroundColor: '#037f8c',
-    padding: 12,
-    borderRadius: 5,
-    marginTop: 15,
-    alignItems: 'center',
-  },
-  contactText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  providerLogo: {
-    width: 24,
-    height: 24,
-    marginRight: 10,
-    resizeMode: 'contain'
-  },
-  noPolicyContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    marginBottom: 15,
-  },
-  noPolicyText: {
-    marginLeft: 10,
-    color: '#7f8c8d',
-    flex: 1,
-  },
-  contactButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  contactIcon: {
-    marginRight: 12,
-  },
-  contactDetailText: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
-    marginTop: 2,
-  },
-});
 
 export default Fee;
