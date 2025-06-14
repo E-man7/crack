@@ -5,8 +5,11 @@ import supabase from '../../supabase';
 import { MaterialIcons } from '@expo/vector-icons';
 import Toast from 'react-native-toast-message';
 import { useNavigation } from '@react-navigation/native';
-
+import { useTheme } from '../../ThemeContext'; 
 const ExtracurricularScreen = () => {
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); 
+
   const [selectedActivity, setSelectedActivity] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [studentInfo, setStudentInfo] = useState(null);
@@ -96,7 +99,7 @@ const ExtracurricularScreen = () => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#037f8c" />
+        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
     );
   }
@@ -202,22 +205,24 @@ const ExtracurricularScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
     padding: 20,
-    backgroundColor: '#fff',
+    backgroundColor: isDarkMode ? '#181A20' : '#fff',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: isDarkMode ? '#181A20' : '#fff',
   },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    backgroundColor: isDarkMode ? '#181A20' : '#fff',
   },
   errorText: {
     fontSize: 18,
@@ -226,7 +231,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   retryButton: {
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     padding: 12,
     borderRadius: 8,
     marginTop: 10,
@@ -240,7 +245,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#ccc',
+    borderBottomColor: isDarkMode ? '#23262F' : '#ccc',
     paddingBottom: 10,
     marginBottom: 10,
   },
@@ -253,7 +258,7 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#2C3E50',
+    color: isDarkMode ? '#0984e3' : '#2C3E50',
     textAlign: 'center',
     flex: 1,
   },
@@ -261,6 +266,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '600',
     marginBottom: 10,
+    color: isDarkMode ? '#FFF' : '#000',
   },
   table: {
     marginBottom: 20,
@@ -270,17 +276,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#ccc',
+    borderBottomColor: isDarkMode ? '#23262F' : '#ccc',
   },
   cell: {
     fontSize: 16,
-    color: '#000',
+    color: isDarkMode ? '#FFF' : '#000',
   },
   imageContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     padding: 40,
     borderRadius: 8,
     marginBottom: 30,
@@ -294,18 +300,20 @@ const styles = StyleSheet.create({
   dropdownContainer: {
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#ccc',
+    borderColor: isDarkMode ? '#23262F' : '#ccc',
     borderRadius: 8,
     overflow: 'hidden',
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
   },
   picker: {
     width: '100%',
-    backgroundColor: '#fff',
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    color: isDarkMode ? '#FFF' : '#000',
   },
   button: {
     marginTop: 20,
     padding: 15,
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     alignItems: 'center',
     borderRadius: 8,
   },
@@ -315,7 +323,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: isDarkMode ? '#23262F' : '#ccc',
   },
 });
 

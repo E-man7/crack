@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { Modal, FlatList } from 'react-native';
+import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 
 const Home = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
@@ -21,6 +22,8 @@ const Home = ({ navigation }) => {
   const [avatars, setAvatars] = useState([]);
   const [loadingAvatars, setLoadingAvatars] = useState(false);
   const [schoolWebsite, setSchoolWebsite] = useState('');
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); // <-- This line is required
 
   // Performance Chart Component
   const PerformanceChart = ({ data, chartWidth, chartHeight }) => {
@@ -453,7 +456,7 @@ const Home = ({ navigation }) => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#037f8c" />
+        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
     );
   }
@@ -471,15 +474,20 @@ const Home = ({ navigation }) => {
   const outstandingFees = Math.max(0, totalFees - paidFees);
 
   return (
-    <LinearGradient colors={['#49AAAE', '#AEF5F8']} style={styles.container}>
-      <StatusBar backgroundColor="#037f8c" barStyle="light-content" />
-      
+    <LinearGradient
+      colors={isDarkMode ? ['#181A20', '#23262F'] : ['#49AAAE', '#AEF5F8']}
+      style={styles.container}
+    >
+      <StatusBar backgroundColor={isDarkMode ? "#181A20" : "#037f8c"} barStyle={isDarkMode ? "light-content" : "dark-content"} />
+
       {/* Static Header Section */}
       <View style={styles.staticHeader}>
-        <View style={styles.dashboardHeader}>
-          <Text style={styles.dashboardHeaderText}>DASHBOARD</Text>
+        {/* Remove dashboardHeader */}
+        <View style={styles.welcomeHeader}>
+          <Text style={styles.welcomeText}>
+            Welcome Back! 🌟 {userData.name?.split(' ')[0]}
+          </Text>
         </View>
-  
         <View style={styles.header}>
           <TouchableOpacity onPress={handleImagePress} style={styles.imageContainer}>
             {studentImage ? (
@@ -497,7 +505,7 @@ const Home = ({ navigation }) => {
           </View>
         </View>
       </View>
-  
+
       {/* Scrollable Content Section */}
       <ScrollView
         style={styles.scrollContent}
@@ -512,10 +520,10 @@ const Home = ({ navigation }) => {
             onPress={() => Linking.openURL(schoolWebsite)}
           >
             <Text style={styles.websiteButtonText}>Visit School Website</Text>
-            <Icon name="arrow-forward" size={20} color="#037f8c" />
+            <Icon name="arrow-forward" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </TouchableOpacity>
         ) : null}
-  
+
         <TouchableOpacity onPress={() => navigation.navigate('Attendance')}>
           <View style={styles.attendanceContainer}>
             <View style={styles.attendanceCard}>
@@ -526,15 +534,15 @@ const Home = ({ navigation }) => {
             </View>
           </View>
         </TouchableOpacity>
-  
+
         <TouchableOpacity onPress={() => navigation.navigate('Progress')}>
           <View style={styles.performanceContainer}>
             <View style={styles.performanceCard}>
               <Text style={styles.performanceText}>Performance</Text>
               {subjects.length > 0 && scoresData.length > 0 ? (
-                <PerformanceChart 
-                  data={barData} 
-                  chartWidth={width - 40} 
+                <PerformanceChart
+                  data={barData}
+                  chartWidth={width - 40}
                   chartHeight={220}
                 />
               ) : (
@@ -543,7 +551,7 @@ const Home = ({ navigation }) => {
             </View>
           </View>
         </TouchableOpacity>
-  
+
         <TouchableOpacity onPress={() => navigation.navigate('Fee')}>
           <View style={styles.combinedCard}>
             <View style={styles.feeContainer}>
@@ -562,7 +570,7 @@ const Home = ({ navigation }) => {
                 </Text>
               </View>
             </View>
-  
+
             <View style={styles.pieContainer}>
               <ProgressChart
                 data={{
@@ -577,9 +585,9 @@ const Home = ({ navigation }) => {
                 strokeWidth={20}
                 radius={40}
                 chartConfig={{
-                  backgroundColor: '#FFFFFF',
-                  backgroundGradientFrom: '#FFFFFF',
-                  backgroundGradientTo: '#FFFFFF',
+                  backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
                   decimalPlaces: 1,
                   color: (opacity = 1, index) => {
                     const colors = ['#0A71F2', '#F44336'];
@@ -589,8 +597,8 @@ const Home = ({ navigation }) => {
                     const b = parseInt(hexColor.slice(5, 7), 16);
                     return `rgba(${r}, ${g}, ${b}, ${opacity})`;
                   },
-                  labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
-                  style: { 
+                  labelColor: (opacity = 1) => isDarkMode ? `rgba(255,255,255,${opacity})` : `rgba(0,0,0,${opacity})`,
+                  style: {
                     borderRadius: 16,
                     shadowColor: '#000',
                     shadowOffset: { width: 0, height: 2 },
@@ -607,7 +615,7 @@ const Home = ({ navigation }) => {
                 hideLegend={false}
               />
             </View>
-  
+
             <View style={styles.legendContainer}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendColor, { backgroundColor: '#0A71F2' }]} />
@@ -620,15 +628,15 @@ const Home = ({ navigation }) => {
             </View>
           </View>
         </TouchableOpacity>
-  
+
         <TouchableOpacity onPress={() => navigation.navigate('Notifications')}>
           <View style={styles.notificationCard}>
             <Text style={styles.notificationCardText}>View Notifications</Text>
-            <Icon name="arrow-forward" size={20} color="#037f8c" />
+            <Icon name="arrow-forward" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </View>
         </TouchableOpacity>
       </ScrollView>
-  
+
       <Modal
         visible={showImagePickerModal}
         transparent={true}
@@ -638,21 +646,21 @@ const Home = ({ navigation }) => {
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Choose Profile Image</Text>
-            
+
             <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
-              <Icon name="photo-library" size={24} color="#037f8c" />
+              <Icon name="photo-library" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
               <Text style={styles.modalOptionText}>Choose from Gallery</Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity style={styles.modalOption} onPress={takePhoto}>
-              <Icon name="camera-alt" size={24} color="#037f8c" />
+              <Icon name="camera-alt" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
               <Text style={styles.modalOptionText}>Take a Photo</Text>
             </TouchableOpacity>
-            
+
             <Text style={styles.avatarSectionTitle}>Or select an avatar:</Text>
-            
+
             {loadingAvatars ? (
-              <ActivityIndicator size="small" color="#037f8c" />
+              <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
             ) : (
               <FlatList
                 data={avatars}
@@ -667,9 +675,9 @@ const Home = ({ navigation }) => {
                 contentContainerStyle={styles.avatarList}
               />
             )}
-            
-            <TouchableOpacity 
-              style={styles.modalCloseButton} 
+
+            <TouchableOpacity
+              style={styles.modalCloseButton}
               onPress={() => setShowImagePickerModal(false)}
             >
               <Text style={styles.modalCloseButtonText}>Cancel</Text>
@@ -681,10 +689,11 @@ const Home = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+// Dynamic styles with dark mode support
+const getStyles = (isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0984e3',
+    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
   },
   staticHeader: {
     position: 'absolute',
@@ -700,23 +709,23 @@ const styles = StyleSheet.create({
   scrollContentContainer: {
     paddingBottom: 30,
   },
-  dashboardHeader: {
+  welcomeHeader: {
     backgroundColor: 'transparent',
     paddingVertical: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dashboardHeaderText: {
-    fontSize: 26,
+  welcomeText: {
+    fontSize: 24,
     fontWeight: '800',
-    color: '#ffffff',
-    textShadowColor: 'rgba(0,0,0,0.2)',
+    color: '#FFF', // Always white, even in light mode
+    textShadowColor: isDarkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.1)',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 3,
   },
   header: {
     flexDirection: 'row',
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     padding: 15,
     paddingTop: 50,
     alignItems: 'center',
@@ -749,7 +758,7 @@ const styles = StyleSheet.create({
     borderRadius: 45,
     borderWidth: 3,
     borderColor: '#ffffff',
-    backgroundColor: '#e0e0e0',
+    backgroundColor: isDarkMode ? '#23262F' : '#e0e0e0',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -781,21 +790,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginHorizontal: 20,
     marginVertical: 35,
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#23262F' : '#037f8c', 
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 30,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
+    // Enhanced shadow
+    shadowColor: '#0984e3',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
     padding: 15,
   },
   websiteButtonText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: '#FFF', // Always white for best contrast
     marginRight: 8,
   },
   attendanceContainer: {
@@ -803,26 +813,27 @@ const styles = StyleSheet.create({
     marginVertical: 15,
   },
   attendanceCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
     padding: 20,
     borderRadius: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 3,
+    // Enhanced shadow
+    shadowColor: '#0984e3',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
   },
   attendanceCardText: {
     fontSize: 16,
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   attendancePercentageText: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   performanceContainer: {
     marginVertical: 15,
@@ -830,15 +841,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   performanceCard: {
-    backgroundColor: '#49AAAE',
+    backgroundColor: isDarkMode ? '#23262F' : '#49AAAE',
     padding: 30,
     borderRadius: 16,
     width: '110%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 6,
+    // Enhanced shadow
+    shadowColor: '#0984e3',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
   },
   performanceText: {
     fontSize: 20,
@@ -850,7 +862,7 @@ const styles = StyleSheet.create({
   },
   chartContainer: {
     position: 'relative',
-    backgroundColor: '#ffffff',
+    backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
     borderRadius: 8,
     paddingTop: 10,
     paddingLeft: 30,
@@ -864,12 +876,12 @@ const styles = StyleSheet.create({
     left: 30,
     right: 10,
     bottom: 60,
-    backgroundColor: '#ffffff',
+    backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
   },
   gridLine: {
     position: 'absolute',
     height: 1,
-    backgroundColor: 'rgba(73, 170, 174, 0.2)',
+    backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(73, 170, 174, 0.2)',
     left: 0,
   },
   yAxis: {
@@ -884,7 +896,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     textAlign: 'right',
     paddingRight: 5,
-    color: '#666',
+    color: isDarkMode ? '#BBB' : '#666',
   },
   barsContainer: {
     position: 'relative',
@@ -908,7 +920,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 10,
-    backgroundColor: 'rgba(75, 67, 67, 0.3)',
+    backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(75, 67, 67, 0.3)',
   },
   barShadow: {
     position: 'absolute',
@@ -922,7 +934,7 @@ const styles = StyleSheet.create({
     width: '100%',
     textAlign: 'center',
     fontWeight: 'bold',
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   labelsContainer: {
     position: 'relative',
@@ -935,7 +947,8 @@ const styles = StyleSheet.create({
     width: 100,
     textAlign: 'center',
     bottom: 20,
-    marginLeft: - 35,
+    marginLeft: -35,
+    color: isDarkMode ? '#BBB' : '#333',
   },
   lineGraph: {
     position: 'absolute',
@@ -950,13 +963,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF6347',
     transformOrigin: '0 0',
   },
-  
   dataPoint: {
     position: 'absolute',
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#fff',
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -971,16 +983,17 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   combinedCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
     borderRadius: 20,
     padding: 20,
     marginHorizontal: 15,
     marginVertical: 15,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
+    // Enhanced shadow
+    shadowColor: '#0984e3',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
   },
   feeContainer: {
     flexDirection: 'row',
@@ -988,7 +1001,7 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   feeCard: {
-    backgroundColor: '#F5F5F5',
+    backgroundColor: isDarkMode ? '#181A20' : '#F5F5F5',
     padding: 15,
     borderRadius: 12,
     width: '30%',
@@ -1001,13 +1014,13 @@ const styles = StyleSheet.create({
   },
   feeTitle: {
     fontSize: 14,
-    color: '#666666',
+    color: isDarkMode ? '#BBB' : '#666666',
     marginBottom: 5,
   },
   feeValue: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   pieContainer: {
     alignItems: 'center',
@@ -1033,10 +1046,10 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 14,
-    color: '#333333',
+    color: isDarkMode ? '#BBB' : '#333333',
   },
   notificationCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
     padding: 18,
     borderRadius: 12,
     marginHorizontal: 15,
@@ -1044,24 +1057,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 3,
+    // Enhanced shadow
+    shadowColor: '#0984e3',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
   },
   notificationCardText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: isDarkMode ? '#FFF' : '#333',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: isDarkMode ? '#181A20' : 'rgba(255,255,255,0.9)',
   },
-  errorText: {  
+  errorText: {
     fontSize: 16,
     color: 'red',
     textAlign: 'center',
@@ -1075,7 +1089,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '85%',
-    backgroundColor: 'white',
+    backgroundColor: isDarkMode ? '#23262F' : 'white',
     borderRadius: 16,
     padding: 25,
     shadowColor: '#000',
@@ -1089,26 +1103,26 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 25,
     textAlign: 'center',
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   modalOption: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0',
   },
   modalOptionText: {
     marginLeft: 18,
     fontSize: 17,
-    color: '#444',
+    color: isDarkMode ? '#BBB' : '#444',
   },
   avatarSectionTitle: {
     marginTop: 20,
     marginBottom: 15,
     fontSize: 17,
     fontWeight: '800',
-    color: '#037f8c',
+    color: isDarkMode ? '#0984e3' : '#037f8c',
   },
   avatarList: {
     paddingVertical: 12,
@@ -1119,12 +1133,12 @@ const styles = StyleSheet.create({
     borderRadius: 32.5,
     marginRight: 12,
     borderWidth: 3,
-    borderColor: '#037f8c',
+    borderColor: isDarkMode ? '#0984e3' : '#037f8c',
   },
   modalCloseButton: {
     marginTop: 25,
     padding: 12,
-    backgroundColor: '#037f8c',
+    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     borderRadius: 8,
     alignItems: 'center',
     shadowColor: '#000',

@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { 
   View, Text, ScrollView, TouchableOpacity, 
   StyleSheet, Modal, TextInput, ActivityIndicator,
-  ToastAndroid, Alert
+  ToastAndroid, Alert, Platform
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
+import { useTheme } from '../../ThemeContext';
 
 const NotificationsScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
@@ -23,6 +24,8 @@ const NotificationsScreen = () => {
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+
+  const { isDarkMode } = useTheme();
 
   useEffect(() => {
     fetchCurrentUser();
@@ -318,6 +321,231 @@ const NotificationsScreen = () => {
     }
   };
 
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      padding: 20,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+    },
+    header: {
+      fontSize: 24,
+      fontWeight: 'bold',
+      color: isDarkMode ? '#FFF' : '#2d3436',
+      marginBottom: 20,
+      textAlign: 'center',
+    },
+    notificationCard: {
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      padding: 18,
+      borderRadius: 12,
+      marginBottom: 18,
+      borderLeftWidth: 4,
+      borderLeftColor: '#0984e3',
+      // Consistent shadow effect for all cards
+      shadowColor: '#0984e3',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.18,
+      shadowRadius: 16,
+      elevation: 8,
+      zIndex: 1, 
+    },
+    notificationHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 6,
+    },
+    notificationDate: {
+      fontSize: 12,
+      color: isDarkMode ? '#BBB' : '#636e72',
+    },
+    deleteButton: {
+      backgroundColor: '#ff7675',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 5,
+    },
+    deleteButtonText: {
+      color: '#fff',
+      fontSize: 12,
+    },
+    notificationTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      marginBottom: 8,
+      color: isDarkMode ? '#FFF' : '#2d3436',
+    },
+    notificationMessage: {
+      fontSize: 15,
+      marginBottom: 10,
+      color: isDarkMode ? '#BBB' : '#555',
+      lineHeight: 22,
+    },
+    notificationRecipient: {
+      fontSize: 13,
+      color: '#0984e3',
+      fontWeight: '600',
+      backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(152, 193, 255, 0.2)',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 10,
+      alignSelf: 'flex-start',
+    },
+    emptyState: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    emptyStateText: {
+      fontSize: 16,
+      color: isDarkMode ? '#BBB' : '#636e72',
+      textAlign: 'center',
+    },
+    announcementButton: {
+      position: 'absolute',
+      bottom: 20,
+      right: 20,
+      backgroundColor: '#007bff',
+      padding: 15,
+      borderRadius: 30,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    announcementButtonText: {
+      color: '#fff',
+      fontSize: 16,
+    },
+    modalOverlay: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    },
+    modalContent: {
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 25,
+      maxHeight: '80%',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
+    },
+    detailModalContent: {
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 25,
+      maxHeight: '80%',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
+    },
+    detailModalScroll: {
+      maxHeight: '70%',
+      marginVertical: 15,
+    },
+    modalTitle: {
+      fontSize: 20,
+      fontWeight: 'bold',
+      marginBottom: 20,
+      textAlign: 'center',
+      color: isDarkMode ? '#FFF' : '#2d3436',
+    },
+    detailModalTitle: {
+      fontSize: 22,
+      fontWeight: 'bold',
+      marginBottom: 5,
+      color: isDarkMode ? '#FFF' : '#2d3436',
+    },
+    detailModalDate: {
+      fontSize: 14,
+      color: isDarkMode ? '#BBB' : '#636e72',
+      marginBottom: 10,
+    },
+    detailModalRecipient: {
+      fontSize: 16,
+      color: '#0984e3',
+      marginBottom: 15,
+      fontWeight: '600',
+    },
+    detailModalContentText: {
+      fontSize: 16,
+      color: isDarkMode ? '#BBB' : '#555',
+      lineHeight: 24,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#dfe6e9',
+      borderRadius: 10,
+      padding: 14,
+      marginBottom: 18,
+      fontSize: 16,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    multilineInput: {
+      height: 120,
+      textAlignVertical: 'top',
+    },
+    picker: {
+      height: 50,
+      width: '100%',
+      marginBottom: 18,
+      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#23262F' : '#dfe6e9',
+      color: isDarkMode ? '#FFF' : '#212529',
+    },
+    sendButton: {
+      backgroundColor: '#00b894',
+      padding: 14,
+      borderRadius: 10,
+      alignItems: 'center',
+      marginBottom: 15,
+      shadowColor: '#00b894',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 6,
+    },
+    sendButtonText: {
+      color: '#fff',
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    closeButtonText: {
+      color: isDarkMode ? '#BBB' : '#636e72',
+      fontSize: 16,
+      fontWeight: '600',
+      textAlign: 'center',
+      padding: 10,
+    },
+    closeDetailButton: {
+      backgroundColor: '#0984e3',
+      padding: 14,
+      borderRadius: 10,
+      alignItems: 'center',
+      marginTop: 15,
+    },
+    closeDetailButtonText: {
+      color: '#fff',
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    noteText: {
+      fontSize: 12,
+      color: isDarkMode ? '#BBB' : '#636e72',
+      marginBottom: 10,
+      fontStyle: 'italic',
+    },
+  });
+
   return (
     <View style={styles.container}>
       <Text style={styles.header}>Notifications</Text>
@@ -328,7 +556,7 @@ const NotificationsScreen = () => {
         ) : notifications.length > 0 ? (
           notifications.map((notification) => (
             <TouchableOpacity 
-              key={notification.id} 
+              key={notification.id}
               style={styles.notificationCard}
               onPress={() => showNotificationDetail(notification)}
             >
@@ -510,226 +738,5 @@ const NotificationsScreen = () => {
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f8f9fa',
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#2d3436',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
-  notificationCard: {
-    backgroundColor: '#fff',
-    padding: 18,
-    borderRadius: 12,
-    marginBottom: 18,
-    shadowColor: '#74b9ff',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
-    borderLeftWidth: 4,
-    borderLeftColor: '#0984e3',
-  },
-  notificationHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  notificationDate: {
-    fontSize: 12,
-    color: '#636e72',
-  },
-  deleteButton: {
-    backgroundColor: '#ff7675',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 5,
-  },
-  deleteButtonText: {
-    color: '#fff',
-    fontSize: 12,
-  },
-  notificationTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 8,
-    color: '#2d3436',
-  },
-  notificationMessage: {
-    fontSize: 15,
-    marginBottom: 10,
-    color: '#555',
-    lineHeight: 22,
-  },
-  notificationRecipient: {
-    fontSize: 13,
-    color: '#0984e3',
-    fontWeight: '600',
-    backgroundColor: 'rgba(152, 193, 255, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  emptyStateText: {
-    fontSize: 16,
-    color: '#636e72',
-    textAlign: 'center',
-  },
-  announcementButton: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    backgroundColor: '#007bff',
-    padding: 15,
-    borderRadius: 30,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  announcementButtonText: {
-    color: '#fff',
-    fontSize: 16,
-  },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
-  },
-  modalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 25,
-    maxHeight: '80%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-  },
-  detailModalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 25,
-    maxHeight: '80%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-  },
-  detailModalScroll: {
-    maxHeight: '70%',
-    marginVertical: 15,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center',
-    color: '#2d3436',
-  },
-  detailModalTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 5,
-    color: '#2d3436',
-  },
-  detailModalDate: {
-    fontSize: 14,
-    color: '#636e72',
-    marginBottom: 10,
-  },
-  detailModalRecipient: {
-    fontSize: 16,
-    color: '#0984e3',
-    marginBottom: 15,
-    fontWeight: '600',
-  },
-  detailModalContentText: {
-    fontSize: 16,
-    color: '#555',
-    lineHeight: 24,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#dfe6e9',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 18,
-    fontSize: 16,
-    backgroundColor: '#f8f9fa',
-  },
-  multilineInput: {
-    height: 120,
-    textAlignVertical: 'top',
-  },
-  picker: {
-    height: 50,
-    width: '100%',
-    marginBottom: 18,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#dfe6e9',
-  },
-  sendButton: {
-    backgroundColor: '#00b894',
-    padding: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 15,
-    shadowColor: '#00b894',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-  },
-  sendButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  closeButtonText: {
-    color: '#636e72',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-    padding: 10,
-  },
-  closeDetailButton: {
-    backgroundColor: '#0984e3',
-    padding: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 15,
-  },
-  closeDetailButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  noteText: {
-    fontSize: 12,
-    color: '#636e72',
-    marginBottom: 10,
-    fontStyle: 'italic',
-  },
-});
 
 export default NotificationsScreen;

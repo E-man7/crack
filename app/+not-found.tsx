@@ -13,6 +13,10 @@ export default function NotFound() {
         // Handle both direct deep links and web fallback
         if (url.includes('school360://reset-password')) {
           const token = new URL(url).searchParams.get('token');
+          if (!token) {
+            Alert.alert('Error', 'No token found in reset-password link (location: reset-password handler)');
+            return;
+          }
           router.replace({
             pathname: '/UpdatePassword',
             params: { token }
@@ -21,19 +25,25 @@ export default function NotFound() {
         // Handle Supabase auth callback URL
         else if (url.includes('access_token')) {
           const accessToken = url.split('access_token=')[1]?.split('&')[0];
-          if (accessToken) {
-            const { error } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: url.split('refresh_token=')[1]?.split('&')[0]
-            });
-            
-            if (!error) {
-              router.replace('/UpdatePassword');
-            }
+          const refreshToken = url.split('refresh_token=')[1]?.split('&')[0];
+          if (!accessToken || !refreshToken) {
+            Alert.alert('Error', 'Missing access or refresh token in callback URL (location: supabase callback handler)');
+            return;
           }
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
+
+          if (error) {
+            Alert.alert('Error', `Failed to set session (location: supabase setSession): ${error.message}`);
+            return;
+          }
+
+          router.replace('/UpdatePassword');
         }
       } catch (error) {
-        Alert.alert('Error', 'Invalid reset link');
+        Alert.alert('Error', 'Invalid reset link (location: catch block): ' + (error as Error).message);
       }
     };
 

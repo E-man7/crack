@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable, Platform, Dimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -8,6 +8,11 @@ import * as Notifications from 'expo-notifications';
 import * as FileSystem from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import supabase from '../../supabase';
+import { useTheme } from '../../ThemeContext';
+
+const { width: windowWidth } = Dimensions.get('window');
+const RECENT_CARD_WIDTH = Math.round(windowWidth * 0.8); // 80% of screen width
+const RECENT_CARD_MARGIN = 18; // spacing between cards
 
 const AssignmentsScreen = () => {
   const [assignments, setAssignments] = useState([]);
@@ -65,6 +70,8 @@ const AssignmentsScreen = () => {
     recipientId: '',
     reminderDate: new Date(),
   });
+
+  const { isDarkMode } = useTheme();
 
   useEffect(() => {
     const fetchCurrentUser = async () => {
@@ -750,7 +757,7 @@ const AssignmentsScreen = () => {
     setIsReminderModalVisible(true);
   };
 
-  const renderAssignmentCard = ({ item }) => {
+  const renderAssignmentCard = ({ item, fullWidth }) => {
     const deadline = item.deadline ? new Date(item.deadline) : new Date();
     const subjectsList = Array.isArray(item.subjects) ? item.subjects : [];
     const isSelected = selectedAssignmentsToDelete.includes(item.id);
@@ -780,8 +787,20 @@ const AssignmentsScreen = () => {
     return (
       <TouchableOpacity
         style={[
-          styles.assignmentCard, 
-          { backgroundColor: isSelected ? '#E3F2FD' : '#AEF5F8' }
+          styles.assignmentCard,
+          fullWidth
+            ? {
+                width: windowWidth - 30, // All Assignments: almost full width
+                alignSelf: 'center',
+                marginRight: 0,
+              }
+            : {
+                width: RECENT_CARD_WIDTH, // Recent Assignments: wider cards
+                marginRight: RECENT_CARD_MARGIN, // more spacing between cards
+              },
+          isSelected
+            ? { backgroundColor: isDarkMode ? '#374151' : '#1976D2' }
+            : { backgroundColor: isDarkMode ? '#23262F' : '#AEF5F8' }
         ]}
         onPress={() => {
           if (isDeleteModalVisible) {
@@ -896,6 +915,461 @@ const AssignmentsScreen = () => {
     );
   };
 
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
+      padding: 15,
+    },
+    headerContainer: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 20,
+    },
+    sectionTitle: {
+      fontSize: 24,
+      fontWeight: 'bold',
+      color: isDarkMode ? '#FFF' : '#333',
+    },
+    subSectionTitle: {
+      fontSize: 18,
+      fontWeight: '600',
+      color: '#444',
+      marginBottom: 10,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    addButton: {
+      backgroundColor: '#2196F3',
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginLeft: 10,
+    },
+    deleteActionButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: '#F44336',
+    },
+    reminderActionButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: '#FF9800',
+      marginLeft: 10,
+    },
+    assignmentCard: {
+      backgroundColor: '#AEF5F8',
+      borderRadius: 10,
+      padding: 15,
+      marginBottom: 15,
+      flexDirection: 'row',
+      // Glow effect
+      ...Platform.select({
+        ios: {
+          shadowColor: '#037f8c', // <-- updated to your requested color
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.35,
+          shadowRadius: 16,
+        },
+        android: {
+          elevation: 8,
+        },
+      }),
+      borderWidth: 2,
+      borderColor: isDarkMode ? 'rgba(9,132,227,0.35)' : 'rgba(33,150,243,0.18)',
+      // Remove width and marginRight here, handled in renderAssignmentCard
+    },
+    assignmentInfo: {
+      flex: 1,
+    },
+    assignmentHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 5,
+    },
+    assignmentTitle: {
+      fontSize: 16,
+      fontWeight: 'bold',
+      marginLeft: 5,
+      flex: 1,
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    assignmentMeta: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 5,
+    },
+    assignmentText: {
+      fontSize: 12,
+      color: isDarkMode ? '#BBB' : '#555',
+      flex: 1,
+    },
+    statusContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 5,
+    },
+    statusPicker: {
+      flex: 1,
+      height: 30,
+      color: isDarkMode ? '#FFF' : '#222',
+      backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark mode support
+    },
+    deleteButton: {
+      padding: 5,
+      marginLeft: 10,
+    },
+    reminderButton: {
+      padding: 5,
+      marginLeft: 10,
+    },
+    horizontalList: {
+      paddingBottom: 15,
+      paddingLeft: 10, // Optional: add left padding for first card
+    },
+    verticalList: {
+      paddingBottom: 30,
+    },
+    modalContainer: {
+      padding: 20,
+      backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark mode support
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      width: '100%',
+      marginBottom: 20,
+      paddingHorizontal: 10,
+    },
+    modalTitle: {
+      fontSize: 20,
+      fontWeight: 'bold',
+      flex: 1,
+      textAlign: 'center',
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    loadingIndicator: {
+      marginLeft: 10,
+    },
+    backButton: {
+      padding: 10,
+      marginRight: 10,
+    },
+    inputGroup: {
+      marginBottom: 15,
+    },
+    inputLabel: {
+      fontSize: 14,
+      fontWeight: '600',
+      marginBottom: 5,
+      color: isDarkMode ? '#FFF' : '#333',
+    },
+    modalInput: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#444' : '#ddd',
+      borderRadius: 5,
+      padding: 15,
+      fontSize: 14,
+      backgroundColor: isDarkMode ? '#181A20' : '#fff',
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    pickerContainer: {
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#444' : '#ddd',
+      borderRadius: 5,
+      overflow: 'hidden',
+    },
+    modalPicker: {
+      height: 50,
+      width: '100%',
+      color: isDarkMode ? '#FFF' : '#222',
+      backgroundColor: isDarkMode ? '#181A20' : '#fff',
+    },
+    subjectsContainer: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      marginTop: 5,
+    },
+    subjectButton: {
+      padding: 8,
+      marginRight: 8,
+      marginBottom: 8,
+      borderRadius: 5,
+      backgroundColor: isDarkMode ? '#333' : '#eee',
+    },
+    selectedSubjectButton: {
+      backgroundColor: '#2196F3',
+    },
+    subjectButtonText: {
+      color: isDarkMode ? '#BBB' : '#333',
+    },
+    selectedSubjectButtonText: {
+      color: '#fff',
+    },
+    dateButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#444' : '#ddd',
+      borderRadius: 5,
+      padding: 15,
+      backgroundColor: isDarkMode ? '#181A20' : '#fff',
+    },
+    dateButtonText: {
+      marginLeft: 10,
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    fileItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: 8,
+      backgroundColor: isDarkMode ? '#333' : '#f0f0f0',
+      borderRadius: 5,
+      marginBottom: 5,
+    },
+    fileName: {
+      marginLeft: 10,
+      flex: 1,
+      fontSize: 12,
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    noFilesText: {
+      fontStyle: 'italic',
+      color: '#888',
+    },
+    uploadButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#2196F3',
+      padding: 10,
+      borderRadius: 5,
+      marginBottom: 10,
+      justifyContent: 'center',
+    },
+    uploadButtonText: {
+      color: '#fff',
+      marginLeft: 5,
+      fontSize: 14,
+    },
+    submitButton: {
+      backgroundColor: '#4CAF50',
+      padding: 15,
+      borderRadius: 5,
+      alignItems: 'center',
+      marginTop: 20,
+    },
+    submitButtonText: {
+      color: '#fff',
+      fontSize: 16,
+      fontWeight: 'bold',
+    },
+    deleteControls: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 10,
+      backgroundColor: isDarkMode ? '#333' : '#f8f8f8',
+      borderRadius: 5,
+      marginBottom: 15,
+    },
+    deleteInfoText: {
+      fontSize: 14,
+      color: isDarkMode ? '#BBB' : '#555',
+    },
+    confirmDeleteButton: {
+      backgroundColor: '#F44336',
+      padding: 8,
+      borderRadius: 5,
+      marginLeft: 10,
+    },
+    confirmDeleteText: {
+      color: '#fff',
+      fontSize: 12,
+    },
+    cancelDeleteButton: {
+      backgroundColor: '#2196F3',
+      padding: 8,
+      borderRadius: 5,
+      marginLeft: 10,
+    },
+    cancelDeleteText: {
+      color: '#fff',
+      fontSize: 12,
+    },
+    selectionIndicator: {
+      marginRight: 10,
+    },
+    undoContainer: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: '#333',
+      padding: 10,
+      borderRadius: 5,
+      marginBottom: 15,
+    },
+    undoText: {
+      color: '#fff',
+      fontSize: 14,
+    },
+    undoButton: {
+      color: '#4CAF50',
+      fontSize: 14,
+      fontWeight: 'bold',
+    },
+    attachmentsContainer: {
+      marginTop: 10,
+    },
+    attachmentsTitle: {
+      fontWeight: 'bold',
+      marginBottom: 5,
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#222',
+    },
+    // New styles for dark mode
+    darkContainer: {
+      backgroundColor: '#181A20',
+    },
+    darkHeaderContainer: {
+      backgroundColor: '#23262F',
+    },
+    darkSectionTitle: {
+      color: '#FFF',
+    },
+    darkSubSectionTitle: {
+      color: '#BBB',
+    },
+    darkAddButton: {
+      backgroundColor: '#0984e3',
+    },
+    darkDeleteActionButton: {
+      borderColor: '#F44336',
+    },
+    darkReminderActionButton: {
+      borderColor: '#FF9800',
+    },
+    darkAssignmentCard: {
+      backgroundColor: '#23262F',
+      shadowColor: '#037f8c', // <-- updated to your requested color
+    },
+    darkAssignmentTitle: {
+      color: '#FFF',
+    },
+    darkAssignmentText: {
+      color: '#BBB',
+    },
+    darkStatusPicker: {
+      color: '#FFF',
+      backgroundColor: '#23262F',
+    },
+    darkDeleteButton: {
+      padding: 5,
+      marginLeft: 10,
+      color: '#F44336',
+    },
+    darkReminderButton: {
+      padding: 5,
+      marginLeft: 10,
+      color: '#FF9800',
+    },
+    darkModalContainer: {
+      backgroundColor: '#23262F',
+    },
+    darkModalTitle: {
+      color: '#FFF',
+    },
+    darkModalInput: {
+      borderColor: '#444',
+      backgroundColor: '#181A20',
+      color: '#FFF',
+    },
+    darkPickerContainer: {
+      borderColor: '#444',
+      backgroundColor: '#181A20',
+    },
+    darkModalPicker: {
+      color: '#FFF',
+      backgroundColor: '#181A20',
+    },
+    darkSubjectButton: {
+      backgroundColor: '#333',
+    },
+    darkSelectedSubjectButton: {
+      backgroundColor: '#0984e3',
+    },
+    darkSubjectButtonText: {
+      color: '#BBB',
+    },
+    darkSelectedSubjectButtonText: {
+      color: '#fff',
+    },
+    darkDateButton: {
+      borderColor: '#444',
+      backgroundColor: '#181A20',
+    },
+    darkDateButtonText: {
+      color: '#FFF',
+    },
+    darkFileItem: {
+      backgroundColor: '#333',
+    },
+    darkFileName: {
+      color: '#FFF',
+    },
+    darkNoFilesText: {
+      color: '#888',
+    },
+    darkUploadButton: {
+      backgroundColor: '#0984e3',
+    },
+    darkSubmitButton: {
+      backgroundColor: '#0984e3',
+    },
+    darkDeleteControls: {
+      backgroundColor: '#333',
+    },
+    darkDeleteInfoText: {
+      color: '#BBB',
+    },
+    darkConfirmDeleteButton: {
+      backgroundColor: '#F44336',
+    },
+    darkCancelDeleteButton: {
+      backgroundColor: '#2196F3',
+    },
+    darkSelectionIndicator: {
+      tintColor: '#2196F3',
+    },
+    darkUndoContainer: {
+      backgroundColor: '#333',
+    },
+    darkUndoText: {
+      color: '#fff',
+    },
+    darkUndoButton: {
+      color: '#4CAF50',
+    },
+    darkAttachmentsTitle: {
+      color: '#FFF',
+    },
+  });
+
   return (
     <View style={styles.container}>
       {showUndo && (
@@ -967,7 +1441,7 @@ const AssignmentsScreen = () => {
           <FlatList
             horizontal
             data={recentAssignments}
-            renderItem={renderAssignmentCard}
+            renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: false })}
             keyExtractor={(item) => item.id.toString()}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.horizontalList}
@@ -976,7 +1450,7 @@ const AssignmentsScreen = () => {
           <Text style={styles.subSectionTitle}>All Assignments</Text>
           <FlatList 
             data={assignments} 
-            renderItem={renderAssignmentCard} 
+            renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: true })}
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={styles.verticalList}
           />
@@ -1309,365 +1783,5 @@ const AssignmentsScreen = () => {
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#49AAAE', // changed from '#f5f5f5' to match Dashboard background
-    padding: 15,
-  },
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  subSectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#444',
-    marginBottom: 10,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  addButton: {
-    backgroundColor: '#2196F3',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 10,
-  },
-  deleteActionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#F44336',
-  },
-  reminderActionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FF9800',
-    marginLeft: 10,
-  },
-  assignmentCard: {
-    backgroundColor: '#AEF5F8',
-    borderRadius: 10,
-    padding: 15,
-    marginBottom: 15,
-    flexDirection: 'row',
-    shadowColor: '#AEF5F8', // changed from '#000' to match container color
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-    width: 300,
-    marginRight: 15,
-  },
-  assignmentInfo: {
-    flex: 1,
-  },
-  assignmentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 5,
-  },
-  assignmentTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginLeft: 5,
-    flex: 1,
-  },
-  assignmentMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  assignmentText: {
-    fontSize: 12,
-    color: '#555',
-    flex: 1,
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 5,
-  },
-  statusPicker: {
-    flex: 1,
-    height: 30,
-  },
-  deleteButton: {
-    padding: 5,
-    marginLeft: 10,
-  },
-  reminderButton: {
-    padding: 5,
-    marginLeft: 10,
-  },
-  horizontalList: {
-    paddingBottom: 15,
-  },
-  verticalList: {
-    paddingBottom: 30,
-  },
-  modalContainer: {
-    padding: 20,
-    backgroundColor: '#fff',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    width: '100%',
-    marginBottom: 20,
-    paddingHorizontal: 10,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    flex: 1,
-    textAlign: 'center',
-  },
-  loadingIndicator: {
-    marginLeft: 10,
-  },
-  backButton: {
-    padding: 10,
-    marginRight: 10,
-  },
-  inputGroup: {
-    marginBottom: 15,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 5,
-    color: '#333',
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
-    padding: 15,
-    fontSize: 14,
-  },
-  pickerContainer: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  modalPicker: {
-    height: 50,
-    width: '100%',
-  },
-  subjectsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 5,
-  },
-  subjectButton: {
-    padding: 8,
-    marginRight: 8,
-    marginBottom: 8,
-    borderRadius: 5,
-    backgroundColor: '#eee',
-  },
-  selectedSubjectButton: {
-    backgroundColor: '#2196F3',
-  },
-  subjectButtonText: {
-    color: '#333',
-  },
-  selectedSubjectButtonText: {
-    color: '#fff',
-  },
-  dateButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
-    padding: 15,
-  },
-  dateButtonText: {
-    marginLeft: 10,
-    fontSize: 14,
-  },
-  fileItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 5,
-    marginBottom: 5,
-  },
-  fileName: {
-    marginLeft: 10,
-    flex: 1,
-  },
-  fileItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 8,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 5,
-    marginBottom: 5,
-  },
-  filePreview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  deleteFileButton: {
-    marginLeft: 10,
-    padding: 5,
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 50,
-  },
-  emptyStateText: {
-    fontSize: 18,
-    color: '#666',
-    marginBottom: 20,
-  },
-  emptyStateButton: {
-    backgroundColor: '#2196F3',
-    padding: 15,
-    borderRadius: 5,
-    width: '80%',
-    alignItems: 'center',
-  },
-  emptyStateButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  attachmentsContainer: {
-    marginTop: 10,
-  },
-  attachmentsTitle: {
-    fontWeight: 'bold',
-    marginBottom: 5,
-    fontSize: 14,
-  },
-  fileItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 8,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 5,
-    marginBottom: 5,
-  },
-  fileName: {
-    marginLeft: 10,
-    flex: 1,
-    fontSize: 12,
-  },
-  noFilesText: {
-    fontStyle: 'italic',
-    color: '#888',
-  },
-  uploadButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2196F3',
-    padding: 10,
-    borderRadius: 5,
-    marginBottom: 10,
-    justifyContent: 'center',
-  },
-  uploadButtonText: {
-    color: '#fff',
-    marginLeft: 5,
-    fontSize: 14,
-  },
-  submitButton: {
-    backgroundColor: '#4CAF50',
-    padding: 15,
-    borderRadius: 5,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  deleteControls: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 10,
-    backgroundColor: '#f8f8f8',
-    borderRadius: 5,
-    marginBottom: 15,
-  },
-  deleteInfoText: {
-    fontSize: 14,
-    color: '#555',
-  },
-  confirmDeleteButton: {
-    backgroundColor: '#F44336',
-    padding: 8,
-    borderRadius: 5,
-    marginLeft: 10,
-  },
-  confirmDeleteText: {
-    color: '#fff',
-    fontSize: 12,
-  },
-  cancelDeleteButton: {
-    backgroundColor: '#2196F3',
-    padding: 8,
-    borderRadius: 5,
-    marginLeft: 10,
-  },
-  cancelDeleteText: {
-    color: '#fff',
-    fontSize: 12,
-  },
-  selectionIndicator: {
-    marginRight: 10,
-  },
-  undoContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#333',
-    padding: 10,
-    borderRadius: 5,
-    marginBottom: 15,
-  },
-  undoText: {
-    color: '#fff',
-    fontSize: 14,
-  },
-  undoButton: {
-    color: '#4CAF50',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-});
 
 export default AssignmentsScreen;

@@ -5,12 +5,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
 import AppNavigator from './AppNavigator';
 import { UserProvider } from './context/UserContext';
+import { ThemeProvider } from './ThemeContext'; // Adjust path if needed
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
 
 export default function App() {
   const [showNavigator, setShowNavigator] = useState(false);
   const progress = useSharedValue(0);
+
+  // TODO: Get userId from your auth logic or context
+  const userId = null; // Replace with actual user id
 
   useEffect(() => {
     progress.value = withRepeat(
@@ -23,7 +27,9 @@ export default function App() {
   if (showNavigator) {
     return (
       <UserProvider>
-        <AppNavigator />
+        <ThemeProvider userId={userId}>
+          <AppNavigator />
+        </ThemeProvider>
       </UserProvider>
     );
   }

@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView, 
-  ActivityIndicator, 
-  Dimensions, 
-  TouchableOpacity, 
-  Modal, 
-  TextInput, 
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  Dimensions,
+  TouchableOpacity,
+  Modal,
+  TextInput,
   Alert,
   AsyncStorage,
   Platform
@@ -23,8 +23,12 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as MediaLibrary from 'expo-media-library';
+import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 
 const ProgressScreen = () => {
+  const { isDarkMode } = useTheme();
+  const styles = getStyles(isDarkMode); // <-- This line is required
+
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [subjects, setSubjects] = useState([]);
   const [reports, setReports] = useState([]);
@@ -491,10 +495,18 @@ const ProgressScreen = () => {
               selectedValue={selectedDownloadTerm}
               onValueChange={setSelectedDownloadTerm}
               style={styles.picker}
-              dropdownIconColor="#4A6FA5"
+              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"} // white icon in dark mode
             >
               {terms.map(term => (
-                <Picker.Item key={term} label={term} value={term} />
+                <Picker.Item 
+                  key={term} 
+                  label={term} 
+                  value={term} 
+                  style={{
+                    color: isDarkMode ? '#FFF' : '#2C3E50', // text color for dropdown items
+                    backgroundColor: isDarkMode ? '#23262F' : '#fff', // background for dropdown items
+                  }}
+                />
               ))}
             </Picker>
           </View>
@@ -535,7 +547,7 @@ const ProgressScreen = () => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#fff" /> {/* Changed to white */}
+        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
         <Text style={styles.loadingText}>Loading {selectedTerm} data...</Text>
       </View>
     );
@@ -571,14 +583,17 @@ const ProgressScreen = () => {
               selectedValue={selectedTerm}
               onValueChange={setSelectedTerm}
               style={styles.picker}
-              dropdownIconColor="#4A6FA5"
+              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"} // white icon in dark mode
             >
               {terms.map(term => (
                 <Picker.Item 
                   key={term} 
                   label={term} 
                   value={term} 
-                  style={styles.pickerItem}
+                  style={{
+                    color: isDarkMode ? '#FFF' : '#2C3E50', // text color for dropdown items
+                    backgroundColor: isDarkMode ? '#23262F' : '#fff', // background for dropdown items
+                  }}
                 />
               ))}
             </Picker>
@@ -594,24 +609,30 @@ const ProgressScreen = () => {
           {chartData && (
             <LineChart
               data={chartData}
-              width={Dimensions.get('window').width - 40}
+              width={Dimensions.get('window').width - 2 * 16 - 2 * 20}
               height={220}
               yAxisLabel=""
               yAxisSuffix="%"
               chartConfig={{
-                backgroundColor: '#FFFFFF',
-                backgroundGradientFrom: '#FFFFFF',
-                backgroundGradientTo: '#FFFFFF',
+                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
                 decimalPlaces: 0,
-                color: (opacity = 1) => `rgba(74, 111, 165, ${opacity})`,
-                labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                color: (opacity = 1) =>
+                  isDarkMode
+                    ? `rgba(9, 132, 227, ${opacity})` // blue for dark mode
+                    : `rgba(74, 111, 165, ${opacity})`, // blue for light mode
+                labelColor: (opacity = 1) =>
+                  isDarkMode
+                    ? `rgba(255,255,255,${opacity})`
+                    : `rgba(0,0,0,${opacity})`,
                 style: {
                   borderRadius: 16,
                 },
                 propsForDots: {
                   r: 5,
                   strokeWidth: 2,
-                  stroke: '#4A6FA5',
+                  stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
                 },
                 propsForLabels: {
                   fontSize: 10,
@@ -619,9 +640,9 @@ const ProgressScreen = () => {
               }}
               bezier
               style={{
-                marginVertical: 8,
+                marginVertical: 4,
                 borderRadius: 12,
-                paddingRight: 58,
+                alignSelf: 'stretch',
               }}
             />
           )}
@@ -733,10 +754,11 @@ const ProgressScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+// Dynamic styles with dark mode support
+const getStyles = (isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#037f8c', // Changed from '#F5F7FA' to '#037f8c'
+    backgroundColor: isDarkMode ? '#181A20' : '#037f8c',
     paddingHorizontal: 16,
     paddingTop: Platform.OS === 'ios' ? 50 : 20,
   },
@@ -744,12 +766,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#037f8c', // Changed from '#F5F7FA' to '#037f8c'
+    backgroundColor: isDarkMode ? '#181A20' : '#037f8c',
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#fff', // Changed from '#4A6FA5' to white
+    color: isDarkMode ? '#0984e3' : '#fff',
   },
   headerContainer: {
     flexDirection: 'row',
@@ -761,7 +783,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#fff', // Changed from '#2C3E50' to white
+    color: isDarkMode ? '#0984e3' : '#fff',
     marginLeft: 145,
   },
   headerActions: {
@@ -777,14 +799,14 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#fff', // Changed from '#7F8C8D' to white
+    color: isDarkMode ? '#0984e3' : '#fff',
     marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     paddingHorizontal: 4,
   },
   pickerWrapper: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
     borderRadius: 12,
     overflow: 'hidden',
     elevation: 2,
@@ -796,13 +818,11 @@ const styles = StyleSheet.create({
   picker: {
     width: '100%',
     height: 50,
-    color: '#2C3E50',
-  },
-  pickerItem: {
-    fontSize: 16,
+    color: isDarkMode ? '#FFF' : '#2C3E50',
+    backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark in dark mode, white in light
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
@@ -821,11 +841,11 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
   },
   termBadge: {
-    backgroundColor: '#EAF2F8',
-    color: '#4A6FA5',
+    backgroundColor: isDarkMode ? '#181A20' : '#EAF2F8',
+    color: isDarkMode ? '#0984e3' : '#4A6FA5',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
@@ -836,13 +856,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#EAEDED',
+    borderBottomColor: isDarkMode ? '#23262F' : '#EAEDED',
     marginBottom: 8,
   },
   headerCell: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     flex: 1,
     textAlign: 'center',
   },
@@ -854,17 +874,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#F5F7FA',
+    borderBottomColor: isDarkMode ? '#23262F' : '#F5F7FA',
   },
   evenRow: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
   },
   oddRow: {
-    backgroundColor: '#F9FAFC',
+    backgroundColor: isDarkMode ? '#181A20' : '#F9FAFC',
   },
   cell: {
     fontSize: 14,
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
     textAlign: 'center',
   },
   scoreContainer: {
@@ -881,8 +901,8 @@ const styles = StyleSheet.create({
   },
   badge: {
     fontSize: 12,
-    color: '#4A6FA5',
-    backgroundColor: '#EAF2F8',
+    color: isDarkMode ? '#0984e3' : '#4A6FA5',
+    backgroundColor: isDarkMode ? '#23262F' : '#EAF2F8',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
@@ -900,7 +920,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   trendNeutral: {
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -911,7 +931,7 @@ const styles = StyleSheet.create({
   },
   noDataText: {
     fontSize: 16,
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     marginTop: 10,
     textAlign: 'center',
   },
@@ -930,12 +950,12 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
     marginBottom: 4,
   },
   statLabel: {
     fontSize: 12,
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -944,7 +964,7 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: 8,
-    backgroundColor: '#EAEDED',
+    backgroundColor: isDarkMode ? '#23262F' : '#EAEDED',
     borderRadius: 4,
     overflow: 'hidden',
   },
@@ -955,7 +975,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   modalContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
     borderRadius: 16,
     padding: 24,
     width: '90%',
@@ -969,7 +989,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#2C3E50',
+    color: isDarkMode ? '#0984e3' : '#2C3E50',
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -984,18 +1004,19 @@ const styles = StyleSheet.create({
   },
   modalLabel: {
     flex: 1,
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
     fontSize: 16,
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#D6DBDF',
+    borderColor: isDarkMode ? '#444' : '#D6DBDF',
     borderRadius: 8,
     padding: 12,
     width: 100,
     textAlign: 'center',
     fontSize: 16,
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
+    backgroundColor: isDarkMode ? '#181A20' : '#fff',
   },
   modalButtonContainer: {
     flexDirection: 'row',
@@ -1015,7 +1036,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#4A6FA5',
   },
   cancelButton: {
-    backgroundColor: '#7F8C8D',
+    backgroundColor: isDarkMode ? '#23262F' : '#7F8C8D',
   },
   closeButton: {
     backgroundColor: '#4A6FA5',
@@ -1030,7 +1051,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontWeight: '600',
     fontSize: 16,
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
     marginBottom: 12,
   },
   termRow: {
@@ -1040,12 +1061,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   termLabel: {
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
     fontSize: 16,
   },
   termScore: {
     fontWeight: '600',
-    color: '#4A6FA5',
+    color: isDarkMode ? '#0984e3' : '#4A6FA5',
     fontSize: 16,
   },
   averageScore: {
@@ -1061,7 +1082,7 @@ const styles = StyleSheet.create({
   },
   downloadingText: {
     marginTop: 10,
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
   },
   exportButtonsContainer: {
     marginTop: 16,
@@ -1081,7 +1102,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#28B463',
   },
   cancelExportButton: {
-    backgroundColor: '#7F8C8D',
+    backgroundColor: isDarkMode ? '#23262F' : '#7F8C8D',
   },
   exportButtonText: {
     color: '#FFFFFF',
@@ -1100,11 +1121,11 @@ const styles = StyleSheet.create({
   analysisTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#2C3E50',
+    color: isDarkMode ? '#FFF' : '#2C3E50',
   },
   analysisSubtitle: {
     fontSize: 14,
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     marginBottom: 8,
   },
   trendIndicator: {
@@ -1121,7 +1142,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   metricCard: {
-    backgroundColor: '#F5F7FA',
+    backgroundColor: isDarkMode ? '#23262F' : '#F5F7FA',
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -1130,11 +1151,11 @@ const styles = StyleSheet.create({
   metricValue: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A6FA5',
+    color: isDarkMode ? '#0984e3' : '#4A6FA5',
   },
   metricLabel: {
     fontSize: 12,
-    color: '#7F8C8D',
+    color: isDarkMode ? '#BBB' : '#7F8C8D',
     marginTop: 4,
   },
 });
