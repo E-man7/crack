@@ -757,6 +757,8 @@ const AssignmentsScreen = () => {
     setIsReminderModalVisible(true);
   };
 
+  const GOLD_ICON_COLOR = isDarkMode ? '#FFD700' : '#555';
+
   const renderAssignmentCard = ({ item, fullWidth }) => {
     const deadline = item.deadline ? new Date(item.deadline) : new Date();
     const subjectsList = Array.isArray(item.subjects) ? item.subjects : [];
@@ -790,13 +792,13 @@ const AssignmentsScreen = () => {
           styles.assignmentCard,
           fullWidth
             ? {
-                width: windowWidth - 30, // All Assignments: almost full width
+                width: windowWidth - 30,
                 alignSelf: 'center',
                 marginRight: 0,
               }
             : {
-                width: RECENT_CARD_WIDTH, // Recent Assignments: wider cards
-                marginRight: RECENT_CARD_MARGIN, // more spacing between cards
+                width: RECENT_CARD_WIDTH,
+                marginRight: RECENT_CARD_MARGIN,
               },
           isSelected
             ? { backgroundColor: isDarkMode ? '#374151' : '#1976D2' }
@@ -843,19 +845,19 @@ const AssignmentsScreen = () => {
           
           <View style={styles.assignmentMeta}>
             <Text style={styles.assignmentText}>
-              <Icon name="calendar-today" size={14} color="#555" /> {deadline.toDateString()}
+              <Icon name="calendar-today" size={14} color={GOLD_ICON_COLOR} /> {deadline.toDateString()}
             </Text>
           </View>
           
           <View style={styles.assignmentMeta}>
             <Text style={styles.assignmentText}>
-              <Icon name="class" size={14} color="#555" /> Subjects: {subjectsList.length > 0 ? subjectsList.join(', ') : 'No subjects'}
+              <Icon name="class" size={14} color={GOLD_ICON_COLOR} /> Subjects: {subjectsList.length > 0 ? subjectsList.join(', ') : 'No subjects'}
             </Text>
           </View>
           
           {item.class && (
             <Text style={styles.assignmentText}>
-              <Icon name="group" size={14} color="#555" /> Class: {item.class}
+              <Icon name="group" size={14} color={GOLD_ICON_COLOR} /> Class: {item.class}
             </Text>
           )}
           
@@ -884,7 +886,7 @@ const AssignmentsScreen = () => {
                     style={styles.filePreview}
                     onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
                   >
-                    <Icon name="insert-drive-file" size={20} color="#555" />
+                    <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
                     <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
                       {file.file_name || 'Unnamed file'}
                     </Text>
@@ -930,12 +932,12 @@ const AssignmentsScreen = () => {
     sectionTitle: {
       fontSize: 24,
       fontWeight: 'bold',
-      color: isDarkMode ? '#FFF' : '#333',
+      color: isDarkMode ? '#FFF' : '#333', // already white in dark mode
     },
     subSectionTitle: {
       fontSize: 18,
       fontWeight: '600',
-      color: '#444',
+      color: isDarkMode ? '#FFF' : '#444', // changed to white in dark mode
       marginBottom: 10,
     },
     headerActions: {
@@ -1005,7 +1007,7 @@ const AssignmentsScreen = () => {
       fontWeight: 'bold',
       marginLeft: 5,
       flex: 1,
-      color: isDarkMode ? '#FFF' : '#222',
+      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
     assignmentMeta: {
       flexDirection: 'row',
@@ -1014,7 +1016,7 @@ const AssignmentsScreen = () => {
     },
     assignmentText: {
       fontSize: 12,
-      color: isDarkMode ? '#BBB' : '#555',
+      color: isDarkMode ? '#FFF' : '#555', // changed to white in dark mode
       flex: 1,
     },
     statusContainer: {
@@ -1076,7 +1078,7 @@ const AssignmentsScreen = () => {
       fontSize: 14,
       fontWeight: '600',
       marginBottom: 5,
-      color: isDarkMode ? '#FFF' : '#333',
+      color: isDarkMode ? '#FFF' : '#333', // already white in dark mode
     },
     modalInput: {
       borderWidth: 1,
@@ -1085,7 +1087,7 @@ const AssignmentsScreen = () => {
       padding: 15,
       fontSize: 14,
       backgroundColor: isDarkMode ? '#181A20' : '#fff',
-      color: isDarkMode ? '#FFF' : '#222',
+      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
     pickerContainer: {
       borderWidth: 1,
@@ -1115,7 +1117,7 @@ const AssignmentsScreen = () => {
       backgroundColor: '#2196F3',
     },
     subjectButtonText: {
-      color: isDarkMode ? '#BBB' : '#333',
+      color: isDarkMode ? '#FFF' : '#333', // changed to white in dark mode
     },
     selectedSubjectButtonText: {
       color: '#fff',
@@ -1132,7 +1134,7 @@ const AssignmentsScreen = () => {
     dateButtonText: {
       marginLeft: 10,
       fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#222',
+      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
     fileItem: {
       flexDirection: 'row',
@@ -1147,11 +1149,11 @@ const AssignmentsScreen = () => {
       marginLeft: 10,
       flex: 1,
       fontSize: 12,
-      color: isDarkMode ? '#FFF' : '#222',
+      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
     noFilesText: {
       fontStyle: 'italic',
-      color: '#888',
+      color: isDarkMode ? '#FFF' : '#888', // changed to white in dark mode
     },
     uploadButton: {
       flexDirection: 'row',
@@ -1190,7 +1192,7 @@ const AssignmentsScreen = () => {
     },
     deleteInfoText: {
       fontSize: 14,
-      color: isDarkMode ? '#BBB' : '#555',
+      color: isDarkMode ? '#FFF' : '#555', // changed to white in dark mode
     },
     confirmDeleteButton: {
       backgroundColor: '#F44336',
@@ -1225,7 +1227,7 @@ const AssignmentsScreen = () => {
       marginBottom: 15,
     },
     undoText: {
-      color: '#fff',
+      color: isDarkMode ? '#FFF' : '#fff', // ensure white in dark mode
       fontSize: 14,
     },
     undoButton: {
@@ -1240,7 +1242,7 @@ const AssignmentsScreen = () => {
       fontWeight: 'bold',
       marginBottom: 5,
       fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#222',
+      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
     // New styles for dark mode
     darkContainer: {
@@ -1368,6 +1370,12 @@ const AssignmentsScreen = () => {
     darkAttachmentsTitle: {
       color: '#FFF',
     },
+    underline: {
+      height: 2,
+      borderRadius: 5,
+      marginTop: 2,
+      marginLeft: 2,
+    },
   });
 
   return (
@@ -1382,7 +1390,19 @@ const AssignmentsScreen = () => {
       )}
 
       <View style={styles.headerContainer}>
-        <Text style={styles.sectionTitle}>My Assignments</Text>
+        <View>
+          <Text style={styles.sectionTitle}>My Assignments</Text>
+          <View
+            style={[
+              styles.underline,
+              {
+                backgroundColor: isDarkMode ? '#2196F3' : '#1B5E20',
+                width: 170, // fits "My Assignments"
+                alignSelf: 'flex-start',
+              },
+            ]}
+          />
+        </View>
         <View style={styles.headerActions}>
           {assignments.length > 0 && (
             <TouchableOpacity 
@@ -1582,7 +1602,7 @@ const AssignmentsScreen = () => {
                   style={styles.filePreview}
                   onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
                 >
-                  <Icon name="insert-drive-file" size={20} color="#555" />
+                  <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
                   <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
                     {file.file_name || 'Unnamed file'}
                   </Text>
@@ -1734,7 +1754,7 @@ const AssignmentsScreen = () => {
             onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
             disabled={fileLoading === file.file_url}
           >
-            <Icon name="insert-drive-file" size={20} color="#555" />
+            <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
             <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
               {file.file_name || 'Unnamed file'}
             </Text>

@@ -450,10 +450,10 @@ const ProfileScreen = () => {
   const renderLessonItem = ({ item }) => (
     <View style={[styles.lessonItem, dynamicStyles.lessonItem]}>
       <View style={styles.lessonHeader}>
-        <Text style={[styles.lessonDay, { color: '#037f8c' }]}>{item.day}</Text>
-        <Text style={[styles.lessonSubject, { color: '#333' }]}>{item.subject}</Text>
+        <Text style={[styles.lessonDay, isDarkMode && { color: '#FFF' }]}>{item.day}</Text>
+        <Text style={[styles.lessonSubject, isDarkMode && { color: '#FFF' }]}>{item.subject}</Text>
       </View>
-      <Text style={[styles.lessonTime, { color: '#666' }]}>{item.start_time} - {item.end_time}</Text>
+      <Text style={[styles.lessonTime, isDarkMode && { color: '#FFF' }]}>{item.start_time} - {item.end_time}</Text>
     </View>
   );
 
@@ -477,17 +477,29 @@ const ProfileScreen = () => {
     if (userType === 'teacher') {
       return (
         <>
-          <Text style={styles.label}>Name: <Text style={styles.value}>{teacher?.name || 'N/A'}</Text></Text>
-          <Text style={styles.label}>TSC No: <Text style={styles.value}>{teacher?.tsc_number || 'N/A'}</Text></Text>
-          <Text style={styles.label}>Class Teacher: <Text style={styles.value}>{teacher?.class_teacher || 'N/A'}</Text></Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            Name: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.name || 'N/A'}</Text>
+          </Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            TSC No: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.tsc_number || 'N/A'}</Text>
+          </Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            Class Teacher: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.class_teacher || 'N/A'}</Text>
+          </Text>
         </>
       );
     } else {
       return (
         <>
-          <Text style={styles.label}>Parent Name: <Text style={styles.value}>{teacher?.name || 'N/A'}</Text></Text>
-          <Text style={styles.label}>Student: <Text style={styles.value}>[Student Name]</Text></Text>
-          <Text style={styles.label}>Class: <Text style={styles.value}>[Student Class]</Text></Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            Parent Name: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.name || 'N/A'}</Text>
+          </Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            Student: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>[Student Name]</Text>
+          </Text>
+          <Text style={[styles.label, isDarkMode && { color: '#FFF' }]}>
+            Class: <Text style={[styles.value, isDarkMode && { color: '#FFF' }]}>[Student Class]</Text>
+          </Text>
         </>
       );
     }
@@ -502,25 +514,31 @@ const ProfileScreen = () => {
           >
             Lesson Schedule
           </Text>
-          <Icon name="calendar-today" size={22} color="#037f8c" style={{ marginLeft: 8 }} />
+          <Icon name="calendar-today" size={22} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
         </View>
         <View style={styles.reminderToggleContainer}>
-          <Text style={[styles.reminderToggleText, { color: '#037f8c' }]}>Reminders</Text>
+          <Text style={[styles.reminderToggleText, { color: isDarkMode ? "#0984e3" : "#037f8c" }]}>Reminders</Text>
           {loadingPreferences ? (
-            <ActivityIndicator size="small" color="#037f8c" />
+            <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
           ) : (
             <Switch
               value={lessonRemindersEnabled}
               onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
-              trackColor={{ false: "#767577", true: "#81b0ff" }}
-              thumbColor={lessonRemindersEnabled ? "#037f8c" : "#f4f3f4"}
-              ios_backgroundColor="#3e3e3e"
+              trackColor={{ false: "#767577", true: isDarkMode ? "#0984e3" : "#81b0ff" }}
+              thumbColor={lessonRemindersEnabled ? (isDarkMode ? "#0984e3" : "#037f8c") : "#f4f3f4"}
+              ios_backgroundColor={isDarkMode ? "#23262F" : "#3e3e3e"}
             />
           )}
         </View>
       </View>
       {/* Underline below header */}
-      <View style={{ height: 2, backgroundColor: 'rgba(3, 127, 140, 0.3)', width: 150, marginBottom: 21, borderRadius: 1 }} />
+      <View style={{
+        height: 2,
+        backgroundColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
+        width: 150,
+        marginBottom: isDarkMode ? 21 : 12,
+        borderRadius: 1
+      }} />
       
       {scheduleLoading ? (
         <ActivityIndicator size="small" color="#037f8c" />
@@ -560,13 +578,19 @@ const ProfileScreen = () => {
           >
             Subject Performance Analysis
           </Text>
-          <Icon name="show-chart" size={22} color="#037f8c" style={{ marginLeft: 8 }} />
+          <Icon name="show-chart" size={22} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
         </View>
         {/* Underline below header */}
-        <View style={{ height: 2, backgroundColor: 'rgba(3, 127, 140, 0.3)', width: 250, marginBottom: 12, borderRadius: 1 }} />
+        <View style={{
+          height: 2,
+          backgroundColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
+          width: 250,
+          marginBottom: 12,
+          borderRadius: 1
+        }} />
         
         <View style={styles.subjectPickerContainer}>
-          <Text style={[styles.pickerLabel, { color: '#037f8c' }]}>Select Subject:</Text>
+          <Text style={[styles.pickerLabel, isDarkMode && { color: '#FFF' }]}>Select Subject:</Text>
           <Picker
             selectedValue={selectedSubject}
             style={[
@@ -576,7 +600,7 @@ const ProfileScreen = () => {
                 backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
               }
             ]}
-            dropdownIconColor={isDarkMode ? '#FFF' : '#037f8c'}
+            dropdownIconColor={isDarkMode ? '#0984e3' : '#037f8c'}
             onValueChange={(itemValue) => setSelectedSubject(itemValue)}
             mode="dropdown"
           >
@@ -628,7 +652,7 @@ const ProfileScreen = () => {
                 backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
               }}
             />
-            <Text style={[styles.chartNote, { color: '#037f8c' }]}>
+            <Text style={[styles.chartNote, isDarkMode && { color: '#FFF' }]}>
               {selectedSubject === randomSubject ? (
                 <>
                   Today's featured subject: <Text style={{fontWeight: 'bold'}}>{selectedSubject}</Text> in {teacher.class_teacher}
@@ -684,7 +708,7 @@ const ProfileScreen = () => {
     container: {
       flex: 1,
       fontFamily: 'CaliforniaFB',
-      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
+      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE', // changed for dark mode
     },
     safeArea: {
       flex: 1,
@@ -702,20 +726,20 @@ const ProfileScreen = () => {
       top: 10,
       padding: 8,
       borderRadius: 20,
-      backgroundColor: 'rgba(255,255,255,0.2)',
+      backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(255,255,255,0.2)', // match Home dark
     },
     dashboardHeader: {
       fontSize: 26,
-      color: '#212529',
+      color: isDarkMode ? '#FFF' : '#212529', // match Home dark
       fontFamily: 'CaliforniaFB',
       fontWeight: '800',
       letterSpacing: 0.5,
     },
     profileSection: {
-      backgroundColor: '#037f8c', // Always use the same color
+      backgroundColor: isDarkMode ? '#0984e3' : '#037f8c', // blue for dark mode, original for light
       padding: 26,
       marginBottom: 16,
-      shadowColor: '#037f8c', // changed
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c', // blue for dark mode, original for light
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.25,
       shadowRadius: 16,
@@ -735,7 +759,7 @@ const ProfileScreen = () => {
       padding: 20,
       borderRadius: 20,
       marginBottom: 16,
-      shadowColor: '#037f8c', // changed
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.18,
       shadowRadius: 14,
@@ -749,7 +773,7 @@ const ProfileScreen = () => {
       padding: 16,
       borderRadius: 20,
       marginBottom: 16,
-      shadowColor: '#037f8c', // changed
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.18,
       shadowRadius: 14,
@@ -766,7 +790,7 @@ const ProfileScreen = () => {
       position: 'relative',
       paddingBottom: 8,
       borderBottomWidth: 2,
-      borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(3, 127, 140, 0.3)',
+      borderBottomColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)', // blue for dark, original for light
     },
     profileContent: {
       flexDirection: 'row',
@@ -784,13 +808,13 @@ const ProfileScreen = () => {
       borderRadius: 45,
       backgroundColor: '#DDD',
       borderWidth: 3,
-      borderColor: isDarkMode ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.5)',
+      borderColor: isDarkMode ? '#0984e3' : 'rgba(255,255,255,0.5)', // match Home dark
     },
     uploadingOverlay: {
       ...StyleSheet.absoluteFillObject,
       justifyContent: 'center',
       alignItems: 'center',
-      backgroundColor: isDarkMode ? 'rgba(0,0,0,0.7)' : 'rgba(0,0,0,0.5)',
+      backgroundColor: isDarkMode ? 'rgba(24,26,32,0.7)' : 'rgba(0,0,0,0.5)', // match Home dark
       borderRadius: 45,
     },
     infoContainer: {
@@ -801,7 +825,7 @@ const ProfileScreen = () => {
     label: {
       fontSize: 16,
       marginBottom: 6,
-      color: isDarkMode ? '#DDD' : '#FFF',
+      color: isDarkMode ? '#BBB' : '#FFF', // match Home dark
       fontFamily: 'CaliforniaFB',
     },
     value: {
@@ -811,14 +835,14 @@ const ProfileScreen = () => {
       fontWeight: '800',
     },
     lessonItem: {
-      backgroundColor: isDarkMode ? 'rgba(36,38,47,0.95)' : 'rgba(255,255,255,0.95)',
+      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.95)' : 'rgba(255,255,255,0.95)',
       padding: 16,
       borderRadius: 12,
       marginBottom: 12,
       minHeight: 80,
       borderLeftWidth: 4,
-      borderLeftColor: '#037f8c',
-      shadowColor: '#000',
+      borderLeftColor: isDarkMode ? '#0984e3' : '#037f8c', // blue for dark, original for light
+      shadowColor: isDarkMode ? '#0984e3' : '#000',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.05,
       shadowRadius: 2,
@@ -841,23 +865,9 @@ const ProfileScreen = () => {
     },
     lessonTime: {
       fontSize: 14,
-      color: isDarkMode ? '#BBB' : '#666',
+      color: isDarkMode ? '#FFF' : '#666',
       fontFamily: 'CaliforniaFB',
       fontStyle: 'italic',
-    },
-    scheduleList: {
-      paddingBottom: 8,
-    },
-    subjectPickerContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 16,
-      backgroundColor: 'rgba(3, 127, 140, 0.2)',
-      borderRadius: 12,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderWidth: 1,
-      borderColor: 'rgba(3, 127, 140, 0.3)',
     },
     pickerLabel: {
       color: isDarkMode ? '#FFF' : '#037f8c',
@@ -885,7 +895,7 @@ const ProfileScreen = () => {
     notificationCardTitle: {
       fontSize: 18,
       marginBottom: 8,
-      color: '#037f8c',
+      color: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       fontFamily: 'CaliforniaFB',
       letterSpacing: 0.3,
     },
@@ -913,7 +923,7 @@ const ProfileScreen = () => {
       backgroundColor: isDarkMode ? '#23262F' : 'white',
       borderRadius: 16,
       padding: 20,
-      shadowColor: '#000',
+      shadowColor: isDarkMode ? '#0984e3' : '#000', // match Home dark
       shadowOffset: { width: 0, height: 5 },
       shadowOpacity: 0.3,
       shadowRadius: 15,
@@ -923,30 +933,30 @@ const ProfileScreen = () => {
       fontSize: 20,
       marginBottom: 20,
       textAlign: 'center',
-      color: isDarkMode ? '#FFF' : '#037f8c',
+      color: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       fontFamily: 'CaliforniaFB',
       paddingBottom: 10,
       borderBottomWidth: 1,
-      borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.2)' : '#F5F5F5',
+      borderBottomColor: isDarkMode ? 'rgba(9,132,227,0.12)' : '#F5F5F5', // match Home dark
     },
     modalOption: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingVertical: 15,
       borderBottomWidth: 1,
-      borderBottomColor: '#f0f0f0',
+      borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0', // match Home dark
     },
     modalOptionText: {
       marginLeft: 15,
       fontSize: 16,
       fontFamily: 'CaliforniaFB',
-      color: isDarkMode ? '#FFF' : '#2C3E50',
+      color: isDarkMode ? '#BBB' : '#2C3E50', // match Home dark
     },
     avatarSectionTitle: {
       marginTop: 15,
       marginBottom: 10,
       fontSize: 16,
-      color: isDarkMode ? '#FFF' : '#037f8c',
+      color: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       fontFamily: 'CaliforniaFB',
       textAlign: 'center',
     },
@@ -959,15 +969,15 @@ const ProfileScreen = () => {
       borderRadius: 35,
       marginRight: 15,
       borderWidth: 3,
-      borderColor: isDarkMode ? '#FFF' : '#037f8c',
+      borderColor: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
     },
     modalCloseButton: {
       marginTop: 20,
       padding: 12,
-      backgroundColor: isDarkMode ? '#037f8c' : '#037f8c',
+      backgroundColor: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       borderRadius: 8,
       alignItems: 'center',
-      shadowColor: '#000',
+      shadowColor: isDarkMode ? '#0984e3' : '#000', // match Home dark
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.2,
       shadowRadius: 4,
@@ -985,7 +995,7 @@ const ProfileScreen = () => {
     },
     reminderToggleText: {
       marginRight: 8,
-      color: isDarkMode ? '#FFF' : '#037f8c',
+      color: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       fontSize: 14,
       fontFamily: 'CaliforniaFB',
     },
@@ -1001,12 +1011,12 @@ const ProfileScreen = () => {
       marginBottom: 12,
     },
     announcementCardContainer: {
-      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF', // match Home dark
       borderRadius: 20,
       padding: 18,
       marginBottom: 16,
       marginHorizontal: 4,
-      shadowColor: '#037f8c', // changed
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
       shadowOffset: { width: 0, height: 5 },
       shadowOpacity: 0.18,
       shadowRadius: 7,
@@ -1024,6 +1034,9 @@ const ProfileScreen = () => {
       fontFamily: 'CaliforniaFB',
       textAlign: 'left',
       lineHeight: 26,
+      textShadowColor: isDarkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.1)', // match Home dark
+      textShadowOffset: { width: 1, height: 1 },
+      textShadowRadius: 3,
     },
     teacherName: {
       fontWeight: 'bold',
@@ -1155,12 +1168,12 @@ const ProfileScreen = () => {
               <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
               
               <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
-                <Icon name="photo-library" size={24} color="#037f8c" />
+                <Icon name="photo-library" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Choose from Gallery</Text>
               </TouchableOpacity>
               
               <TouchableOpacity style={styles.modalOption} onPress={takePhoto}>
-                <Icon name="camera-alt" size={24} color="#037f8c" />
+                <Icon name="camera-alt" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Take a Photo</Text>
               </TouchableOpacity>
               
