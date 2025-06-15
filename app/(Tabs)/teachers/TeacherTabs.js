@@ -108,7 +108,7 @@ const TeacherTabs = ({ navigation, userId }) => {
       {showHamburger && (
         <Animated.View style={[styles.hamburger, { opacity: fadeAnim }]}>
           <TouchableOpacity onPress={openModal}>
-            <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />
+            <Icon name="menu" size={32} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </TouchableOpacity>
         </Animated.View>
       )}
@@ -125,14 +125,14 @@ const TeacherTabs = ({ navigation, userId }) => {
             <Icon
               name="theme-light-dark"
               size={28}
-              color={isDarkMode ? "#49AAAE" : "#037f8c"}
+              color={isDarkMode ? "#0984e3" : "#037f8c"}
               style={styles.modalIcon}
               onPress={toggleTheme}
             />
             <Icon
               name="cog"
               size={28}
-              color={isDarkMode ? "#49AAAE" : "#037f8c"}
+              color={isDarkMode ? "#0984e3" : "#037f8c"}
               style={styles.modalIcon}
               onPress={() => {
                 alert('Open Settings');
@@ -141,7 +141,7 @@ const TeacherTabs = ({ navigation, userId }) => {
             <Icon
               name="account"
               size={28}
-              color={isDarkMode ? "#49AAAE" : "#037f8c"}
+              color={isDarkMode ? "#0984e3" : "#037f8c"}
               style={styles.modalIcon}
               onPress={() => {
                 alert('Profile');

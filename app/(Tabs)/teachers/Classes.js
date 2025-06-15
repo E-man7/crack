@@ -46,15 +46,22 @@ const ClassesTab = () => {
       backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
       padding: 15,
     },
+
+    // Class management card (main card at the top)
     header: {
       padding: 16,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderBottomWidth: 1,
       borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
-      elevation: 2,
+      elevation: 8,
       borderRadius: 16,
       margin: 12,
       marginBottom: 0,
+      // Blue glow
+      shadowColor: '#0984e3',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.45,
+      shadowRadius: 32,
     },
     title: {
       fontSize: 22,
@@ -77,16 +84,18 @@ const ClassesTab = () => {
     },
     section: {
       margin: 12,
-      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
-      borderRadius: 10,
-      padding: 16,
-      elevation: 12,
-      shadowColor: isDarkMode ? '#000' : '#0984e3',
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.35,
-      shadowRadius: 24,
+      backgroundColor: isDarkMode ? '#20243A' : '#ffffff', // darker & more visible in dark mode
+      borderRadius: 12,
+      padding: 18,
+      elevation: 16,
+      shadowColor: '#0984e3', // strong blue glow
+      shadowOffset: { width: 0, height: 16 },
+      shadowOpacity: 0.5,
+      shadowRadius: 32,
       width: '96%',
       alignSelf: 'center',
+      borderWidth: isDarkMode ? 1.5 : 1,
+      borderColor: isDarkMode ? '#2196F3' : '#e9ecef', // subtle blue border in dark mode
     },
     classHeader: {
       flexDirection: 'row',
@@ -122,17 +131,23 @@ const ClassesTab = () => {
     horizontalList: {
       paddingVertical: 8,
     },
+    // Small cards for available classes
     classItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDarkMode ? '#23262F' : '#e9ecef',
+      backgroundColor: isDarkMode ? '#283046' : '#e9ecef', // darker & more visible in dark mode
       borderRadius: 8,
       paddingHorizontal: 14,
       paddingVertical: 10,
       marginRight: 8,
       minWidth: 100,
       justifyContent: 'center',
-      elevation: 1,
+      elevation: 4,
+      // Blue shadow for visibility
+      shadowColor: '#0984e3',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.28,
+      shadowRadius: 12,
     },
     selectedItem: {
       backgroundColor: '#0984e3',
@@ -219,7 +234,7 @@ const ClassesTab = () => {
     },
     detailsContainer: {
       flex: 1,
-      backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      backgroundColor: isDarkMode ? '#000000' : '#f8f9fa',
       paddingHorizontal: 12,
       width: '96%',
       alignSelf: 'center',
@@ -292,7 +307,7 @@ const ClassesTab = () => {
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
     },
     card: {
-      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
+      backgroundColor: isDarkMode ? '#181A20' : '#ffffff',
       borderRadius: 10,
       padding: 16,
       marginBottom: 12,
@@ -301,7 +316,7 @@ const ClassesTab = () => {
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
       width: '96%',
       alignSelf: 'center',
-      shadowColor: isDarkMode ? '#000' : '#0984e3',
+      shadowColor: '#0984e3', // blue shadow for all modes
       shadowOffset: { width: 0, height: 12 },
       shadowOpacity: 0.35,
       shadowRadius: 24,
@@ -419,21 +434,11 @@ const ClassesTab = () => {
       marginBottom: 8,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
-    },
-    reportType: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: isDarkMode ? '#FFF' : '#212529',
-      marginBottom: 4,
-    },
-    reportScore: {
-      fontSize: 13,
-      color: isDarkMode ? '#FFF' : '#495057', // changed to white
-      marginBottom: 2,
-    },
-    reportPeriod: {
-      fontSize: 12,
-      color: isDarkMode ? '#FFF' : '#6c757d', // changed to white
+      elevation: 8,
+      shadowColor: '#0984e3', // blue shadow for all modes
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
     },
     feeItem: {
       marginBottom: 12,
@@ -523,6 +528,11 @@ const ClassesTab = () => {
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
       borderRadius: 8,
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+      elevation: 8,
+      shadowColor: '#0984e3', // blue shadow for all modes
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
     },
     smallPicker: {
       width: 120,
@@ -1074,27 +1084,41 @@ const ClassesTab = () => {
   );
 
   const renderReportsSection = () => (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <MaterialIcons name="description" size={20} color="#0984e3" />
-        <Text style={styles.cardTitle}>Reports</Text>
-      </View>
-      {studentDetails.reports.length > 0 ? (
-        studentDetails.reports.map((report, index) => (
-          <View key={index} style={styles.reportItem}>
-            <Text style={styles.reportType}>{report.report_type}</Text>
-            <Text style={styles.reportContent}>{report.content}</Text>
-            <Text style={styles.reportPeriod}>Term: {report.period}</Text>
-            <Text style={styles.reportDate}>
-              {new Date(report.created_at).toLocaleDateString()}
-            </Text>
-          </View>
-        ))
-      ) : (
-        <Text style={styles.noDataText}>No reports found</Text>
-      )}
+  <View style={styles.card}>
+    <View style={styles.cardHeader}>
+      <MaterialIcons 
+        name="description" 
+        size={20} 
+        color={isDarkMode ? '#64b5f6' : '#0984e3'}  // Lighter blue in dark mode
+      />
+      <Text style={[styles.cardTitle, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
+        Reports
+      </Text>
     </View>
-  );
+    {studentDetails.reports.length > 0 ? (
+      studentDetails.reports.map((report, index) => (
+        <View key={index} style={styles.reportItem}>
+          <Text style={[styles.reportType, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
+            {report.report_type}
+          </Text>
+          <Text style={[styles.reportContent, { color: isDarkMode ? '#E0E0E0' : '#333333' }]}>
+            {report.content}
+          </Text>
+          <Text style={[styles.reportPeriod, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
+            Term: {report.period}
+          </Text>
+          <Text style={[styles.reportDate, { color: isDarkMode ? '#9E9E9E' : '#888888' }]}>
+            {new Date(report.created_at).toLocaleDateString()}
+          </Text>
+        </View>
+      ))
+    ) : (
+      <Text style={[styles.noDataText, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
+        No reports found
+      </Text>
+    )}
+  </View>
+);
 
   const renderAcademicPerformance = () => (
     <View style={styles.card}>
