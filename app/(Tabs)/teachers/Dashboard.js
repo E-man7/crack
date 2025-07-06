@@ -6,7 +6,7 @@ import {
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { LineChart } from 'react-native-chart-kit';
 import supabase from '../../supabase';
-import ImageHandler from '../../ImageHandler';
+import profileUpload from '../../profileUpload'; // adjust path as needed
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import * as Notifications from 'expo-notifications';
@@ -381,8 +381,7 @@ const ProfileScreen = () => {
   const pickFromGallery = async () => {
     try {
       setUploading(true);
-      const result = await ImageHandler.pickProfileFile(tscNumber, userType);
-    
+      const result = await profileUpload.pickProfileFile(tscNumber, userType);
       if (result.success) {
         await updateAvatar(result.publicUrl);
         setShowImagePickerModal(false);
@@ -400,8 +399,7 @@ const ProfileScreen = () => {
   const takePhoto = async () => {
     try {
       setUploading(true);
-      const result = await ImageHandler.takeProfilePhoto(tscNumber, userType);
-    
+      const result = await profileUpload.takeProfilePhoto(tscNumber, userType);
       if (result.success) {
         await updateAvatar(result.publicUrl);
         setShowImagePickerModal(false);

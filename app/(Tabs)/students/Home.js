@@ -23,9 +23,9 @@ const Home = ({ navigation }) => {
   const [loadingAvatars, setLoadingAvatars] = useState(false);
   const [schoolWebsite, setSchoolWebsite] = useState('');
   const { isDarkMode } = useTheme();
-  const styles = getStyles(isDarkMode); // <-- This line is required
+  const styles = getStyles(isDarkMode);
 
-  // Performance Chart Component
+  
   const PerformanceChart = ({ data, chartWidth, chartHeight }) => {
     const barWidth = (chartWidth - 50) / data.labels.length;
     const maxValue = Math.max(...data.datasets[0].data, 100);

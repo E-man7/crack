@@ -1,6 +1,6 @@
-  import * as ImagePicker from 'expo-image-picker';
+import * as ImagePicker from 'expo-image-picker';
   import * as FileSystem from 'expo-file-system';
-  import { supabase } from './supabase';
+  import supabase from './supabase';
 
   const mediaTypeOptions = {
     allowsEditing: true,
@@ -77,7 +77,8 @@
       // Determine folder based on user type
       const folder = userType === 'teacher' ? 'teachers' : 'students';
       const fileName = `profile-${userId}-${Date.now()}.${fileExt}`;
-      const filePath = `${folder}/${fileName}`;
+      // Save to avatars/students/ or avatars/teachers/
+      const filePath = `avatars/${folder}/${fileName}`;
 
       const { error } = await supabase.storage
         .from('avatars')

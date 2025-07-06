@@ -159,7 +159,7 @@ const SignIn = () => {
       {/* Animated Logo */}
       <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
         <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//logo13.jpeg' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
           style={styles.logo}
         />
       </Animated.View>
@@ -294,23 +294,10 @@ const SignIn = () => {
 
 const styles = StyleSheet.create({
   logo: {
-    width: 180,
-    height: 180,
-    marginBottom: 25,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  shadow: {
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 10,
+    width: 350,         
+    height: 350,          
+    marginBottom: 24,
+    marginTop: 40,
   },
   floatingForm: {
     marginTop: -30, // slightly float above center
