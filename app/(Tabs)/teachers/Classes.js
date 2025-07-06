@@ -10,6 +10,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import { FaWhatsapp, FaPhone, FaEnvelope } from "react-icons/fa6";
 
 const { width } = Dimensions.get('window');
 
@@ -812,11 +813,27 @@ const ClassesTab = () => {
         feesData = fees || [];
       }
   
+      // Fetch student to get user_id
+      const { data: studentData, error: studentError } = await supabase
+        .from('students')
+        .select('user_id')
+        .eq('adm_no', admNo)
+        .single();
+
+      if (studentError) throw studentError;
+
+      // Fetch emergency contacts using user_id
+      let emergencyContacts = [];
+      if (studentData?.user_id) {
+        emergencyContacts = await fetchEmergencyContacts(studentData.user_id);
+      }
+
       setStudentDetails({
         attendance: attendanceData || [],
         scores: scoresData || [],
         reports: reportsData || [],
-        fees: feesData
+        fees: feesData,
+        emergency_contacts: emergencyContacts
       });
     } catch (error) {
       console.error('Error fetching student details:', error);
@@ -1294,6 +1311,20 @@ const ClassesTab = () => {
                 </Text>
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              style={[
+                styles.tabButton,
+                displayOption === 'contacts' && styles.activeTab
+              ]}
+              onPress={() => setDisplayOption('contacts')}
+            >
+              <Text style={[
+                styles.tabText,
+                displayOption === 'contacts' && styles.activeTabText
+              ]}>
+                Emergency Contacts
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {displayOption === 'progress' && (
@@ -1364,6 +1395,33 @@ const ClassesTab = () => {
                 ))
               ) : (
                 <Text style={styles.noDataText}>No fees records found</Text>
+              )}
+            </View>
+          )}
+
+          {displayOption === 'contacts' && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <MaterialIcons name="contacts" size={20} color="#0984e3" />
+                <Text style={styles.cardTitle}>Emergency Contacts</Text>
+              </View>
+              {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
+                studentDetails.emergency_contacts.map((contact, index) => (
+                  <View key={contact.id} style={{ marginBottom: 12, padding: 10, borderRadius: 8, backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa' }}>
+          <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
+            {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
+          </Text>
+          <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
+          {contact.alternate_phone_number && (
+            <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
+          )}
+          {contact.email && (
+            <Text style={{ color: '#888' }}>{contact.email}</Text>
+          )}
+        </View>
+                ))
+              ) : (
+                <Text style={styles.noDataText}>No emergency contacts found</Text>
               )}
             </View>
           )}
@@ -1527,6 +1585,81 @@ const ClassesTab = () => {
   );
 };
 
-
+function EmergencyContacts({ contacts }) {
+  return (
+    <div>
+      {contacts.map(contact => (
+        <div key={contact.id} className="contact-card">
+          <div>
+            <strong>{contact.full_name}</strong> ({contact.relationship})
+          </div>
+          <div>
+            <a href={`tel:${contact.phone_number}`} title="Call">
+              <FaPhone />
+            </a>
+            <a
+              href={`https://wa.me/${contact.phone_number.replace(/^\+/, "")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="WhatsApp"
+            >
+              <FaWhatsapp />
+            </a>
+            {contact.email && (
+              <a href={`mailto:${contact.email}`} title="Email">
+                <FaEnvelope />
+              </a>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default ClassesTab;
+
+const fetchEmergencyContacts = async (userId) => {
+  try {
+    const { data, error } = await supabase
+      .from('emergency_contacts')
+      .select('*')
+      .eq('user_id', userId)
+      .order('is_primary', { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+  } catch (error) {
+    console.error('Error fetching emergency contacts:', error);
+    return [];
+  }
+};
+
+const fetchEmergencyContactsByAdmNo = async (admNo) => {
+  try {
+    // 1. Get the user_id from users table using adm_no
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id')
+      .eq('adm_no', admNo)
+      .single();
+
+    if (userError || !user) {
+      console.error('User not found for adm_no:', admNo);
+      return [];
+    }
+
+    // 2. Fetch emergency contacts using user_id
+    const { data: contacts, error: contactsError } = await supabase
+      .from('emergency_contacts')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('is_primary', { ascending: false });
+
+    if (contactsError) throw contactsError;
+    return contacts || [];
+  } catch (error) {
+    console.error('Error fetching emergency contacts:', error);
+    return [];
+  }
+};

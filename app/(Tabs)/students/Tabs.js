@@ -11,12 +11,13 @@ import Fee from './Fee';
 import Others from './Others';
 import Notifications from './Notifications';
 import TripMonitorScreen from './TripMonitorScreen';
+import Profile from '../../Profile'; // Adjust path if needed
 import { useTheme } from '../../ThemeContext';
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
 
-const TabNavigator = () => {
+const TabNavigator = ({ navigation }) => {
   const { isDarkMode, toggleTheme } = useTheme();
 
   // Hamburger menu state and animation
@@ -146,7 +147,8 @@ const TabNavigator = () => {
               color={isDarkMode ? "#49AAAE" : "#037f8c"}
               style={styles.modalIcon}
               onPress={() => {
-                alert('Profile');
+                closeModal();
+                navigation.navigate('Profile');
               }}
             />
           </View>
@@ -195,19 +197,32 @@ const TabNavigator = () => {
   );
 };
 
-const Tabs = () => {
+const Tabs = ({ navigation }) => {
   return (
     <Stack.Navigator>
       <Stack.Screen
         name="Main"
-        component={TabNavigator}
         options={{ headerShown: false }}
-      />
+      >
+        {props => <TabNavigator {...props} />}
+      </Stack.Screen>
       <Stack.Screen 
         name="TripMonitor" 
         component={TripMonitorScreen} 
         options={{ 
           title: 'Trip Monitor',
+          headerTitleAlign: 'center',
+          headerBackTitle: 'Back',
+          headerTitleStyle: {
+            fontWeight: 'bold',
+          },
+        }}
+      />
+      <Stack.Screen
+        name="Profile"
+        component={Profile}
+        options={{
+          title: 'Profile',
           headerTitleAlign: 'center',
           headerBackTitle: 'Back',
           headerTitleStyle: {
