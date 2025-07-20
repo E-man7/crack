@@ -72,8 +72,8 @@ const MainTabs = ({ navigation }) => {
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
-      top: StatusBar.currentHeight + 10,
-      right: 20,
+      top: 0, // Move to the very top
+      right: 0, // Move to the very right
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 20,

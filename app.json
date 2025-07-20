@@ -22,9 +22,30 @@
               "host": "reset-password"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "school360",
+              "host": "reset-password"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
-      ]
+      ],
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.yourcompany.LTrack"
     },
     "ios": {
       "supportsTablet": true,
@@ -33,7 +54,9 @@
       "infoPlist": {
         "CFBundleURLTypes": [
           {
-            "CFBundleURLSchemes": ["school360"]
+            "CFBundleURLSchemes": [
+              "school360"
+            ]
           }
         ]
       }
@@ -66,10 +89,17 @@
     "experiments": {
       "typedRoutes": true
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "extra": {
       "fonts": {
         "CaliforniaFB": "assets/fonts/CaliforniaFB.ttf"
+      }
+    },
+    "development": {
+      "developmentClient": {
+        "silentLaunch": true
       }
     }
   }

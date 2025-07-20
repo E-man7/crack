@@ -421,14 +421,16 @@ const Home = ({ navigation }) => {
         .from('avatars')
         .getPublicUrl(filePath);
 
+      const publicUrlWithCacheBust = `${publicUrl}?t=${Date.now()}`;
+
       const { error: updateError } = await supabase
         .from('students')
-        .update({ profile_image: publicUrl })
+        .update({ profile_image: publicUrlWithCacheBust })
         .eq('adm_no', user.user_metadata.adm_no);
 
       if (updateError) throw updateError;
 
-      setStudentImage({ uri: publicUrl });
+      setStudentImage({ uri: publicUrlWithCacheBust });
       Alert.alert('Success', 'Profile image updated successfully');
     } catch (error) {
       console.error('Error uploading image:', error);

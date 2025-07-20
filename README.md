@@ -1,8 +1,58 @@
-# Welcome to your Expo app 👋
+# L-Track
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native/Expo app for school management.
 
-## Get started
+## Android Permission Issues
+
+### Media Library Access in Expo Go
+
+Due to Android permission requirements, Expo Go has limited access to the media library. This affects:
+
+- Profile image uploads from gallery
+- Image selection functionality
+- File upload features
+
+### Solutions
+
+#### 1. For Development Testing
+Create a development build to test full functionality:
+
+```bash
+# Install development client
+npx expo install expo-dev-client
+
+# Create a development build
+npx expo run:android
+# or
+npx expo run:ios
+```
+
+#### 2. For Production
+Use EAS Build to create production builds:
+
+```bash
+# Install EAS CLI
+npm install -g @expo/eas-cli
+
+# Configure EAS
+eas build:configure
+
+# Build for Android
+eas build --platform android
+
+# Build for iOS
+eas build --platform ios
+```
+
+### Error Handling
+
+The app includes improved error handling for permission issues:
+
+- Clear error messages explaining the limitation
+- Suggestions to use development builds
+- Fallback options when gallery access fails
+
+## Getting Started
 
 1. Install dependencies
 
