@@ -813,19 +813,19 @@ const ClassesTab = () => {
         feesData = fees || [];
       }
   
-      // Fetch student to get user_id
-      const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('user_id')
+      // Fetch user to get user_id using adm_no
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('id')
         .eq('adm_no', admNo)
         .single();
 
-      if (studentError) throw studentError;
+      if (userError) throw userError;
 
       // Fetch emergency contacts using user_id
       let emergencyContacts = [];
-      if (studentData?.user_id) {
-        emergencyContacts = await fetchEmergencyContacts(studentData.user_id);
+      if (userData?.id) {
+        emergencyContacts = await fetchEmergencyContacts(userData.id);
       }
 
       setStudentDetails({

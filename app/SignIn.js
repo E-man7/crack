@@ -17,7 +17,7 @@ const SignIn = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigation = useNavigation();
 
-  const trackDeviceAndSession = async (userId: string, refreshToken: string) => {
+  const trackDeviceAndSession = async (userId, refreshToken) => {
     try {
       const deviceId = Device.osBuildId || `${Device.modelId}-${Math.random().toString(36).substring(2, 10)}`;
       const deviceName = Device.modelName || `${Device.brand} ${Device.model}`;
@@ -63,7 +63,7 @@ const SignIn = () => {
     }
   };
 
-  const enforceDeviceLimit = async (userId: string, insertCallback: () => Promise<void>) => {
+  const enforceDeviceLimit = async (userId, insertCallback) => {
     const { data: existingDevices, error } = await supabase
       .from('user_devices')
       .select('id, created_at')
@@ -99,6 +99,19 @@ const SignIn = () => {
     }
     if (selectedRole === 'teacher' && !tsc_number) {
       Alert.alert('Error', 'TSC number is required');
+      return;
+    }
+    if (selectedRole === 'admin') {
+      // Admin role - direct sign in without validation
+      if (isSubmitting) return;
+      setIsSubmitting(true);
+      
+      // Simulate loading
+      setTimeout(() => {
+        setIsSubmitting(false);
+        Alert.alert('Success', 'Signed in successfully!');
+        navigation.replace('AdminTabs');
+      }, 1000);
       return;
     }
 
@@ -141,6 +154,8 @@ const SignIn = () => {
 
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
+      } else if (selectedRole === 'admin') {
+        navigation.replace('AdminTabs');
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
@@ -212,6 +227,7 @@ const SignIn = () => {
             <Picker.Item label="Select Role" value="" />
             <Picker.Item label="Teacher" value="teacher" />
             <Picker.Item label="Parent" value="parent" />
+            <Picker.Item label="Admin" value="admin" />
           </Picker>
         </View>
 
