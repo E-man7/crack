@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator,
-  ScrollView, TextInput, Dimensions, Image, Modal, Alert
+  ScrollView, TextInput, Dimensions, Image, Modal, Alert, Linking
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -818,9 +818,17 @@ const ClassesTab = () => {
         .from('users')
         .select('id')
         .eq('adm_no', admNo)
-        .single();
+        .maybeSingle(); // <-- use maybeSingle()
 
       if (userError) throw userError;
+      if (!userData) {
+        // No user found for this adm_no, so skip emergency contacts
+        setStudentDetails({
+          ...studentDetails,
+          emergency_contacts: []
+        });
+        return;
+      }
 
       // Fetch emergency contacts using user_id
       let emergencyContacts = [];
@@ -1418,6 +1426,38 @@ const ClassesTab = () => {
           {contact.email && (
             <Text style={{ color: '#888' }}>{contact.email}</Text>
           )}
+          {/* Quick Actions */}
+          <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
+            {/* Call */}
+            <TouchableOpacity
+              onPress={() => Linking.openURL(`tel:${contact.phone_number}`)}
+              style={{ marginRight: 12 }}
+            >
+              <MaterialIcons name="call" size={24} color="#0984e3" />
+            </TouchableOpacity>
+            {/* Text/SMS */}
+            <TouchableOpacity
+              onPress={() => Linking.openURL(`sms:${contact.phone_number}`)}
+              style={{ marginRight: 12 }}
+            >
+              <MaterialIcons name="sms" size={24} color="#0984e3" />
+            </TouchableOpacity>
+            {/* WhatsApp */}
+            <TouchableOpacity
+              onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/^\+/, "")}`)}
+              style={{ marginRight: 12 }}
+            >
+              <MaterialCommunityIcons name="whatsapp" size={24} color="#25D366" />
+            </TouchableOpacity>
+            {/* Email */}
+            {contact.email && (
+              <TouchableOpacity
+                onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+              >
+                <MaterialIcons name="email" size={24} color="#0984e3" />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
                 ))
               ) : (

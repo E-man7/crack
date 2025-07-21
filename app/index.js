@@ -4,7 +4,7 @@ if (typeof structuredClone === 'undefined') {
 }
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
@@ -13,6 +13,10 @@ import { UserProvider } from './context/UserContext';
 import { ThemeProvider } from './ThemeContext'; // Adjust path if needed
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
+
+LogBox.ignoreLogs([
+  'expo-notifications: Android Push notifications (remote notifications) functionality provided by expo-notifications was removed from Expo Go with the release of SDK 53. Use a development build instead of Expo Go. Read more at https://docs.expo.dev/develop/development-builds/introduction/.',
+]);
 
 export default function App() {
   const [showNavigator, setShowNavigator] = useState(false);
