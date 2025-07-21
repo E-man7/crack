@@ -246,6 +246,11 @@ const AssignmentScreen = () => {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
 
+      if (!user) {
+        console.error('No user found');
+        return null;
+      }
+
       const { data: studentData, error: studentError } = await supabase
         .from('students')
         .select('class')
@@ -366,7 +371,11 @@ const AssignmentScreen = () => {
         .from('assignments')
         .createSignedUrl(file.file_url, 3600);
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase storage error:', error);
+        throw new Error(`Storage error: ${error.message}`);
+      }
+      
       if (data?.signedUrl) {
         const canOpen = await Linking.canOpenURL(data.signedUrl);
         if (canOpen) {
@@ -375,12 +384,53 @@ const AssignmentScreen = () => {
           // Fallback: Download the file
           alert(`Cannot open file directly. Please download ${file.file_name}`);
         }
+      } else {
+        throw new Error('No signed URL generated');
       }
     } catch (error) {
       console.error('Failed to open attachment:', error);
       alert(`Failed to open file: ${file.file_name}. Please try again later.`);
     } finally {
       setFileLoading(null);
+    }
+  };
+
+  // Helper function to validate and fix URLs
+  const getValidUrl = (url: string): string | null => {
+    if (!url) return null;
+    
+    // If URL already has a scheme, return as is
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    
+    // If it's a relative path, construct the full URL
+    if (url.startsWith('assignments/')) {
+      // Use the actual Supabase URL from the configuration
+      const supabaseUrl = 'https://mgtkcujpiitudmzldjsy.supabase.co';
+      return `${supabaseUrl}/storage/v1/object/public/assignments/${url.replace('assignments/', '')}`;
+    }
+    
+    return null;
+  };
+
+  const handleLegacyAttachmentPress = async (url: string, index: number) => {
+    try {
+      const validUrl = getValidUrl(url);
+      if (!validUrl) {
+        alert(`Invalid attachment URL for attachment ${index + 1}`);
+        return;
+      }
+
+      const canOpen = await Linking.canOpenURL(validUrl);
+      if (canOpen) {
+        await Linking.openURL(validUrl);
+      } else {
+        alert(`Cannot open attachment ${index + 1}. Please try downloading it manually.`);
+      }
+    } catch (error) {
+      console.error('Failed to open legacy attachment:', error);
+      alert(`Failed to open attachment ${index + 1}. Please try again later.`);
     }
   };
 
@@ -552,9 +602,7 @@ const AssignmentScreen = () => {
                         <TouchableOpacity
                           key={index}
                           style={styles.attachmentItem}
-                          onPress={() => Linking.openURL(url).catch(err => 
-                            console.error('Failed to open attachment:', err)
-                          )}
+                          onPress={() => handleLegacyAttachmentPress(url, index)}
                         >
                           <Icon name="insert-drive-file" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                           <Text style={styles.attachmentText} numberOfLines={1}>
