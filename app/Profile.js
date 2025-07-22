@@ -814,6 +814,7 @@ const Profile = ({ navigation }) => {
                 language: 'en',
               }}
               styles={{
+                textInputContainer: {},
                 textInput: { color: isDarkMode ? '#FFF' : '#333', backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa' },
                 listView: { backgroundColor: isDarkMode ? '#23262F' : '#fff' },
               }}
