@@ -3,6 +3,19 @@ if (typeof structuredClone === 'undefined') {
   global.structuredClone = (obj) => JSON.parse(JSON.stringify(obj));
 }
 
+// Polyfill for crypto.getRandomValues (React Native fallback)
+if (typeof global.crypto === 'undefined') {
+  global.crypto = {};
+}
+if (typeof global.crypto.getRandomValues === 'undefined') {
+  global.crypto.getRandomValues = (array) => {
+    for (let i = 0; i < array.length; i++) {
+      array[i] = Math.floor(Math.random() * 256);
+    }
+    return array;
+  };
+}
+
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
