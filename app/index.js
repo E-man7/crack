@@ -1,8 +1,4 @@
-// Polyfill for structuredClone (Hermes fallback)
-if (typeof structuredClone === 'undefined') {
-  global.structuredClone = (obj) => JSON.parse(JSON.stringify(obj));
-}
-
+import 'react-native-get-random-values';
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox } from 'react-native';
 import { StatusBar } from 'expo-status-bar';

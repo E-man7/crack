@@ -6,6 +6,9 @@ import { useTheme } from './ThemeContext';
 import supabase from './supabase';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import profileUpload from './profileUpload';
+import MapView, { Marker } from 'react-native-maps';
+import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import * as Location from 'expo-location';
 
 const RELATIONSHIP_OPTIONS = [
   'Guardian', 'Parent', 'Neighbor', 'Relative', 'Other'
@@ -49,6 +52,13 @@ const Profile = ({ navigation }) => {
 
   // School info
   const [schoolInfo, setSchoolInfo] = useState(null);
+
+  // Drop-off Location
+  const [dropOffLatitude, setDropOffLatitude] = useState(null);
+  const [dropOffLongitude, setDropOffLongitude] = useState(null);
+  const [editingDropOffLocation, setEditingDropOffLocation] = useState(false);
+  const [showDropOffMapModal, setShowDropOffMapModal] = useState(false);
+  const [mapRegion, setMapRegion] = useState(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -97,6 +107,10 @@ const Profile = ({ navigation }) => {
         admission_year: studentData?.admission_year,
         assigned_teacher: studentData?.assigned_teacher,
       });
+
+      // Fetch drop-off location
+      setDropOffLatitude(studentData?.drop_off_latitude || null);
+      setDropOffLongitude(studentData?.drop_off_longitude || null);
 
       setLoading(false);
     })();
@@ -189,12 +203,20 @@ const Profile = ({ navigation }) => {
   };
 
   const handleContactDelete = async (id) => {
+    console.trace('handleContactDelete called');
     Alert.alert('Delete Contact', 'Are you sure?', [
       { text: 'Cancel' },
       {
         text: 'Delete', style: 'destructive', onPress: async () => {
           await supabase.from('emergency_contacts').delete().eq('id', id);
-          setContacts(contacts.filter(c => c.id !== id));
+          setContacts(prevContacts => {
+            if (!Array.isArray(prevContacts)) return [];
+            const newContacts = [];
+            for (let i = 0; i < prevContacts.length; i++) {
+              if (prevContacts[i].id !== id) newContacts.push(prevContacts[i]);
+            }
+            return newContacts;
+          });
         }
       }
     ]);
@@ -286,6 +308,23 @@ const Profile = ({ navigation }) => {
     await supabase.from('users').update({ home_address: homeAddress }).eq('id', user.id);
     setEditingAddress(false);
     Alert.alert('Address updated');
+  };
+
+  // Drop-off Location
+  const handleSaveDropOffLocation = async (lat, lng) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      await supabase
+        .from('students')
+        .update({ drop_off_latitude: lat, drop_off_longitude: lng })
+        .eq('adm_no', user.user_metadata.adm_no);
+      setDropOffLatitude(lat);
+      setDropOffLongitude(lng);
+      setShowDropOffMapModal(false);
+      Alert.alert('Success', 'Drop-off location updated!');
+    } catch (error) {
+      Alert.alert('Error', 'Could not update drop-off location.');
+    }
   };
 
   // Logout
@@ -391,6 +430,24 @@ const Profile = ({ navigation }) => {
     }
   };
 
+  const getDeviceLocation = async () => {
+    try {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission denied', 'Location permission is required to set drop-off location.');
+        return { latitude: 0, longitude: 0 };
+      }
+      let location = await Location.getCurrentPositionAsync({});
+      return {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+    } catch (error) {
+      Alert.alert('Error', 'Could not get device location.');
+      return { latitude: 0, longitude: 0 };
+    }
+  };
+
   if (loading) {
     return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: isDarkMode ? '#181A20' : '#fff' }}>
       <ActivityIndicator size="large" color="#0984e3" />
@@ -433,10 +490,10 @@ const Profile = ({ navigation }) => {
       {/* Emergency Contacts */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Emergency Contacts</Text>
-        <FlatList
-          data={contacts}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
+        {(contacts && contacts.length === 0) ? (
+          <Text style={dynamicStyles.emptyText}>No contacts yet.</Text>
+        ) : (
+          (Array.isArray(contacts) ? contacts : []).map(item => (
             <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
@@ -453,9 +510,8 @@ const Profile = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
             </View>
-          )}
-          ListEmptyComponent={<Text style={dynamicStyles.emptyText}>No contacts yet.</Text>}
-        />
+          ))
+        )}
         {/* Add/Edit Contact Form */}
         <View style={[styles.contactForm, { backgroundColor: isDarkMode ? '#181A20' : '#f4f6fa' }]}>
           <TextInput
@@ -613,6 +669,49 @@ const Profile = ({ navigation }) => {
         )}
       </View>
 
+      {/* Drop-off Location */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Drop-off Location</Text>
+        {dropOffLatitude && dropOffLongitude ? (
+          <View>
+            <MapView
+              style={{ width: '100%', height: 180, borderRadius: 12, marginBottom: 10 }}
+              region={{
+                latitude: dropOffLatitude,
+                longitude: dropOffLongitude,
+                latitudeDelta: 0.005,
+                longitudeDelta: 0.005,
+              }}
+              pointerEvents="none"
+            >
+              <Marker coordinate={{ latitude: dropOffLatitude, longitude: dropOffLongitude }} />
+            </MapView>
+            <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Lat: {dropOffLatitude.toFixed(6)}, Lng: {dropOffLongitude.toFixed(6)}</Text>
+          </View>
+        ) : (
+          <Text style={dynamicStyles.emptyText}>No drop-off location set.</Text>
+        )}
+        <TouchableOpacity
+          style={[styles.saveBtn, { marginTop: 10 }]}
+          onPress={async () => {
+            // Default to current location if not set
+            let coords = { latitude: dropOffLatitude, longitude: dropOffLongitude };
+            if (!dropOffLatitude || !dropOffLongitude) {
+              coords = await getDeviceLocation();
+            }
+            setMapRegion({
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+              latitudeDelta: 0.005,
+              longitudeDelta: 0.005,
+            });
+            setShowDropOffMapModal(true);
+          }}
+        >
+          <Text style={{ color: '#fff', fontWeight: 'bold' }}>{dropOffLatitude && dropOffLongitude ? 'Change' : 'Set'} Drop-off Location</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* School Info */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>School Info</Text>
@@ -624,8 +723,12 @@ const Profile = ({ navigation }) => {
 
       {/* Logout / Deactivate */}
       <View style={styles.section}>
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={{ color: '#fff', fontWeight: 'bold' }}>Logout</Text>
+        <TouchableOpacity
+          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c', padding: 12, borderRadius: 8 }}
+          onPress={handleLogout}
+        >
+          <Icon name="logout" size={22} color="#fff" style={{ marginRight: 8 }} />
+          <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>Logout</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.deactivateBtn, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]} onPress={handleDeactivate}>
           <Text style={{ color: '#e74c3c', fontWeight: 'bold' }}>Deactivate Account</Text>
@@ -681,6 +784,83 @@ const Profile = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Drop-off Location Map Modal */}
+      <Modal
+        visible={showDropOffMapModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowDropOffMapModal(false)}
+      >
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          <View style={{ width: '95%', backgroundColor: isDarkMode ? '#23262F' : 'white', borderRadius: 16, padding: 10, maxHeight: '90%' }}>
+            <Text style={[{ fontSize: 20, fontWeight: '800', marginBottom: 10, textAlign: 'center' }, dynamicStyles.modalTitle]}>Select Drop-off Location</Text>
+            <GooglePlacesAutocomplete
+              placeholder="Search for a place"
+              onPress={(data, details = null) => {
+                // Get lat/lng from details
+                const lat = details.geometry.location.lat;
+                const lng = details.geometry.location.lng;
+                setMapRegion({
+                  latitude: lat,
+                  longitude: lng,
+                  latitudeDelta: 0.005,
+                  longitudeDelta: 0.005,
+                });
+              }}
+              fetchDetails={true}
+              query={{
+                key: 'AIzaSyCBU2HSaYp0yzTk0GK0a3kbdpKILpnW1-c',
+                language: 'en',
+              }}
+              styles={{
+                textInput: { color: isDarkMode ? '#FFF' : '#333', backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa' },
+                listView: { backgroundColor: isDarkMode ? '#23262F' : '#fff' },
+              }}
+              filterReverseGeocodingByTypes={[]}
+              predefinedPlaces={[]}
+            />
+            <MapView
+              style={{ width: '100%', height: 250, borderRadius: 12, marginTop: 10 }}
+              region={mapRegion}
+              onRegionChangeComplete={setMapRegion}
+              onPress={e => {
+                const { latitude, longitude } = e.nativeEvent.coordinate;
+                setMapRegion({
+                  latitude,
+                  longitude,
+                  latitudeDelta: 0.005,
+                  longitudeDelta: 0.005,
+                });
+              }}
+            >
+              {mapRegion && <Marker coordinate={{ latitude: mapRegion.latitude, longitude: mapRegion.longitude }} draggable
+                onDragEnd={e => {
+                  const { latitude, longitude } = e.nativeEvent.coordinate;
+                  setMapRegion({
+                    latitude,
+                    longitude,
+                    latitudeDelta: 0.005,
+                    longitudeDelta: 0.005,
+                  });
+                }}
+              />}
+            </MapView>
+            <TouchableOpacity
+              style={[styles.saveBtn, { marginTop: 15 }]}
+              onPress={() => handleSaveDropOffLocation(mapRegion.latitude, mapRegion.longitude)}
+            >
+              <Text style={{ color: '#fff', fontWeight: 'bold' }}>Save Location</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ marginTop: 10, alignItems: 'center' }}
+              onPress={() => setShowDropOffMapModal(false)}
+            >
+              <Text style={dynamicStyles.modalButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -705,7 +885,7 @@ const styles = StyleSheet.create({
   saveBtn: { backgroundColor: '#0984e3', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 8 },
   infoLabel: { fontSize: 16, marginBottom: 4 },
   linkedCard: { borderRadius: 8, padding: 8, marginBottom: 6, elevation: 1 },
-  logoutBtn: { backgroundColor: '#0984e3', borderRadius: 8, padding: 12, alignItems: 'center', marginBottom: 8 },
+  logoutBtn: { backgroundColor: '#e74c3c', borderRadius: 8, padding: 12, alignItems: 'center', marginBottom: 8 },
   deactivateBtn: { borderRadius: 8, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: '#e74c3c' },
   modalContainer: {
     flex: 1,
