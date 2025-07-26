@@ -31,7 +31,7 @@ const AppNavigator = () => {
       case 'teacher':
         return 'TeacherTabs';
       case 'admin':
-        return 'AdminTabs';
+        return 'AdminTabs'; // ✅ Correct!
       case 'parent':
       case 'student':
         return 'Home';
@@ -39,34 +39,16 @@ const AppNavigator = () => {
         return 'SignIn';
     }
   };
+  
 
   return (
     <Stack.Navigator initialRouteName={getInitialRoute()}>
-      {session && user ? (
-        <>
-          <Stack.Screen
-            name="Home"
-            component={StudentTabs}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="TeacherTabs"
-            component={TeacherTabs}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="AdminTabs"
-            component={AdminTabs}
-            options={{ headerShown: false }}
-          />
-        </>
-      ) : (
-        <>
-          <Stack.Screen name="SignIn" component={SignIn} options={{ headerShown: false }} />
-          <Stack.Screen name="SignUp" component={SignUp} options={{ headerShown: false }} />
-          <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ headerShown: false }} />
-        </>
-      )}
+      <Stack.Screen name="SignIn" component={SignIn} options={{ headerShown: false }} />
+      <Stack.Screen name="SignUp" component={SignUp} options={{ headerShown: false }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ headerShown: false }} />
+      <Stack.Screen name="Home" component={StudentTabs} options={{ headerShown: false }} />
+      <Stack.Screen name="TeacherTabs" component={TeacherTabs} options={{ headerShown: false }} />
+      <Stack.Screen name="AdminTabs" component={AdminTabs} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
 };

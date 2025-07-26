@@ -69,11 +69,16 @@ const MainTabs = ({ navigation }) => {
     navigation.navigate('ChatScreen');
   };
 
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigation.replace('SignIn');
+  };
+
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
-      top: 0, // Move to the very top
-      right: 0, // Move to the very right
+      top: 0,
+      right: 0,
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 20,
@@ -162,17 +167,9 @@ const MainTabs = ({ navigation }) => {
                 style={styles.modalIcon}
               />
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => alert('Settings coming soon')}>
+            <TouchableOpacity onPress={handleLogout}>
               <Icon
-                name="cog"
-                size={26}
-                color={isDarkMode ? "#0984e3" : "#037f8c"}
-                style={styles.modalIcon}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => alert('Profile coming soon')}>
-              <Icon
-                name="account"
+                name="logout"
                 size={26}
                 color={isDarkMode ? "#0984e3" : "#037f8c"}
                 style={styles.modalIcon}

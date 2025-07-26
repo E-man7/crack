@@ -102,15 +102,13 @@ const SignIn = () => {
       return;
     }
     if (selectedRole === 'admin') {
-      // Admin role - direct sign in without validation
       if (isSubmitting) return;
       setIsSubmitting(true);
-      
-      // Simulate loading
+
       setTimeout(() => {
         setIsSubmitting(false);
         Alert.alert('Success', 'Signed in successfully!');
-        navigation.replace('AdminTabs');
+        navigation.replace('AdminTabs'); 
       }, 1000);
       return;
     }
@@ -155,7 +153,11 @@ const SignIn = () => {
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
       } else if (selectedRole === 'admin') {
-        navigation.replace('AdminTabs');
+        // Do NOT navigate directly for admin; let AppNavigator handle it
+        // navigation.reset({
+        //   index: 0,
+        //   routes: [{ name: 'AdminTabs' }],
+        // });
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
@@ -325,8 +327,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Android Picker theming fix
-if (Platform.OS === 'android') {
+if (Platform.OS === 'android' && Platform.OS !== 'web') {
   Picker.prototype._setMode = function _setMode(mode) {
     this._mode = mode;
     const child = this._picker;
