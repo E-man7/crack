@@ -52,6 +52,54 @@ const Profile = ({ navigation }) => {
 
   const [loading, setLoading] = useState(true);
 
+  const dynamicStyles = {
+    container: {
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    },
+    sectionTitle: {
+      color: isDarkMode ? '#FFF' : '#0984e3',
+    },
+    infoLabel: {
+      color: isDarkMode ? '#FFF' : '#333',
+    },
+    contactName: {
+      color: isDarkMode ? '#FFF' : '#333',
+    },
+    contactPhone: {
+      color: isDarkMode ? '#FFF' : '#0984e3',
+    },
+    contactPhoneAlt: {
+      color: isDarkMode ? '#FFF' : '#888',
+    },
+    contactEmail: {
+      color: isDarkMode ? '#FFF' : '#888',
+    },
+    input: {
+      color: isDarkMode ? '#FFF' : '#333',
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      borderColor: isDarkMode ? '#23262F' : '#eee',
+    },
+    usernameInput: {
+      color: isDarkMode ? '#FFF' : '#0984e3',
+      borderColor: isDarkMode ? '#FFF' : '#0984e3',
+    },
+    modalTitle: {
+      color: isDarkMode ? '#FFF' : '#0984e3',
+    },
+    modalButtonText: {
+      color: isDarkMode ? '#FFF' : '#fff',
+    },
+    avatarListTitle: {
+      color: isDarkMode ? '#FFF' : '#333',
+    },
+    cancelEdit: {
+      color: isDarkMode ? '#e74c3c' : '#e74c3c',
+    },
+    emptyText: {
+      color: isDarkMode ? '#FFF' : '#888',
+    }
+  };
+
   // Fetch profile and contacts
   useEffect(() => {
     (async () => {
@@ -138,68 +186,163 @@ const Profile = ({ navigation }) => {
     }
   };
 
+  const formatPhoneNumber = (number) => {
+  // Remove all non-digit characters
+  let cleaned = number.replace(/\D/g, '');
+  
+  // If it starts with 0, replace with 254
+  if (cleaned.startsWith('0')) {
+    cleaned = '254' + cleaned.substring(1);
+  }
+  
+  // If it doesn't start with 254, add it
+  if (!cleaned.startsWith('254')) {
+    cleaned = '254' + cleaned;
+  }
+  
+  // Ensure it's the correct length (12 digits for +254 xxx xxx xxx)
+  if (cleaned.length > 12) {
+    cleaned = cleaned.substring(0, 12);
+  }
+  
+  // Format as +254 XXX XXX XXX
+  if (cleaned.length >= 3) {
+    let formatted = '+' + cleaned.substring(0, 3);
+    if (cleaned.length > 3) {
+      formatted += ' ' + cleaned.substring(3, 6);
+    }
+    if (cleaned.length > 6) {
+      formatted += ' ' + cleaned.substring(6, 9);
+    }
+    if (cleaned.length > 9) {
+      formatted += ' ' + cleaned.substring(9, 12);
+    }
+    return formatted;
+  }
+  
+  return '+' + cleaned;
+};
+
+const isValidKenyanPhoneNumber = (number) => {
+  const cleaned = number.replace(/\D/g, '');
+  // Check if it's a valid Kenyan phone number (after removing + and spaces)
+  // Should be 254 followed by 9 digits, starting with 7 or 1
+  const regex = /^254[17]\d{8}$/;
+  return regex.test(cleaned);
+};
+
   // Emergency Contact Handlers
   const handleContactSave = async () => {
-    const user = supabase.auth.getUser ? (await supabase.auth.getUser()).data.user : supabase.auth.user();
-    if (!contactForm.full_name || !contactForm.relationship || !contactForm.phone_number) {
-      Alert.alert('Fill all required fields');
+  const user = supabase.auth.getUser ? (await supabase.auth.getUser()).data.user : supabase.auth.user();
+  
+  // Validate required fields
+  if (!contactForm.full_name || !contactForm.relationship || !contactForm.phone_number) {
+    Alert.alert('Fill all required fields');
+    return;
+  }
+  
+  // Format and validate phone numbers
+  const formattedPhoneNumber = formatPhoneNumber(contactForm.phone_number);
+  if (!isValidKenyanPhoneNumber(formattedPhoneNumber)) {
+    Alert.alert('Invalid Phone Number', 'Please enter a valid Kenyan phone number starting with +254 7xx xxx xxx');
+    return;
+  }
+  
+  // Format alternate phone number if provided
+  let formattedAltPhone = contactForm.alternate_phone_number;
+  if (formattedAltPhone) {
+    formattedAltPhone = formatPhoneNumber(formattedAltPhone);
+    if (!isValidKenyanPhoneNumber(formattedAltPhone)) {
+      Alert.alert('Invalid Alternate Phone Number', 'Please enter a valid Kenyan phone number starting with +254 7xx xxx xxx');
       return;
     }
-    if (editingContact && contactForm.id) {
-      // Update
-      const { error } = await supabase
-        .from('emergency_contacts')
-        .update({
-          ...contactForm,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', contactForm.id);
-      if (error) Alert.alert('Error', error.message);
-    } else {
-      // Insert
-      const { error } = await supabase
-        .from('emergency_contacts')
-        .insert([{
-          user_id: user.id,
-          full_name: contactForm.full_name,
-          relationship: contactForm.relationship,
-          phone_number: contactForm.phone_number,
-          alternate_phone_number: contactForm.alternate_phone_number,
-          email: contactForm.email,
-          is_primary: contactForm.is_primary,
-        }]);
-      if (error) Alert.alert('Error', error.message);
-    }
-    setContactForm({
-      id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
-    });
-    setEditingContact(false);
-    // Refresh
-    let { data: contactsData } = await supabase
+  }
+  
+  if (editingContact && contactForm.id) {
+    // Update
+    const { error } = await supabase
       .from('emergency_contacts')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('is_primary', { ascending: false });
-    setContacts(contactsData || []);
-  };
+      .update({
+        ...contactForm,
+        phone_number: formattedPhoneNumber,
+        alternate_phone_number: formattedAltPhone,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', contactForm.id);
+    if (error) Alert.alert('Error', error.message);
+  } else {
+    // Insert
+    const { error } = await supabase
+      .from('emergency_contacts')
+      .insert([{
+        user_id: user.id,
+        full_name: contactForm.full_name,
+        relationship: contactForm.relationship,
+        phone_number: formattedPhoneNumber,
+        alternate_phone_number: formattedAltPhone,
+        email: contactForm.email,
+        is_primary: contactForm.is_primary,
+      }]);
+    if (error) Alert.alert('Error', error.message);
+  }
+  
+  setContactForm({
+    id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
+  });
+  setEditingContact(false);
+  
+  // Refresh
+  let { data: contactsData } = await supabase
+    .from('emergency_contacts')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('is_primary', { ascending: false });
+};
 
-  const handleContactEdit = (contact) => {
-    setContactForm(contact);
-    setEditingContact(true);
-  };
-
-  const handleContactDelete = async (id) => {
-    Alert.alert('Delete Contact', 'Are you sure?', [
-      { text: 'Cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          await supabase.from('emergency_contacts').delete().eq('id', id);
-          setContacts(contacts.filter(c => c.id !== id));
-        }
+// Add this missing function after handleContactDelete
+const handleContactDelete = async (id) => {
+  Alert.alert('Delete Contact', 'Are you sure?', [
+    { text: 'Cancel' },
+    {
+      text: 'Delete', style: 'destructive', onPress: async () => {
+        await supabase.from('emergency_contacts').delete().eq('id', id);
+        setContacts(contacts.filter(c => c.id !== id));
       }
-    ]);
-  };
+    }
+  ]);
+};
 
+// Add this missing function
+const handleContactEdit = (contact) => {
+  setContactForm(contact);
+  setEditingContact(true);
+};
+
+// Fix the FlatList nesting issue by adding scrollEnabled={false} to the contacts FlatList
+<FlatList
+  data={contacts}
+  keyExtractor={item => item.id}
+  scrollEnabled={false} // Add this line to fix the nesting warning
+  renderItem={({ item }) => (
+    <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
+        <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.phone_number}</Text>
+        {item.alternate_phone_number ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.alternate_phone_number}</Text> : null}
+        {item.email ? <Text style={[styles.contactEmail, dynamicStyles.contactEmail]}>{item.email}</Text> : null}
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        <TouchableOpacity onPress={() => handleContactEdit(item)}>
+          <Icon name="pencil" size={20} color="#0984e3" />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => handleContactDelete(item.id)} style={{ marginLeft: 10 }}>
+          <Icon name="delete" size={20} color="#e74c3c" />
+        </TouchableOpacity>
+      </View>
+    </View>
+  )}
+  ListEmptyComponent={<Text style={dynamicStyles.emptyText}>No contacts yet.</Text>}
+/>
   const handleImagePress = async () => {
     setShowImagePickerModal(true);
     await fetchAvatars();
@@ -292,69 +435,6 @@ const Profile = ({ navigation }) => {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigation.replace('SignIn');
-  };
-
-  // Deactivate
-  const handleDeactivate = async () => {
-    Alert.alert('Deactivate Account', 'Are you sure? You can reactivate by contacting admin.', [
-      { text: 'Cancel' },
-      {
-        text: 'Deactivate', style: 'destructive', onPress: async () => {
-          const user = supabase.auth.getUser ? (await supabase.auth.getUser()).data.user : supabase.auth.user();
-          await supabase.from('users').update({ is_active: false }).eq('id', user.id);
-          await supabase.auth.signOut();
-          navigation.replace('SignIn');
-        }
-      }
-    ]);
-  };
-
-  const dynamicStyles = {
-    container: {
-      backgroundColor: isDarkMode ? '#23262F' : '#fff',
-    },
-    sectionTitle: {
-      color: isDarkMode ? '#FFF' : '#0984e3',
-    },
-    infoLabel: {
-      color: isDarkMode ? '#FFF' : '#333',
-    },
-    contactName: {
-      color: isDarkMode ? '#FFF' : '#333',
-    },
-    contactPhone: {
-      color: isDarkMode ? '#FFF' : '#0984e3',
-    },
-    contactPhoneAlt: {
-      color: isDarkMode ? '#FFF' : '#888',
-    },
-    contactEmail: {
-      color: isDarkMode ? '#FFF' : '#888',
-    },
-    input: {
-      color: isDarkMode ? '#FFF' : '#333',
-      backgroundColor: isDarkMode ? '#23262F' : '#fff',
-      borderColor: isDarkMode ? '#23262F' : '#eee',
-    },
-    usernameInput: {
-      color: isDarkMode ? '#FFF' : '#0984e3',
-      borderColor: isDarkMode ? '#FFF' : '#0984e3',
-    },
-    modalTitle: {
-      color: isDarkMode ? '#FFF' : '#0984e3',
-    },
-    modalButtonText: {
-      color: isDarkMode ? '#FFF' : '#fff',
-    },
-    avatarListTitle: {
-      color: isDarkMode ? '#FFF' : '#333',
-    },
-    cancelEdit: {
-      color: isDarkMode ? '#e74c3c' : '#e74c3c',
-    },
-    emptyText: {
-      color: isDarkMode ? '#FFF' : '#888',
-    }
   };
 
   const pickFromGallery = async () => {
@@ -473,21 +553,38 @@ const Profile = ({ navigation }) => {
             placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
           />
           <TextInput
-            placeholder="Phone Number"
-            value={contactForm.phone_number}
-            onChangeText={t => setContactForm({ ...contactForm, phone_number: t })}
-            style={[styles.input, dynamicStyles.input]}
-            keyboardType="phone-pad"
-            placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-          />
+  placeholder="Phone Number (e.g., 0712345678)"
+  value={contactForm.phone_number}
+  onChangeText={t => {
+    const formatted = formatPhoneNumber(t);
+    setContactForm({ ...contactForm, phone_number: t }); // Keep raw input for editing
+  }}
+  onBlur={() => {
+    // Format on blur
+    if (contactForm.phone_number) {
+      const formatted = formatPhoneNumber(contactForm.phone_number);
+      setContactForm({ ...contactForm, phone_number: formatted });
+    }
+  }}
+  style={[styles.input, dynamicStyles.input]}
+  keyboardType="phone-pad"
+  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+/>
           <TextInput
-            placeholder="Alternate Phone (optional)"
-            value={contactForm.alternate_phone_number}
-            onChangeText={t => setContactForm({ ...contactForm, alternate_phone_number: t })}
-            style={[styles.input, dynamicStyles.input]}
-            keyboardType="phone-pad"
-            placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-          />
+  placeholder="Alternate Phone (optional)"
+  value={contactForm.alternate_phone_number}
+  onChangeText={t => setContactForm({ ...contactForm, alternate_phone_number: t })}
+  onBlur={() => {
+    // Format on blur
+    if (contactForm.alternate_phone_number) {
+      const formatted = formatPhoneNumber(contactForm.alternate_phone_number);
+      setContactForm({ ...contactForm, alternate_phone_number: formatted });
+    }
+  }}
+  style={[styles.input, dynamicStyles.input]}
+  keyboardType="phone-pad"
+  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+/>
           <TextInput
             placeholder="Email (optional)"
             value={contactForm.email}
@@ -622,13 +719,10 @@ const Profile = ({ navigation }) => {
         <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Assigned Teacher: {schoolInfo?.assigned_teacher || '-'}</Text>
       </View>
 
-      {/* Logout / Deactivate */}
+      {/* Logout */}
       <View style={styles.section}>
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
           <Text style={{ color: '#fff', fontWeight: 'bold' }}>Logout</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.deactivateBtn, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]} onPress={handleDeactivate}>
-          <Text style={{ color: '#e74c3c', fontWeight: 'bold' }}>Deactivate Account</Text>
         </TouchableOpacity>
       </View>
 

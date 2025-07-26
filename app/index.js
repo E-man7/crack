@@ -2,7 +2,7 @@
 if (typeof structuredClone === 'undefined') {
   global.structuredClone = (obj) => JSON.parse(JSON.stringify(obj));
 }
-
+import 'react-native-get-random-values';
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +10,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
 import AppNavigator from './AppNavigator';
 import { UserProvider } from './context/UserContext';
-import { ThemeProvider } from './ThemeContext'; // Adjust path if needed
+import { ThemeProvider } from './ThemeContext'; 
+import * as Font from 'expo-font';
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
 
@@ -21,17 +22,28 @@ LogBox.ignoreLogs([
 export default function App() {
   const [showNavigator, setShowNavigator] = useState(false);
   const progress = useSharedValue(0);
+  const [fontsLoaded, setFontsLoaded] = useState(false);
 
   // TODO: Get userId from your auth logic or context
   const userId = null; // Replace with actual user id
 
   useEffect(() => {
+    (async () => {
+      await Font.loadAsync({
+        'CalifornianFB': require('../assets/fonts/californian-fb.ttf'),
+      });
+      setFontsLoaded(true);
+    })();
     progress.value = withRepeat(
       withTiming(1, { duration: 8000 }),
       -1,
       true
     );
   }, []);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   if (showNavigator) {
     return (

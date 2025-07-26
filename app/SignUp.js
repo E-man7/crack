@@ -294,8 +294,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Android Picker theming fix
-if (Platform.OS === 'android') {
+if (Platform.OS === 'android' && Platform.OS !== 'web') {
   Picker.prototype._setMode = function _setMode(mode) {
     this._mode = mode;
     const child = this._picker;

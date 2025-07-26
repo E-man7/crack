@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { Modal, FlatList } from 'react-native';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
+import profileUpload from '../../profileUpload';
 
 const Home = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
@@ -330,113 +331,100 @@ const Home = ({ navigation }) => {
   const pickFromGallery = async () => {
     setShowImagePickerModal(false);
     try {
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert('Permission required', 'We need access to your photos to select an image');
-        return;
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!user?.user_metadata?.adm_no) {
+        throw new Error("User ID (adm_no) not found");
       }
+      const userId = user.user_metadata.adm_no;
 
-      const pickerResult = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
+      console.log("📸 Initiating Gallery pick via profileUpload...");
+      const uploadResult = await profileUpload.pickProfileFile(userId);
 
-      if (!pickerResult.canceled && pickerResult.assets && pickerResult.assets[0].uri) {
-        await uploadAndUpdateProfileImage(pickerResult.assets[0].uri);
-      }
+      handleUploadResult(uploadResult, userId, 'Gallery'); 
     } catch (error) {
-      console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to pick image from gallery');
+      console.error('Error in pickFromGallery:', error);
+      Alert.alert('Error', `Failed to pick image from gallery: ${error.message}`);
     }
   };
 
   const takePhoto = async () => {
     setShowImagePickerModal(false);
     try {
-      const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert('Permission required', 'We need access to your camera to take a photo');
-        return;
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!user?.user_metadata?.adm_no) {
+        throw new Error("User ID (adm_no) not found");
       }
+      const userId = user.user_metadata.adm_no;
 
-      const cameraResult = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
+      console.log("📸 Initiating Camera capture via profileUpload...");
+      const uploadResult = await profileUpload.takeProfilePhoto(userId); 
 
-      if (!cameraResult.canceled && cameraResult.assets && cameraResult.assets[0].uri) {
-        await uploadAndUpdateProfileImage(cameraResult.assets[0].uri);
-      }
+      handleUploadResult(uploadResult, userId, 'Camera');
     } catch (error) {
-      console.error('Error taking photo:', error);
-      Alert.alert('Error', 'Failed to take photo');
+      console.error('Error in takePhoto:', error);
+      Alert.alert('Error', `Failed to take photo: ${error.message}`);
     }
   };
 
   const selectAvatar = async (avatarUri) => {
     setShowImagePickerModal(false);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      const { error } = await supabase
-        .from('students')
-        .update({ profile_image: avatarUri })
-        .eq('adm_no', user.user_metadata.adm_no);
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!user?.user_metadata?.adm_no) {
+        throw new Error("User ID (adm_no) not found");
+      }
+      const userId = user.user_metadata.adm_no;
 
-      if (error) throw error;
+      console.log("🖼️ Initiating Avatar selection via profileUpload...");
+      const selectResult = await profileUpload.selectAvatar(userId, avatarUri);
 
-      setStudentImage({ uri: avatarUri });
-      Alert.alert('Success', 'Profile image updated successfully');
+      if (selectResult.success) {
+        console.log("✅ Avatar selected successfully via profileUpload:", selectResult.publicUrl);
+        setStudentImage({ uri: selectResult.publicUrl });
+        Alert.alert('Success', 'Profile image updated successfully with selected avatar');
+      } else {
+        console.error("❌ Avatar selection failed:", selectResult.error);
+        Alert.alert('Error', `Failed to select avatar: ${selectResult.error}`);
+      }
     } catch (error) {
-      console.error('Error updating profile image:', error);
-      Alert.alert('Error', 'Failed to update profile image');
+      console.error('Error in selectAvatar:', error);
+      Alert.alert('Error', `Failed to select avatar: ${error.message}`);
     }
   };
 
-  const uploadAndUpdateProfileImage = async (uri) => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      const fileInfo = await FileSystem.getInfoAsync(uri);
-      if (!fileInfo.exists) throw new Error('File not found');
-
-      const fileExt = uri.split('.').pop().toLowerCase();
-      const fileName = `profile-${user.user_metadata.adm_no}-${Date.now()}.${fileExt}`;
-      const filePath = `students/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, FileSystem.readAsStringAsync(uri, { encoding: 'base64' }), {
-          contentType: `image/${fileExt === 'jpg' ? 'jpeg' : fileExt}`,
-          upsert: true,
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
-
-      const publicUrlWithCacheBust = `${publicUrl}?t=${Date.now()}`;
-
+  /**
+   * Handles the result from profileUpload functions (takePhoto, pickProfileFile).
+   * Updates UI state and shows alerts based on success or failure.
+   * @param {UploadResult} uploadResult - The result object from profileUpload functions.
+   * @param {string} userId - The user's ID (adm_no).
+   * @param {string} source - The source of the image ('Gallery' or 'Camera').
+   */
+  const handleUploadResult = async (uploadResult, userId, source) => {
+    if (uploadResult.success) {
+      console.log(`✅ Image uploaded successfully via ${source}:`, uploadResult.publicUrl);
       const { error: updateError } = await supabase
         .from('students')
-        .update({ profile_image: publicUrlWithCacheBust })
-        .eq('adm_no', user.user_metadata.adm_no);
+        .update({ profile_image: uploadResult.publicUrl }) 
+        .eq('adm_no', userId);
 
-      if (updateError) throw updateError;
+      if (updateError) {
+        console.error(`❌ Database update failed after ${source} upload:`, updateError);
+        Alert.alert('Error', `Image uploaded, but failed to update profile: ${updateError.message}`);
+        return; 
+      }
 
-      setStudentImage({ uri: publicUrlWithCacheBust });
-      Alert.alert('Success', 'Profile image updated successfully');
-    } catch (error) {
-      console.error('Error uploading image:', error);
-      Alert.alert('Error', 'Failed to upload and update profile image');
+      
+      setStudentImage({ uri: uploadResult.publicUrl });
+      Alert.alert('Success', `Profile image updated successfully from ${source}`);
+    } else {
+      console.error(`❌ ${source} upload failed:`, uploadResult.error);
+      Alert.alert('Error', `Failed to upload image from ${source}: ${uploadResult.error}`);
     }
   };
+
 
   useEffect(() => {
     fetchUserData();
