@@ -6,7 +6,7 @@ import { BarChart, ProgressChart } from 'react-native-chart-kit';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
-import { Modal, FlatList } from 'react-native';
+import { Modal } from 'react-native';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import profileUpload from '../../profileUpload';
 
@@ -652,18 +652,17 @@ const Home = ({ navigation }) => {
             {loadingAvatars ? (
               <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
             ) : (
-              <FlatList
-                data={avatars}
+              <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                keyExtractor={(item) => item.name}
-                renderItem={({ item }) => (
-                  <TouchableOpacity onPress={() => selectAvatar(item.uri)}>
+                contentContainerStyle={styles.avatarList}
+              >
+                {avatars.map((item) => (
+                  <TouchableOpacity key={item.name} onPress={() => selectAvatar(item.uri)}>
                     <Image source={{ uri: item.uri }} style={styles.avatarImage} />
                   </TouchableOpacity>
-                )}
-                contentContainerStyle={styles.avatarList}
-              />
+                ))}
+              </ScrollView>
             )}
 
             <TouchableOpacity
