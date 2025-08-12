@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { 
   View, Text, StyleSheet, SafeAreaView, Image, FlatList, TouchableOpacity, 
-  Modal, ActivityIndicator, Alert, Switch, StatusBar 
+  Modal, ActivityIndicator, Alert, Switch, StatusBar, ScrollView, Platform 
 } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { LineChart } from 'react-native-chart-kit';
@@ -35,6 +35,7 @@ const ProfileScreen = () => {
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [lessonRemindersEnabled, setLessonRemindersEnabled] = useState(true);
   const [loadingPreferences, setLoadingPreferences] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const notificationListener = useRef();
   const responseListener = useRef();
   const { isDarkMode } = useTheme(); 
@@ -42,22 +43,32 @@ const ProfileScreen = () => {
 
  
   useEffect(() => {
+    if (Platform.OS === 'web') return; // Skip notifications setup on web
+    
     const requestPermissions = async () => {
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Notification Permission',
-          'Please enable notifications to receive lesson reminders',
-          [{ text: 'OK' }]
-        );
+      try {
+        const { status } = await Notifications.requestPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert(
+            'Notification Permission',
+            'Please enable notifications to receive lesson reminders',
+            [{ text: 'OK' }]
+          );
+        }
+      } catch (error) {
+        console.warn('Failed to request notification permissions:', error);
       }
     };
     
     requestPermissions();
     
     return () => {
-      Notifications.removeNotificationSubscription(notificationListener.current);
-      Notifications.removeNotificationSubscription(responseListener.current);
+      if (notificationListener.current) {
+        notificationListener.current.remove();
+      }
+      if (responseListener.current) {
+        responseListener.current.remove();
+      }
     };
   }, []);
 
@@ -72,48 +83,60 @@ const ProfileScreen = () => {
     });
 
     return () => {
-      Notifications.removeNotificationSubscription(notificationListener.current);
-      Notifications.removeNotificationSubscription(responseListener.current);
+      if (notificationListener.current) {
+        notificationListener.current.remove();
+      }
+      if (responseListener.current) {
+        responseListener.current.remove();
+      }
     };
   }, []);
 
 
   useEffect(() => {
-    if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused) return;
+    if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused || Platform.OS === 'web') return;
 
     const scheduleReminders = async () => {
-      await Notifications.cancelAllScheduledNotificationsAsync();
-      lessonSchedule.forEach(lesson => {
-        const now = new Date();
-        const [hours, minutes] = lesson.start_time.split(':').map(Number);
-        const lessonDay = getDayNumber(lesson.day);
-        const lessonDate = new Date();
-        lessonDate.setDate(now.getDate() + ((lessonDay - now.getDay() + 7) % 7));
-        lessonDate.setHours(hours, minutes - 5, 0, 0);
-        if (lessonDate < now) {
-          lessonDate.setDate(lessonDate.getDate() + 7);
-        }
+      try {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+        lessonSchedule.forEach(lesson => {
+          const now = new Date();
+          const [hours, minutes] = lesson.start_time.split(':').map(Number);
+          const lessonDay = getDayNumber(lesson.day);
+          const lessonDate = new Date();
+          lessonDate.setDate(now.getDate() + ((lessonDay - now.getDay() + 7) % 7));
+          lessonDate.setHours(hours, minutes - 5, 0, 0);
+          if (lessonDate < now) {
+            lessonDate.setDate(lessonDate.getDate() + 7);
+          }
 
-        Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'Upcoming Lesson',
-            body: `Your ${lesson.subject} class starts in 5 minutes`,
-            sound: true,
-            priority: Notifications.AndroidNotificationPriority.HIGH,
-          },
-          trigger: {
-            date: lessonDate,
-            repeats: true,
-          },
+          Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'Upcoming Lesson',
+              body: `Your ${lesson.subject} class starts in 5 minutes`,
+              sound: true,
+              priority: Notifications.AndroidNotificationPriority.HIGH,
+            },
+            trigger: {
+              date: lessonDate,
+              repeats: true,
+            },
+          });
         });
-      });
+      } catch (error) {
+        console.warn('Notification scheduling failed:', error);
+      }
     };
 
     scheduleReminders();
 
     return () => {
-      if (lessonRemindersEnabled) {
-        Notifications.cancelAllScheduledNotificationsAsync();
+      if (lessonRemindersEnabled && Platform.OS !== 'web') {
+        try {
+          Notifications.cancelAllScheduledNotificationsAsync();
+        } catch (error) {
+          console.warn('Failed to cancel notifications:', error);
+        }
       }
     };
   }, [lessonSchedule, lessonRemindersEnabled, isFocused]);
@@ -131,19 +154,40 @@ const ProfileScreen = () => {
     const fetchUserPreferences = async () => {
       try {
         setLoadingPreferences(true);
+        
+        // Get the current authenticated user for RLS compliance
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        
+        if (!user) {
+          console.log('No authenticated user found for preferences');
+          setLessonRemindersEnabled(true); // Default value
+          return;
+        }
+
         const { data, error } = await supabase
           .from('user_preferences')
           .select('lesson_reminders')
           .eq('user_id', tscNumber)
           .single();
 
-        if (error && error.code !== 'PGRST116') throw error; // Ignore "no rows" error
+        if (error && error.code !== 'PGRST116' && error.code !== 'OFFLINE_NO_CACHE') {
+          // Log but don't throw for RLS errors, just use default
+          if (error.code === '42501') {
+            console.log('RLS policy restricting access to user preferences, using default');
+            setLessonRemindersEnabled(true);
+            return;
+          }
+          throw error; // Ignore "no rows" error and offline cache miss
+        }
         
         // Set to stored preference or default to true
         setLessonRemindersEnabled(data?.lesson_reminders ?? true);
       } catch (error) {
         console.error('Error fetching user preferences:', error);
-        Alert.alert('Error', 'Failed to load user preferences');
+        if (error.code !== 'OFFLINE_NO_CACHE') {
+          Alert.alert('Error', 'Failed to load user preferences');
+        }
       } finally {
         setLoadingPreferences(false);
       }
@@ -158,20 +202,32 @@ const ProfileScreen = () => {
 
     const saveUserPreferences = async () => {
       try {
+        // Get the current authenticated user
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        
+        if (!user) {
+          throw new Error('No authenticated user found');
+        }
+
         const { error } = await supabase
           .from('user_preferences')
           .upsert({
             user_id: tscNumber,
             lesson_reminders: lessonRemindersEnabled,
             updated_at: new Date().toISOString(),
+          }, {
+            onConflict: 'user_id'
           });
 
         if (error) throw error;
       } catch (error) {
         console.error('Error saving user preferences:', error);
-        // Revert the toggle if save fails
-        setLessonRemindersEnabled(prev => !prev);
-        Alert.alert('Error', 'Failed to save reminder preference');
+        // Only revert and show alert if it's not an offline error
+        if (error.code !== 'OFFLINE_NO_CACHE') {
+          setLessonRemindersEnabled(prev => !prev);
+          Alert.alert('Error', 'Failed to save reminder preference. Please try again.');
+        }
       }
     };
 
@@ -212,12 +268,24 @@ const ProfileScreen = () => {
         setLoading(true);
         const { data, error } = await supabase
           .from('teachers')
-          .select('name, tsc_number, class_teacher')
+          .select('name, tsc_number, class_teacher, is_admin')
           .eq('tsc_number', tscNumber)
           .single();
 
-        if (error) throw error;
-        setTeacher(data);
+        if (error && error.code !== 'OFFLINE_NO_CACHE') {
+          throw error;
+        }
+        
+        if (data) {
+          setTeacher(data);
+          setIsAdmin(data.is_admin || false);
+        } else if (error?.code === 'OFFLINE_NO_CACHE') {
+          Alert.alert(
+            'Offline Mode', 
+            'Your profile data is not available offline. Please connect to the internet to sync your data.',
+            [{ text: 'OK' }]
+          );
+        }
       } catch (error) {
         console.error('Error fetching teacher data:', error);
         Alert.alert('Error', 'Failed to load teacher profile');
@@ -242,8 +310,17 @@ const ProfileScreen = () => {
           .order('day', { ascending: true })
           .order('start_time', { ascending: true });
 
-        if (schedulesError) throw schedulesError;
-        setLessonSchedule(schedules);
+        if (schedulesError && schedulesError.code !== 'OFFLINE_NO_CACHE') {
+          throw schedulesError;
+        }
+        
+        if (schedules && Array.isArray(schedules)) {
+          setLessonSchedule(schedules);
+          setScheduleError(null);
+        } else if (schedulesError?.code === 'OFFLINE_NO_CACHE') {
+          setScheduleError('Schedule not available offline');
+          setLessonSchedule([]);
+        }
       } catch (error) {
         console.error('Error fetching lesson schedule:', error);
         setScheduleError(error.message);
@@ -266,15 +343,22 @@ const ProfileScreen = () => {
           .select('subject_name')
           .order('subject_name', { ascending: true });
 
-        if (error) throw error;
+        if (error && error.code !== 'OFFLINE_NO_CACHE') {
+          throw error;
+        }
         
-        const subjectList = data.map(subject => subject.subject_name);
-        setSubjects(subjectList);
-        
-        if (subjectList.length > 0) {
-          const randomIndex = Math.floor(Math.random() * subjectList.length);
-          setRandomSubject(subjectList[randomIndex]);
-          setSelectedSubject(subjectList[randomIndex]);
+        if (data) {
+          const subjectList = data.map(subject => subject.subject_name);
+          setSubjects(subjectList);
+          
+          if (subjectList.length > 0) {
+            const randomIndex = Math.floor(Math.random() * subjectList.length);
+            setRandomSubject(subjectList[randomIndex]);
+            setSelectedSubject(subjectList[randomIndex]);
+          }
+        } else if (error?.code === 'OFFLINE_NO_CACHE') {
+          console.log('📱 Subjects not available offline');
+          setSubjects([]);
         }
       } catch (error) {
         console.error('Error fetching subjects:', error);
@@ -299,8 +383,14 @@ const ProfileScreen = () => {
           .select('adm_no')
           .eq('class', teacher.class_teacher);
 
-        if (studentsError) throw studentsError;
-        if (!students.length) return;
+        if (studentsError && studentsError.code !== 'OFFLINE_NO_CACHE') {
+          throw studentsError;
+        }
+        
+        if (!students || !students.length) {
+          setSubjectPerformance([]);
+          return;
+        }
 
         const studentAdmNos = students.map(student => student.adm_no);
 
@@ -310,8 +400,14 @@ const ProfileScreen = () => {
           .in('adm_no', studentAdmNos)
           .eq('report_type', selectedSubject);
 
-        if (reportsError) throw reportsError;
-        if (!reports.length) return;
+        if (reportsError && reportsError.code !== 'OFFLINE_NO_CACHE') {
+          throw reportsError;
+        }
+        
+        if (!reports || !reports.length) {
+          setSubjectPerformance([]);
+          return;
+        }
 
         const periodData = {};
         reports.forEach(report => {
@@ -327,16 +423,21 @@ const ProfileScreen = () => {
           averageScore: Math.round(periodData[period].total / periodData[period].count)
         }));
 
-        setSubjectPerformance(performanceData);
+        setSubjectPerformance(performanceData || []);
       } catch (error) {
         console.error('Error fetching subject performance:', error);
-        Alert.alert('Error', 'Failed to load subject performance data');
+        setSubjectPerformance([]); // Ensure we set an empty array on error
+        
+        if (error.code === 'OFFLINE_NO_CACHE') {
+          // Don't show error alert for offline cache miss
+          console.log('📱 Subject performance data not available offline');
+        } else {
+          Alert.alert('Error', 'Failed to load subject performance data');
+        }
       } finally {
         setAnalysisLoading(false);
       }
-    };
-
-    fetchSubjectPerformance();
+    };    fetchSubjectPerformance();
   }, [selectedSubject, teacher?.class_teacher]);
 
   // Fetch avatars
@@ -431,16 +532,14 @@ const ProfileScreen = () => {
     const newAvatarUrl = `${url}?t=${Date.now()}`;
     setAvatarUrl(newAvatarUrl);
     
-    const { error } = await supabase.auth.updateUser({
-      data: { 
-        avatar_url: newAvatarUrl,
-        user_type: userType
-      }
-    });
+    // Use the standardized profileUpload function for database updates
+    const result = await profileUpload.updateUserProfileImage(tscNumber, newAvatarUrl, userType);
     
-    if (error) throw error;
-    
-    Alert.alert('Success', 'Profile picture updated successfully!');
+    if (result.success) {
+      Alert.alert('Success', 'Profile picture updated successfully!');
+    } else {
+      throw new Error(result.error || 'Failed to update profile image');
+    }
   };
 
 
@@ -559,10 +658,16 @@ const ProfileScreen = () => {
   const renderSubjectAnalysis = () => {
     if (!teacher?.class_teacher) return null;
 
+    // Ensure we have valid data for the chart
+    const safePerformanceData = subjectPerformance || [];
+    const hasValidData = safePerformanceData.length > 0 && safePerformanceData.every(item => 
+      item && typeof item.period === 'string' && typeof item.averageScore === 'number'
+    );
+
     const chartData = {
-      labels: subjectPerformance.map(item => item.period),
+      labels: hasValidData ? safePerformanceData.map(item => item.period) : ['No Data'],
       datasets: [{
-        data: subjectPerformance.map(item => item.averageScore),
+        data: hasValidData ? safePerformanceData.map(item => item.averageScore) : [0],
         color: (opacity = 1) => `rgba(128, 128, 128, ${opacity})`,
         strokeWidth: 2
       }]
@@ -611,7 +716,7 @@ const ProfileScreen = () => {
   
         {analysisLoading ? (
           <ActivityIndicator size="small" color="#037f8c" />
-        ) : subjectPerformance.length > 0 ? (
+        ) : hasValidData ? (
           <View style={styles.chartContainer}>
             <LineChart
               data={chartData}
@@ -874,6 +979,16 @@ const ProfileScreen = () => {
       fontFamily: 'CaliforniaFB',
       opacity: 0.9,
     },
+    subjectPickerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 16,
+      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.3)' : 'rgba(255,255,255,0.1)',
+      borderRadius: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
+    },
     subjectPicker: {
       flex: 1,
       height: 50,
@@ -889,6 +1004,14 @@ const ProfileScreen = () => {
       textAlign: 'center',
       fontFamily: 'CaliforniaFB',
       lineHeight: 20,
+    },
+    chartContainer: {
+      alignItems: 'center',
+      marginTop: 12,
+      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.3)' : 'rgba(255,255,255,0.1)',
+      borderRadius: 16,
+      padding: 16,
+      marginHorizontal: -8,
     },
     notificationCardTitle: {
       fontSize: 18,

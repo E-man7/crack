@@ -306,7 +306,7 @@ const CalendarViewer = () => {
       borderRadius: 8,
       marginBottom: 8,
       borderLeftWidth: 4,
-      borderLeftColor: '#e74c3c',
+      borderLeftColor: '#1e7e34', // Dark green for exams
     },
     examHeader: {
       flexDirection: 'row',
@@ -321,7 +321,7 @@ const CalendarViewer = () => {
     },
     examType: {
       fontSize: 12,
-      color: '#e74c3c',
+      color: '#1e7e34', // Dark green for exam type
       fontWeight: 'bold',
     },
     examDate: {
@@ -468,14 +468,22 @@ const CalendarViewer = () => {
               </View>
               
               {selectedCalendar.midterm_break_start && (
-                <>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Mid-term Break:</Text>
-                    <Text style={styles.infoValue}>
-                      {formatDate(selectedCalendar.midterm_break_start)} - {formatDate(selectedCalendar.midterm_break_end)}
-                    </Text>
-                  </View>
-                </>
+                <View style={[
+                  styles.infoRow,
+                  {
+                    backgroundColor: isDarkMode ? '#2d1b4e' : '#f3e8ff',
+                    padding: 8,
+                    borderRadius: 6,
+                    borderLeftWidth: 4,
+                    borderLeftColor: '#8e44ad',
+                    marginBottom: 8,
+                  }
+                ]}>
+                  <Text style={[styles.infoLabel, { color: '#8e44ad', fontWeight: 'bold' }]}>Mid-term Break:</Text>
+                  <Text style={styles.infoValue}>
+                    {formatDate(selectedCalendar.midterm_break_start)} - {formatDate(selectedCalendar.midterm_break_end)}
+                  </Text>
+                </View>
               )}
               
               {selectedCalendar.description && (

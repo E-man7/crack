@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator,
-  ScrollView, TextInput, Dimensions, Image, Modal, Alert, Linking
+  ScrollView, TextInput, Dimensions, Image, Modal, Alert
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -38,6 +38,8 @@ const ClassesTab = () => {
   const [isMarkingAttendance, setIsMarkingAttendance] = useState(false);
   const [attendanceSession, setAttendanceSession] = useState('Morning');
   const [attendanceFilter, setAttendanceFilter] = useState('today');
+  const [schoolTerms, setSchoolTerms] = useState([]);
+  const [selectedSchoolTerm, setSelectedSchoolTerm] = useState(null);
   const { isDarkMode } = useTheme();
 
   
@@ -647,7 +649,36 @@ const ClassesTab = () => {
   useEffect(() => {
     fetchClasses();
     fetchTeacherClass();
+    fetchSchoolTerms();
   }, []);
+
+  const fetchSchoolTerms = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('school_calendar')
+        .select('id, term_name, academic_year, opening_date, closing_date, status')
+        .eq('status', 'active')
+        .order('opening_date', { ascending: false });
+
+      if (error) throw error;
+
+      setSchoolTerms(data || []);
+      
+      // Auto-select the current active term
+      if (data && data.length > 0) {
+        const currentDate = new Date();
+        const activeTerm = data.find(term => {
+          const openingDate = new Date(term.opening_date);
+          const closingDate = new Date(term.closing_date);
+          return currentDate >= openingDate && currentDate <= closingDate;
+        });
+        
+        setSelectedSchoolTerm(activeTerm || data[0]);
+      }
+    } catch (error) {
+      console.error('Error fetching school terms:', error);
+    }
+  };
 
   const fetchTeacherClass = async () => {
     try {
@@ -739,19 +770,27 @@ const ClassesTab = () => {
     try {
       const now = new Date();
       let startDate = new Date();
+      let endDate = new Date();
       
-      switch (attendanceFilter) {
-        case 'week':
-          startDate.setDate(now.getDate() - 7);
-          break;
-        case 'month':
-          startDate.setMonth(now.getMonth() - 1);
-          break;
-        case 'threeMonths':
-          startDate.setMonth(now.getMonth() - 3);
-          break;
-        default:
-          startDate = now;
+      // Use school term dates if available, otherwise use filter dates
+      if (selectedSchoolTerm && attendanceFilter === 'term') {
+        startDate = new Date(selectedSchoolTerm.opening_date);
+        endDate = new Date(selectedSchoolTerm.closing_date);
+      } else {
+        switch (attendanceFilter) {
+          case 'week':
+            startDate.setDate(now.getDate() - 7);
+            break;
+          case 'month':
+            startDate.setMonth(now.getMonth() - 1);
+            break;
+          case 'threeMonths':
+            startDate.setMonth(now.getMonth() - 3);
+            break;
+          default:
+            startDate = now;
+            endDate = now;
+        }
       }
   
       const fetchSubjectNames = async (subjectIds) => {
@@ -774,9 +813,9 @@ const ClassesTab = () => {
       };
       
       const startDateStr = startDate.toISOString().split('T')[0];
-      const endDateStr = now.toISOString().split('T')[0];
+      const endDateStr = endDate.toISOString().split('T')[0];
   
-      // Fetch attendance data
+      // Fetch attendance data within the date range
       const { data: attendanceData } = await supabase
         .from('attendance')
         .select('*')
@@ -818,17 +857,9 @@ const ClassesTab = () => {
         .from('users')
         .select('id')
         .eq('adm_no', admNo)
-        .maybeSingle(); // <-- use maybeSingle()
+        .single();
 
       if (userError) throw userError;
-      if (!userData) {
-        // No user found for this adm_no, so skip emergency contacts
-        setStudentDetails({
-          ...studentDetails,
-          emergency_contacts: []
-        });
-        return;
-      }
 
       // Fetch emergency contacts using user_id
       let emergencyContacts = [];
@@ -906,7 +937,21 @@ const ClassesTab = () => {
 
   const handleDateChange = (event, selectedDate) => {
     setShowDatePicker(false);
-    if (selectedDate) {
+    if (selectedDate && selectedSchoolTerm) {
+      const openingDate = new Date(selectedSchoolTerm.opening_date);
+      const closingDate = new Date(selectedSchoolTerm.closing_date);
+      
+      // Validate that the selected date is within the school term
+      if (selectedDate < openingDate || selectedDate > closingDate) {
+        Alert.alert(
+          'Invalid Date',
+          `Please select a date between ${openingDate.toLocaleDateString()} and ${closingDate.toLocaleDateString()} for ${selectedSchoolTerm.term_name}.`
+        );
+        return;
+      }
+      
+      setAttendanceDate(selectedDate);
+    } else if (selectedDate) {
       setAttendanceDate(selectedDate);
     }
   };
@@ -930,6 +975,32 @@ const ClassesTab = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('User not authenticated');
+
+      // Additional validation for future dates
+      const today = new Date();
+      today.setHours(23, 59, 59, 999); // Set to end of today
+      
+      if (attendanceDateObj > today) {
+        Alert.alert(
+          'Invalid Date', 
+          'Attendance cannot be marked for future dates.'
+        );
+        return;
+      }
+
+      // Check if the attendance date falls within the selected school term
+      if (selectedSchoolTerm) {
+        const openingDate = new Date(selectedSchoolTerm.opening_date);
+        const closingDate = new Date(selectedSchoolTerm.closing_date);
+        
+        if (attendanceDateObj < openingDate || attendanceDateObj > closingDate) {
+          Alert.alert(
+            'Invalid Date', 
+            `Attendance can only be marked between ${openingDate.toLocaleDateString()} and ${closingDate.toLocaleDateString()} for ${selectedSchoolTerm.term_name}.`
+          );
+          return;
+        }
+      }
   
       const dateStr = attendanceDate.toISOString().split('T')[0];
       const month = attendanceDate.toLocaleString('default', { month: 'long' });
@@ -961,7 +1032,8 @@ const ClassesTab = () => {
         reason: attendanceRecords[student.adm_no] === 'absent' ? absentReasons[student.adm_no] : null,
         month,
         year,
-        term: selectedTerm,
+        term: selectedSchoolTerm ? selectedSchoolTerm.term_name : selectedTerm,
+        school_calendar_id: selectedSchoolTerm ? selectedSchoolTerm.id : null,
         teacher_tsc_number: user.user_metadata?.tsc_number,
         attendance: attendanceRecords[student.adm_no] === 'present' ? 1 : 0,
         total_days: 1,
@@ -1073,6 +1145,12 @@ const ClassesTab = () => {
           <Picker.Item label="Last Week" value="week" />
           <Picker.Item label="Last Month" value="month" />
           <Picker.Item label="Last 3 Months" value="threeMonths" />
+          {selectedSchoolTerm && (
+            <Picker.Item 
+              label={`${selectedSchoolTerm.term_name} (Full Term)`} 
+              value="term" 
+            />
+          )}
         </Picker>
       </View>
       {studentDetails.attendance.length > 0 ? (
@@ -1426,38 +1504,6 @@ const ClassesTab = () => {
           {contact.email && (
             <Text style={{ color: '#888' }}>{contact.email}</Text>
           )}
-          {/* Quick Actions */}
-          <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
-            {/* Call */}
-            <TouchableOpacity
-              onPress={() => Linking.openURL(`tel:${contact.phone_number}`)}
-              style={{ marginRight: 12 }}
-            >
-              <MaterialIcons name="call" size={24} color="#0984e3" />
-            </TouchableOpacity>
-            {/* Text/SMS */}
-            <TouchableOpacity
-              onPress={() => Linking.openURL(`sms:${contact.phone_number}`)}
-              style={{ marginRight: 12 }}
-            >
-              <MaterialIcons name="sms" size={24} color="#0984e3" />
-            </TouchableOpacity>
-            {/* WhatsApp */}
-            <TouchableOpacity
-              onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/^\+/, "")}`)}
-              style={{ marginRight: 12 }}
-            >
-              <MaterialCommunityIcons name="whatsapp" size={24} color="#25D366" />
-            </TouchableOpacity>
-            {/* Email */}
-            {contact.email && (
-              <TouchableOpacity
-                onPress={() => Linking.openURL(`mailto:${contact.email}`)}
-              >
-                <MaterialIcons name="email" size={24} color="#0984e3" />
-              </TouchableOpacity>
-            )}
-          </View>
         </View>
                 ))
               ) : (
@@ -1491,14 +1537,55 @@ const ClassesTab = () => {
               <Text>{attendanceDate.toDateString()}</Text>
               <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
             </TouchableOpacity>
+            {selectedSchoolTerm && (
+              <Text style={[styles.dateLabel, { fontSize: 12, marginTop: 4, color: '#666' }]}>
+                Valid range: {new Date(selectedSchoolTerm.opening_date).toLocaleDateString()} - {new Date(selectedSchoolTerm.closing_date).toLocaleDateString()}
+              </Text>
+            )}
             {showDatePicker && (
               <DateTimePicker
                 value={attendanceDate}
                 mode="date"
                 display="default"
                 onChange={handleDateChange}
+                minimumDate={selectedSchoolTerm ? new Date(selectedSchoolTerm.opening_date) : undefined}
+                maximumDate={selectedSchoolTerm ? new Date(selectedSchoolTerm.closing_date) : undefined}
               />
             )}
+          </View>
+
+          <View style={styles.sessionPickerContainer}>
+            <Text style={styles.sessionLabel}>School Term:</Text>
+            <Picker
+              selectedValue={selectedSchoolTerm?.id}
+              style={styles.sessionPicker}
+              onValueChange={(itemValue) => {
+                const term = schoolTerms.find(t => t.id === itemValue);
+                setSelectedSchoolTerm(term);
+                
+                // Update attendance date to be within term range if needed
+                if (term) {
+                  const openingDate = new Date(term.opening_date);
+                  const closingDate = new Date(term.closing_date);
+                  const currentDate = new Date(attendanceDate);
+                  
+                  if (currentDate < openingDate) {
+                    setAttendanceDate(openingDate);
+                  } else if (currentDate > closingDate) {
+                    setAttendanceDate(closingDate);
+                  }
+                }
+              }}
+              dropdownIconColor="#0984e3"
+            >
+              {schoolTerms.map(term => (
+                <Picker.Item 
+                  key={term.id}
+                  label={`${term.term_name} (${term.academic_year})`} 
+                  value={term.id} 
+                />
+              ))}
+            </Picker>
           </View>
 
           <View style={styles.sessionPickerContainer}>

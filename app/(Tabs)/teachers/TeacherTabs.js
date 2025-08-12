@@ -7,8 +7,10 @@ import Assignments from './Assignments';
 import Notifications from './Notifications';
 import Classes from './Classes';
 import ChatScreen from './ChatScreen';
+import MyTerm from './MyTerm';
 import AdminPanel from './admin/AdminPanel';
 import CalendarManagement from './admin/CalendarManagement';
+import TermEventsManagement from './admin/TermEventsManagement';
 import ScheduleManagement from './admin/ScheduleManagement';
 import AnnouncementManagement from './admin/AnnouncementManagement';
 import ExamManagement from './admin/ExamManagement';
@@ -356,6 +358,32 @@ const MainTabs = ({ navigation }) => {
 
               {isAdmin && <View style={styles.divider} />}
 
+              {/* My Term - Calendar, Exam Events, Term Events */}
+              <TouchableOpacity 
+                style={styles.menuItem}
+                onPress={() => {
+                  try {
+                    setModalVisible(false);
+                    console.log('TeacherTabs - Navigating to MyTerm');
+                    navigation.navigate('MyTerm');
+                  } catch (error) {
+                    console.error('TeacherTabs - Navigation error:', error);
+                    Alert.alert('Error', 'Failed to open My Term');
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <Icon
+                  name="calendar-month"
+                  size={20}
+                  color="#10b981"
+                  style={styles.menuIcon}
+                />
+                <Text style={styles.menuText}>My Term</Text>
+              </TouchableOpacity>
+
+              <View style={styles.divider} />
+
               {/* Theme Toggle */}
               <TouchableOpacity 
                 style={styles.menuItem}
@@ -438,8 +466,10 @@ const TeacherTabs = () => {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="Main" component={MainTabs} />
       <Stack.Screen name="ChatScreen" component={ChatScreen} />
+      <Stack.Screen name="MyTerm" component={MyTerm} />
       <Stack.Screen name="AdminPanel" component={AdminPanel} />
       <Stack.Screen name="CalendarManagement" component={CalendarManagement} />
+      <Stack.Screen name="TermEventsManagement" component={TermEventsManagement} />
       <Stack.Screen name="ScheduleManagement" component={ScheduleManagement} />
       <Stack.Screen name="AnnouncementManagement" component={AnnouncementManagement} />
       <Stack.Screen name="ExamManagement" component={ExamManagement} />
