@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, TextInput, FlatList, Image, StyleSheet, Alert, ScrollView, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, TextInput, FlatList, Image, StyleSheet, Alert, ScrollView, ActivityIndicator, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { useTheme } from './ThemeContext';
@@ -138,13 +138,14 @@ const Profile = ({ navigation }) => {
       // Fetch address
       setHomeAddress(studentData?.home_address || '');
 
-      // Fetch school info
+      // Fetch school info (remove grade, admission_year)
       setSchoolInfo({
-        grade: studentData?.grade,
         class: studentData?.class,
-        admission_year: studentData?.admission_year,
         assigned_teacher: studentData?.assigned_teacher,
       });
+
+      // Fetch email for account settings
+      setEmail(user.email);
 
       setLoading(false);
     })();
@@ -478,81 +479,65 @@ const handleContactEdit = (contact) => {
   }
 
   return (
-    <ScrollView style={[styles.container, dynamicStyles.container]}>
-      {/* Profile Picture & Username */}
-      <View style={styles.profileHeader}>
-        <TouchableOpacity onPress={handleImagePress}>
-          {profilePic ? (
-            <Image
-              source={{ uri: profilePic }}
-              style={styles.avatar}
-            />
-          ) : (
-            <View style={[styles.avatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: isDarkMode ? '#23262F' : '#eee' }]}>
-              <Icon name="camera-plus" size={40} color={isDarkMode ? "#0984e3" : "#888"} />
-            </View>
-          )}
-          {uploading && <ActivityIndicator style={styles.avatarLoader} color="#0984e3" />}
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TextInput
-              value={username}
-              onChangeText={setUsername}
-              style={[styles.usernameInput, dynamicStyles.usernameInput]}
-              placeholder="Username"
-              placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-            />
-            <TouchableOpacity onPress={handleUsernameSave}>
-              <Icon name="check" size={22} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-
-      {/* Emergency Contacts */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Emergency Contacts</Text>
-        <FlatList
-          data={contacts}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: isDarkMode ? '#23262F' : '#fff' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <FlatList
+        ListHeaderComponent={
+          <>
+            {/* Profile Picture & Username */}
+            <View style={styles.profileHeader}>
+              <TouchableOpacity onPress={handleImagePress}>
+                {profilePic ? (
+                  <Image
+                    source={{ uri: profilePic }}
+                    style={styles.avatar}
+                  />
+                ) : (
+                  <View style={[styles.avatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: isDarkMode ? '#23262F' : '#eee' }]}>
+                    <Icon name="camera-plus" size={40} color={isDarkMode ? "#0984e3" : "#888"} />
+                  </View>
+                )}
+                {uploading && <ActivityIndicator style={styles.avatarLoader} color="#0984e3" />}
+              </TouchableOpacity>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
-                <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.phone_number}</Text>
-                {item.alternate_phone_number ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.alternate_phone_number}</Text> : null}
-                {item.email ? <Text style={[styles.contactEmail, dynamicStyles.contactEmail]}>{item.email}</Text> : null}
-              </View>
-              <View style={{ flexDirection: 'row' }}>
-                <TouchableOpacity onPress={() => handleContactEdit(item)}>
-                  <Icon name="pencil" size={20} color="#0984e3" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleContactDelete(item.id)} style={{ marginLeft: 10 }}>
-                  <Icon name="delete" size={20} color="#e74c3c" />
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <TextInput
+                    value={username}
+                    onChangeText={setUsername}
+                    style={[styles.usernameInput, dynamicStyles.usernameInput]}
+                    placeholder="Username"
+                    placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                  />
+                  <TouchableOpacity onPress={handleUsernameSave}>
+                    <Icon name="check" size={22} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          )}
-          ListEmptyComponent={<Text style={dynamicStyles.emptyText}>No contacts yet.</Text>}
-        />
-        {/* Add/Edit Contact Form */}
-        <View style={[styles.contactForm, { backgroundColor: isDarkMode ? '#181A20' : '#f4f6fa' }]}>
-          <TextInput
-            placeholder="Full Name"
-            value={contactForm.full_name}
-            onChangeText={t => setContactForm({ ...contactForm, full_name: t })}
-            style={[styles.input, dynamicStyles.input]}
-            placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-          />
-          <TextInput
-            placeholder="Relationship"
-            value={contactForm.relationship}
-            onChangeText={t => setContactForm({ ...contactForm, relationship: t })}
-            style={[styles.input, dynamicStyles.input]}
-            placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-          />
-          <TextInput
+
+            {/* Emergency Contacts */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Emergency Contacts</Text>
+              {/* Contacts list will be rendered by FlatList below */}
+              {/* Add/Edit Contact Form */}
+              <View style={[styles.contactForm, { backgroundColor: isDarkMode ? '#181A20' : '#f4f6fa' }]}>
+                <TextInput
+                  placeholder="Full Name"
+                  value={contactForm.full_name}
+                  onChangeText={t => setContactForm({ ...contactForm, full_name: t })}
+                  style={[styles.input, dynamicStyles.input]}
+                  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                />
+                <TextInput
+                  placeholder="Relationship"
+                  value={contactForm.relationship}
+                  onChangeText={t => setContactForm({ ...contactForm, relationship: t })}
+                  style={[styles.input, dynamicStyles.input]}
+                  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                />
+                <TextInput
   placeholder="Phone Number (e.g., 0712345678)"
   value={contactForm.phone_number}
   onChangeText={t => {
@@ -570,7 +555,7 @@ const handleContactEdit = (contact) => {
   keyboardType="phone-pad"
   placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
 />
-          <TextInput
+                <TextInput
   placeholder="Alternate Phone (optional)"
   value={contactForm.alternate_phone_number}
   onChangeText={t => setContactForm({ ...contactForm, alternate_phone_number: t })}
@@ -585,197 +570,221 @@ const handleContactEdit = (contact) => {
   keyboardType="phone-pad"
   placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
 />
-          <TextInput
-            placeholder="Email (optional)"
-            value={contactForm.email}
-            onChangeText={t => setContactForm({ ...contactForm, email: t })}
-            style={[styles.input, dynamicStyles.input]}
-            keyboardType="email-address"
-            placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-          />
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <TouchableOpacity onPress={() => setContactForm({ ...contactForm, is_primary: !contactForm.is_primary })}>
-              <Icon name={contactForm.is_primary ? "checkbox-marked" : "checkbox-blank-outline"} size={20} color="#0984e3" />
-            </TouchableOpacity>
-            <Text style={{ marginLeft: 8, color: isDarkMode ? '#FFF' : '#333' }}>Primary Contact</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.saveBtn}
-            onPress={handleContactSave}
-          >
-            <Text style={{ color: '#fff', fontWeight: 'bold' }}>{editingContact ? 'Update' : 'Add'} Contact</Text>
-          </TouchableOpacity>
-          {editingContact && (
-            <TouchableOpacity onPress={() => {
-              setEditingContact(false);
-              setContactForm({
-                id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
-              });
-            }}>
-              <Text style={dynamicStyles.cancelEdit}>Cancel Edit</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* Account Settings */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Account Settings</Text>
-        {/* Email */}
-        {changingEmail ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              style={[styles.input, dynamicStyles.input]}
-              placeholder="Email"
-              keyboardType="email-address"
-              placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-            />
-            <TouchableOpacity onPress={handleEmailSave}>
-              <Icon name="check" size={22} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Email: {email}</Text>
-            <TouchableOpacity onPress={() => setChangingEmail(true)}>
-              <Icon name="pencil" size={18} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        )}
-        {/* Password */}
-        {changingPassword ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              style={[styles.input, dynamicStyles.input]}
-              placeholder="New Password"
-              secureTextEntry
-              placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-            />
-            <TouchableOpacity onPress={handlePasswordSave}>
-              <Icon name="check" size={22} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
-            <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Password: ******</Text>
-            <TouchableOpacity onPress={() => setChangingPassword(true)}>
-              <Icon name="pencil" size={18} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
-      {/* Linked Guardians/Parents */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Linked Guardians/Parents</Text>
-        {linked.length === 0 ? (
-          <Text style={dynamicStyles.emptyText}>No linked guardians/parents.</Text>
-        ) : (
-          linked.map(l => (
-            <View key={l.id} style={[styles.linkedCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
-              <Text style={[styles.contactName, dynamicStyles.contactName]}>{l.full_name} ({l.relationship})</Text>
-              <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{l.phone_number}</Text>
-            </View>
-          ))
-        )}
-      </View>
-
-      {/* Location */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Home Address</Text>
-        {editingAddress ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TextInput
-              value={homeAddress}
-              onChangeText={setHomeAddress}
-              style={[styles.input, dynamicStyles.input]}
-              placeholder="Home Address"
-              placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-            />
-            <TouchableOpacity onPress={handleAddressSave}>
-              <Icon name="check" size={22} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>{homeAddress || 'No address set'}</Text>
-            <TouchableOpacity onPress={() => setEditingAddress(true)}>
-              <Icon name="pencil" size={18} color="#0984e3" />
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
-      {/* School Info */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>School Info</Text>
-        <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Grade: {schoolInfo?.grade || '-'}</Text>
-        <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Class: {schoolInfo?.class || '-'}</Text>
-        <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Admission Year: {schoolInfo?.admission_year || '-'}</Text>
-        <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Assigned Teacher: {schoolInfo?.assigned_teacher || '-'}</Text>
-      </View>
-
-      {/* Logout */}
-      <View style={styles.section}>
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={{ color: '#fff', fontWeight: 'bold' }}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Image Picker Modal */}
-      <Modal
-        visible={showImagePickerModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowImagePickerModal(false)}
-      >
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.7)' }}>
-          <View style={{ width: '85%', backgroundColor: isDarkMode ? '#23262F' : 'white', borderRadius: 16, padding: 25 }}>
-            <Text style={[{ fontSize: 20, fontWeight: '800', marginBottom: 25, textAlign: 'center' }, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
-
-            <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0' }} onPress={pickFromGallery}>
-              <Icon name="image-multiple" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
-              <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Choose from Gallery</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0' }} onPress={takePhoto}>
-              <Icon name="camera" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
-              <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Take a Photo</Text>
-            </TouchableOpacity>
-
-            <Text style={[{ marginTop: 20, marginBottom: 15, fontSize: 17, fontWeight: '800' }, dynamicStyles.modalTitle]}>Or select an avatar:</Text>
-
-            {loadingAvatars ? (
-              <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
-            ) : (
-              <FlatList
-                data={avatars}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyExtractor={(item) => item.name}
-                renderItem={({ item }) => (
-                  <TouchableOpacity onPress={() => selectAvatar(item.uri)}>
-                    <Image source={{ uri: item.uri }} style={{ width: 65, height: 65, borderRadius: 32.5, marginRight: 12, borderWidth: 3, borderColor: isDarkMode ? '#0984e3' : '#037f8c' }} />
+                <TextInput
+                  placeholder="Email (optional)"
+                  value={contactForm.email}
+                  onChangeText={t => setContactForm({ ...contactForm, email: t })}
+                  style={[styles.input, dynamicStyles.input]}
+                  keyboardType="email-address"
+                  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                />
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                  <TouchableOpacity onPress={() => setContactForm({ ...contactForm, is_primary: !contactForm.is_primary })}>
+                    <Icon name={contactForm.is_primary ? "checkbox-marked" : "checkbox-blank-outline"} size={20} color="#0984e3" />
+                  </TouchableOpacity>
+                  <Text style={{ marginLeft: 8, color: isDarkMode ? '#FFF' : '#333' }}>Primary Contact</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={handleContactSave}
+                >
+                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>{editingContact ? 'Update' : 'Add'} Contact</Text>
+                </TouchableOpacity>
+                {editingContact && (
+                  <TouchableOpacity onPress={() => {
+                    setEditingContact(false);
+                    setContactForm({
+                      id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
+                    });
+                  }}>
+                    <Text style={dynamicStyles.cancelEdit}>Cancel Edit</Text>
                   </TouchableOpacity>
                 )}
-                contentContainerStyle={{ paddingVertical: 12 }}
-              />
-            )}
+              </View>
+            </View>
 
-            <TouchableOpacity
-              style={{ marginTop: 25, padding: 12, backgroundColor: isDarkMode ? '#0984e3' : '#037f8c', borderRadius: 8, alignItems: 'center' }}
-              onPress={() => setShowImagePickerModal(false)}
+            {/* Account Settings */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Account Settings</Text>
+              {/* Email */}
+              {changingEmail ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    style={[styles.input, dynamicStyles.input]}
+                    placeholder="Email"
+                    keyboardType="email-address"
+                    placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                  />
+                  <TouchableOpacity onPress={handleEmailSave}>
+                    <Icon name="check" size={22} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Email: {email}</Text>
+                  <TouchableOpacity onPress={() => setChangingEmail(true)}>
+                    <Icon name="pencil" size={18} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              )}
+              {/* Password */}
+              {changingPassword ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    style={[styles.input, dynamicStyles.input]}
+                    placeholder="New Password"
+                    secureTextEntry
+                    placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                  />
+                  <TouchableOpacity onPress={handlePasswordSave}>
+                    <Icon name="check" size={22} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                  <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Password: ******</Text>
+                  <TouchableOpacity onPress={() => setChangingPassword(true)}>
+                    <Icon name="pencil" size={18} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* Linked Guardians/Parents */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Linked Guardians/Parents</Text>
+              {linked.length === 0 ? (
+                <Text style={dynamicStyles.emptyText}>No linked guardians/parents.</Text>
+              ) : (
+                linked.map(l => (
+                  <View key={l.id} style={[styles.linkedCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
+                    <Text style={[styles.contactName, dynamicStyles.contactName]}>{l.full_name} ({l.relationship})</Text>
+                    <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{l.phone_number}</Text>
+                  </View>
+                ))
+              )}
+            </View>
+
+            {/* Location */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Home Address</Text>
+              {editingAddress ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <TextInput
+                    value={homeAddress}
+                    onChangeText={setHomeAddress}
+                    style={[styles.input, dynamicStyles.input]}
+                    placeholder="Home Address"
+                    placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                  />
+                  <TouchableOpacity onPress={handleAddressSave}>
+                    <Icon name="check" size={22} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>{homeAddress || 'No address set'}</Text>
+                  <TouchableOpacity onPress={() => setEditingAddress(true)}>
+                    <Icon name="pencil" size={18} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* School Info */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>School Info</Text>
+              <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Class: {schoolInfo?.class || '-'}</Text>
+              <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>Class Teacher: {schoolInfo?.assigned_teacher || '-'}</Text>
+            </View>
+
+            {/* Logout */}
+            <View style={styles.section}>
+              <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Image Picker Modal */}
+            <Modal
+              visible={showImagePickerModal}
+              transparent={true}
+              animationType="slide"
+              onRequestClose={() => setShowImagePickerModal(false)}
             >
-              <Text style={dynamicStyles.modalButtonText}>Cancel</Text>
-            </TouchableOpacity>
+              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.7)' }}>
+                <View style={{ width: '85%', backgroundColor: isDarkMode ? '#23262F' : 'white', borderRadius: 16, padding: 25 }}>
+                  <Text style={[{ fontSize: 20, fontWeight: '800', marginBottom: 25, textAlign: 'center' }, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
+
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0' }} onPress={pickFromGallery}>
+                    <Icon name="image-multiple" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
+                    <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Choose from Gallery</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0' }} onPress={takePhoto}>
+                    <Icon name="camera" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
+                    <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Take a Photo</Text>
+                  </TouchableOpacity>
+
+                  <Text style={[{ marginTop: 20, marginBottom: 15, fontSize: 17, fontWeight: '800' }, dynamicStyles.modalTitle]}>Or select an avatar:</Text>
+
+                  {loadingAvatars ? (
+                    <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
+                  ) : (
+                    <FlatList
+                      data={avatars}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyExtractor={(item) => item.name}
+                      renderItem={({ item }) => (
+                        <TouchableOpacity onPress={() => selectAvatar(item.uri)}>
+                          <Image source={{ uri: item.uri }} style={{ width: 65, height: 65, borderRadius: 32.5, marginRight: 12, borderWidth: 3, borderColor: isDarkMode ? '#0984e3' : '#037f8c' }} />
+                        </TouchableOpacity>
+                      )}
+                      contentContainerStyle={{ paddingVertical: 12 }}
+                    />
+                  )}
+
+                  <TouchableOpacity
+                    style={{ marginTop: 25, padding: 12, backgroundColor: isDarkMode ? '#0984e3' : '#037f8c', borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => setShowImagePickerModal(false)}
+                  >
+                    <Text style={dynamicStyles.modalButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </Modal>
+          </>
+        }
+        data={contacts}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => (
+          <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
+              <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.phone_number}</Text>
+              {item.alternate_phone_number ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.alternate_phone_number}</Text> : null}
+              {item.email ? <Text style={[styles.contactEmail, dynamicStyles.contactEmail]}>{item.email}</Text> : null}
+            </View>
+            <View style={{ flexDirection: 'row' }}>
+              <TouchableOpacity onPress={() => handleContactEdit(item)}>
+                <Icon name="pencil" size={20} color="#0984e3" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => handleContactDelete(item.id)} style={{ marginLeft: 10 }}>
+                <Icon name="delete" size={20} color="#e74c3c" />
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </Modal>
-    </ScrollView>
+        )}
+        ListEmptyComponent={<Text style={dynamicStyles.emptyText}>No contacts yet.</Text>}
+        contentContainerStyle={{ padding: 16 }}
+      />
+      {/* ...existing code for modal... */}
+    </KeyboardAvoidingView>
   );
 };
 

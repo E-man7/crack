@@ -11,7 +11,8 @@ import {
   TextInput,
   Alert,
   AsyncStorage,
-  Platform
+  Platform,
+  useWindowDimensions
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { LineChart } from 'react-native-chart-kit';
@@ -28,6 +29,8 @@ import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 const ProgressScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); // <-- This line is required
+
+  const { width: windowWidth } = useWindowDimensions();
 
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [subjects, setSubjects] = useState([]);
@@ -125,6 +128,21 @@ const ProgressScreen = () => {
         .eq('adm_no', user.user_metadata.adm_no)
         .eq('term', term);
 
+      // --- Get opening/closing dates from calendar ---
+      const { data: calendarData, error: calendarError } = await supabase
+        .from('school_calendar')
+        .select('opening_date, closing_date')
+        .eq('term_name', term)
+        .maybeSingle();
+
+      let totalDays = undefined;
+      if (calendarData?.opening_date && calendarData?.closing_date) {
+        const opening = new Date(calendarData.opening_date);
+        const closing = new Date(calendarData.closing_date);
+        // +1 to include both opening and closing days
+        totalDays = Math.floor((closing - opening) / (1000 * 60 * 60 * 24)) + 1;
+      }
+
       const uniqueSubjects = [...new Set(reportsData.map(report => report.report_type))];
 
       // Calculate trends for all subjects
@@ -143,7 +161,14 @@ const ProgressScreen = () => {
       });
       setSubjects(uniqueSubjects);
       setReports(reportsData);
-      if (!attendanceError) setAttendance(attendanceData[0]);
+
+      // Use attendanceData[0] but override total_days if calendar provided
+      if (!attendanceError && attendanceData[0]) {
+        setAttendance({
+          ...attendanceData[0],
+          total_days: totalDays !== undefined ? totalDays : attendanceData[0].total_days
+        });
+      }
 
       setChartData({
         labels: uniqueSubjects,
@@ -609,7 +634,11 @@ const ProgressScreen = () => {
           {chartData && (
             <LineChart
               data={chartData}
-              width={Dimensions.get('window').width - 2 * 16 - 2 * 20}
+              width={
+                Platform.OS === 'web'
+                  ? Math.max(600, Math.min(windowWidth - 2 * 16 - 2 * 20, 900))
+                  : Dimensions.get('window').width - 2 * 16 - 2 * 20
+              }
               height={220}
               yAxisLabel=""
               yAxisSuffix="%"
@@ -620,8 +649,8 @@ const ProgressScreen = () => {
                 decimalPlaces: 0,
                 color: (opacity = 1) =>
                   isDarkMode
-                    ? `rgba(9, 132, 227, ${opacity})` // blue for dark mode
-                    : `rgba(74, 111, 165, ${opacity})`, // blue for light mode
+                    ? `rgba(9, 132, 227, ${opacity})`
+                    : `rgba(74, 111, 165, ${opacity})`,
                 labelColor: (opacity = 1) =>
                   isDarkMode
                     ? `rgba(255,255,255,${opacity})`
@@ -643,6 +672,7 @@ const ProgressScreen = () => {
                 marginVertical: 4,
                 borderRadius: 12,
                 alignSelf: 'stretch',
+                ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
               }}
             />
           )}
@@ -659,54 +689,64 @@ const ProgressScreen = () => {
             <Text style={styles.headerCell}>Trend</Text>
           </View>
           
-          <ScrollView style={styles.tableScroll}>
-            {subjects.length > 0 ? (
-              subjects.map((subject, index) => {
-                const report = reports.find(r => r.report_type === subject);
-                return (
-                  <TouchableOpacity
-                    key={`${subject}-${index}`}
-                    style={[
-                      styles.tableRow,
-                      index % 2 === 0 ? styles.evenRow : styles.oddRow
-                    ]}
-                    onPress={async () => {
-                      const analysis = await fetchSubjectAnalysis(subject);
-                      setSelectedSubject(analysis);
-                      setIsSubjectModalVisible(true);
-                    }}
-                  >
-                    <View style={{ flex: 2 }}>
-                      <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{subject}</Text>
-                      {badges[subject] && (
-                        <Text style={styles.badge}>{badges[subject]}</Text>
-                      )}
-                    </View>
-                    <View style={styles.scoreContainer}>
-                      <Text style={[styles.cell, { 
-                        color: report?.score >= 70 ? '#28B463' : report?.score >= 50 ? '#F39C12' : '#E74C3C',
-                        fontWeight: '600'
-                      }]}>
-                        {report ? `${report.score}%` : 'N/A'}
-                      </Text>
-                    </View>
-                    <View style={styles.targetContainer}>
-                      <Text style={styles.cell}>
-                        {targetScores[subject] || 'N/A'}
-                      </Text>
-                    </View>
-                    <View style={styles.trendContainer}>
-                      {getTrendIndicator(subject)}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })
-            ) : (
-              <View style={styles.noDataContainer}>
-                <Icon name="error-outline" size={24} color="#7F8C8D" />
-                <Text style={styles.noDataText}>No data available for {selectedTerm}</Text>
-              </View>
-            )}
+          <ScrollView
+            style={[
+              styles.tableScroll,
+              Platform.OS === 'web' ? { maxWidth: 900, minWidth: 600 } : {}
+            ]}
+            horizontal={Platform.OS === 'web'}
+            contentContainerStyle={Platform.OS === 'web' ? { minWidth: 600 } : undefined}
+          >
+            <View style={{ flex: 1 }}>
+              {subjects.length > 0 ? (
+                subjects.map((subject, index) => {
+                  const report = reports.find(r => r.report_type === subject);
+                  return (
+                    <TouchableOpacity
+                      key={`${subject}-${index}`}
+                      style={[
+                        styles.tableRow,
+                        index % 2 === 0 ? styles.evenRow : styles.oddRow
+                      ]}
+                      onPress={async () => {
+                        const analysis = await fetchSubjectAnalysis(subject);
+                        setSelectedSubject(analysis);
+                        setIsSubjectModalVisible(true);
+                      }}
+                    >
+                      <View style={{ flex: 2 }}>
+                        <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{subject}</Text>
+                        {badges[subject] && (
+                          <Text style={styles.badge}>{badges[subject]}</Text>
+                        )}
+                      </View>
+                      <View style={styles.scoreContainer}>
+                        <Text style={[styles.cell, { 
+                          color: report?.score >= 70 ? '#28B463' : report?.score >= 50 ? '#F39C12' : '#E74C3C',
+                          fontWeight: '600'
+                        }]}
+                        >
+                          {report ? `${report.score}%` : 'N/A'}
+                        </Text>
+                      </View>
+                      <View style={styles.targetContainer}>
+                        <Text style={styles.cell}>
+                          {targetScores[subject] || 'N/A'}
+                        </Text>
+                      </View>
+                      <View style={styles.trendContainer}>
+                        {getTrendIndicator(subject)}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <View style={styles.noDataContainer}>
+                  <Icon name="error-outline" size={24} color="#7F8C8D" />
+                  <Text style={styles.noDataText}>No data available for {selectedTerm}</Text>
+                </View>
+              )}
+            </View>
           </ScrollView>
         </View>
 

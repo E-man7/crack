@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, ActivityIndicator, TouchableOpacity, Linking, StatusBar, RefreshControl, useWindowDimensions, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, ActivityIndicator, TouchableOpacity, Linking, StatusBar, RefreshControl, useWindowDimensions, Alert, Platform, I18nManager } from 'react-native';
 import supabase from '../../supabase';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { BarChart, ProgressChart } from 'react-native-chart-kit';
@@ -26,12 +26,13 @@ const Home = ({ navigation }) => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode);
 
-  
+  // --- PerformanceChart ---
   const PerformanceChart = ({ data, chartWidth, chartHeight }) => {
     const barWidth = (chartWidth - 50) / data.labels.length;
     const maxValue = Math.max(...data.datasets[0].data, 100);
     let prevX = 0;
     let prevY = 0;
+    const isRTL = I18nManager.isRTL;
 
     const hexToRgb = (hex) => {
       const r = parseInt(hex.slice(1, 3), 16);
@@ -53,6 +54,14 @@ const Home = ({ navigation }) => {
           ]}
         />
       ));
+    };
+
+    // Helper to get x position for LTR/RTL
+    const getX = (index, offset = 0) => {
+      if (isRTL) {
+        return (data.labels.length - 1 - index) * barWidth + offset;
+      }
+      return index * barWidth + offset;
     };
 
     return (
@@ -78,19 +87,15 @@ const Home = ({ navigation }) => {
         <View style={styles.barsContainer}>
           {data.datasets[0].data.map((value, index) => {
             const barHeight = (value / maxValue) * (chartHeight - 45);
-            const color = `rgba(${hexToRgb('#0A71F2').join(', ')}, 0.8)`;
-            const shadowColor = `rgba(${hexToRgb('#0A71F2').join(', ')}, 0.5)`;
-            
+            const barLeft = getX(index, barWidth * 0.2);
             return (
               <View
                 key={`bar-${index}`}
                 style={[
                   styles.barContainer,
-                  {
-                    left: index * barWidth + barWidth * 0.2,
-                    height: barHeight,
-                    width: barWidth * 0.5,
-                  }
+                  isRTL
+                    ? { right: barLeft, height: barHeight, width: barWidth * 0.5 }
+                    : { left: barLeft, height: barHeight, width: barWidth * 0.5 }
                 ]}
               >
                 {/* Main bar with gradient */}
@@ -102,10 +107,8 @@ const Home = ({ navigation }) => {
                 >
                   <View style={styles.barTopLight} />
                 </LinearGradient>
-                
-              
-                
-                <Text style={[styles.barValue, { bottom: barHeight + 5 }]}>
+                <Text style={[styles.barValue, { bottom: barHeight + 5 }]}
+                >
                   {value}%
                 </Text>
               </View>
@@ -114,56 +117,73 @@ const Home = ({ navigation }) => {
         </View>
 
         <View style={styles.labelsContainer}>
-          {data.labels.map((label, index) => (
-            <Text
-              key={`label-${index}`}
-              style={[
-                styles.subjectLabel,
-                { left: index * barWidth + barWidth * 0.5 - 25 }
-              ]}
-              numberOfLines={2}
-            >
-              {label}
-            </Text>
-          ))}
+          {data.labels.map((label, index) => {
+            const labelLeft = getX(index, barWidth * 0.5 - 25);
+            return (
+              <Text
+                key={`label-${index}`}
+                style={[
+                  styles.subjectLabel,
+                  isRTL
+                    ? { right: labelLeft }
+                    : { left: labelLeft }
+                ]}
+                numberOfLines={2}
+              >
+                {label}
+              </Text>
+            );
+          })}
         </View>
 
         <View style={styles.lineGraph}>
           {data.datasets[0].data.map((value, index) => {
-            const x = index * barWidth + barWidth / 2;
+            const x = getX(index, barWidth / 2);
             const y = chartHeight - 40 - (value / maxValue) * (chartHeight - 60);
-            
-            return (
-              <React.Fragment key={`point-${index}`}>
-                {index > 0 && (
-                  <View
-                    style={[
-                      styles.lineSegment,
-                      {
-                        left: prevX + 4,
-                        top: prevY + 4,
-                        width: Math.sqrt(Math.pow(x - prevX, 2) + Math.pow(y - prevY, 2)),
-                        transform: [{ rotate: `${Math.atan2(y - prevY, x - prevX)}rad` }],
-                      }
-                    ]}
-                  />
-                )}
-                
+
+            let lineSegment = null;
+            if (index > 0) {
+              lineSegment = (
                 <View
                   style={[
-                    styles.dataPoint,
-                    { left: x - 8, top: y - 8 }
+                    styles.lineSegment,
+                    ...(isRTL
+                      ? [{ right: prevX + 4, top: prevY + 4 }]
+                      : [{ left: prevX + 4, top: prevY + 4 }]),
+                    {
+                      width: Math.sqrt(Math.pow(x - prevX, 2) + Math.pow(y - prevY, 2)),
+                      transform: [{ rotate: `${Math.atan2(y - prevY, x - prevX)}rad` }]
+                    }
                   ]}
-                >
-                  <LinearGradient
-                    colors={['#FF6347', '#FF4500']}
-                    style={styles.dataPointInner}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                  />
-                </View>
-                
-                {(() => { prevX = x; prevY = y; })()}
+                />
+              );
+            }
+
+            const dataPoint = (
+              <View
+                style={[
+                  styles.dataPoint,
+                  isRTL
+                    ? { right: x - 8, top: y - 8 }
+                    : { left: x - 8, top: y - 8 }
+                ]}
+              >
+                <LinearGradient
+                  colors={['#FF6347', '#FF4500']}
+                  style={styles.dataPointInner}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                />
+              </View>
+            );
+
+            prevX = x;
+            prevY = y;
+
+            return (
+              <React.Fragment key={`point-${index}`}>
+                {lineSegment}
+                {dataPoint}
               </React.Fragment>
             );
           })}
@@ -315,10 +335,54 @@ const Home = ({ navigation }) => {
     }
   };
 
-  const calculateAttendancePercentage = (attendanceDays) => {
-    const totalDaysInMonth = 30;
-    if (attendanceDays !== undefined && attendanceDays !== null) {
-      return ((attendanceDays / totalDaysInMonth) * 100).toFixed(2);
+  // Fetch attendance using the same logic as Progress.js (calendar opening/closing dates)
+  const fetchAttendanceFromProgress = async () => {
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+
+      // Get current/latest term from calendar
+      const { data: calendarData, error: calendarError } = await supabase
+        .from('school_calendar')
+        .select('term_name, opening_date, closing_date')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      let term = calendarData?.term_name || 'Term 1';
+
+      // Get attendance for this term
+      const { data: attendanceData, error: attendanceError } = await supabase
+        .from('attendance')
+        .select('*')
+        .eq('adm_no', user.user_metadata.adm_no)
+        .eq('term', term);
+
+      // Calculate total_days from calendar
+      let totalDays = undefined;
+      if (calendarData?.opening_date && calendarData?.closing_date) {
+        const opening = new Date(calendarData.opening_date);
+        const closing = new Date(calendarData.closing_date);
+        totalDays = Math.floor((closing - opening) / (1000 * 60 * 60 * 24)) + 1;
+      }
+
+      if (!attendanceError && attendanceData?.[0]) {
+        setAttendance({
+          ...attendanceData[0],
+          total_days: totalDays !== undefined ? totalDays : attendanceData[0].total_days
+        });
+      } else {
+        setAttendance(null);
+      }
+    } catch (error) {
+      setAttendance(null);
+    }
+  };
+
+  // Calculate attendance percentage using total_days from calendar (Progress logic)
+  const calculateAttendancePercentage = () => {
+    if (attendance && attendance.attendance != null && attendance.total_days != null && attendance.total_days > 0) {
+      return ((attendance.attendance / attendance.total_days) * 100).toFixed(2);
     }
     return 'N/A';
   };
@@ -428,6 +492,7 @@ const Home = ({ navigation }) => {
 
   useEffect(() => {
     fetchUserData();
+    fetchAttendanceFromProgress(); // <-- Use Progress logic for attendance
   }, []);
 
   useEffect(() => {
@@ -462,6 +527,12 @@ const Home = ({ navigation }) => {
   const totalFees = Number(userData.total_fees) || 0;
   const paidFees = Number(userData.paid_fees) || 0;
   const outstandingFees = Math.max(0, totalFees - paidFees);
+
+  // --- Adjust scrollContent marginTop for web to remove gap ---
+  const scrollContentStyle = [
+    styles.scrollContent,
+    Platform.OS === 'web' ? { marginTop: 120 } : null // reduce gap on web
+  ];
 
   return (
     <LinearGradient
@@ -498,7 +569,10 @@ const Home = ({ navigation }) => {
 
       {/* Scrollable Content Section */}
       <ScrollView
-        style={styles.scrollContent}
+        style={[
+          styles.scrollContent,
+          Platform.OS === 'web' ? { marginTop: 120 } : null // keep gap fix if you want
+        ]}
         contentContainerStyle={styles.scrollContentContainer}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -519,7 +593,7 @@ const Home = ({ navigation }) => {
             <View style={styles.attendanceCard}>
               <Text style={styles.attendanceCardText}>Attendance</Text>
               <Text style={styles.attendancePercentageText}>
-                {calculateAttendancePercentage(attendance?.attendance)}%
+                {calculateAttendancePercentage()}%
               </Text>
             </View>
           </View>

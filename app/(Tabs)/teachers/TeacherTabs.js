@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text } from 'react-native';
+import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Dashboard from './Dashboard';
@@ -24,12 +24,21 @@ import { useTheme } from '../../ThemeContext';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
+// Define tabRoutes outside of MainTabs for reuse
+const tabRoutes = [
+  { name: 'Home', component: Dashboard, icon: 'view-dashboard-outline', iconActive: 'view-dashboard' },
+  { name: 'Classes', component: Classes, icon: 'account-group-outline', iconActive: 'account-group' },
+  { name: 'Assignments', component: Assignments, icon: 'book-edit-outline', iconActive: 'book-edit' },
+  { name: 'Notifications', component: Notifications, icon: 'bell-outline', iconActive: 'bell' },
+];
+
 const MainTabs = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [showHamburger, setShowHamburger] = useState(true);
   const [showChatIcon, setShowChatIcon] = useState(true);
   const [userInfo, setUserInfo] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [webTabIndex, setWebTabIndex] = useState(0);
   const hamburgerTimerRef = useRef(null);
   const chatIconTimerRef = useRef(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -148,7 +157,11 @@ const MainTabs = ({ navigation }) => {
           style: 'destructive',
           onPress: async () => {
             await supabase.auth.signOut();
-            navigation.replace('SignIn');
+            if (Platform.OS === 'web') {
+              window.location.reload();
+            } else {
+              navigation.replace('SignIn');
+            }
           }
         },
       ]
@@ -190,7 +203,7 @@ const MainTabs = ({ navigation }) => {
       alignItems: 'flex-end',
     },
     modalContent: {
-      marginTop: StatusBar.currentHeight + 20,
+      marginTop: (StatusBar.currentHeight || 0) + 20, // <-- fallback for web
       marginRight: 20,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 15,
@@ -268,6 +281,132 @@ const MainTabs = ({ navigation }) => {
     },
   });
 
+  // --- WEB SIDEBAR LAYOUT ---
+  const CustomWebSidebar = () => {
+    // Use window.confirm for web logout confirmation
+    const handleWebLogout = async () => {
+      const confirmed = window.confirm('Are you sure you want to sign out?');
+      if (confirmed) {
+        await supabase.auth.signOut();
+        window.location.reload();
+      }
+    };
+
+    return (
+      <View style={{
+        width: 220,
+        backgroundColor: isDarkMode ? '#23262F' : '#fff',
+        borderRightWidth: 1,
+        borderRightColor: isDarkMode ? '#181A20' : '#ddd',
+        height: '100vh',
+        position: 'fixed',
+        left: 0,
+        top: 0,
+        display: 'flex',
+      }}>
+        {/* User Info */}
+        <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee' }}>
+          <Icon name="account-circle" size={48} color={isDarkMode ? "#0984e3" : "#037f8c"} />
+          <Text style={{ color: isDarkMode ? '#fff' : '#000', fontWeight: 'bold', marginTop: 6 }}>
+            {userInfo?.name || 'Teacher'}
+          </Text>
+          <Text style={{ fontSize: 12, color: isDarkMode ? '#bbb' : '#555' }}>
+            {isAdmin ? 'Administrator' : 'Teacher'}
+          </Text>
+        </View>
+
+        {/* Tabs */}
+        {tabRoutes.map((route, index) => {
+          const isFocused = webTabIndex === index;
+          return (
+            <TouchableOpacity
+              key={route.name}
+              onPress={() => setWebTabIndex(index)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingVertical: 14,
+                paddingHorizontal: 16,
+                backgroundColor: isFocused ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
+                borderLeftWidth: isFocused ? 4 : 0,
+                borderLeftColor: isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : 'transparent',
+              }}
+            >
+              <Icon
+                name={isFocused ? route.iconActive : route.icon}
+                size={20}
+                color={isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
+                style={{ marginRight: 10 }}
+              />
+              <Text style={{
+                color: isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
+                fontWeight: isFocused ? 'bold' : 'normal',
+              }}>
+                {route.name}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+
+        {/* Admin Link */}
+        {isAdmin && (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('AdminPanel')}
+            style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
+          >
+            <Icon name="shield-account" size={20} color="#ef4444" style={{ marginRight: 10 }} />
+            <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Admin Panel</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Spacer */}
+        <View style={{ flex: 1 }} />
+
+        {/* Theme Toggle */}
+        <TouchableOpacity
+          onPress={toggleTheme}
+          style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
+        >
+          <Icon name={isDarkMode ? "weather-sunny" : "weather-night"} size={20} color={isDarkMode ? "#f59e0b" : "#6366f1"} style={{ marginRight: 10 }} />
+          <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>
+            {isDarkMode ? 'Light Mode' : 'Dark Mode'}
+          </Text>
+        </TouchableOpacity>
+
+        {/* Logout */}
+        <TouchableOpacity
+          onPress={handleWebLogout}
+          style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
+        >
+          <Icon name="logout" size={20} color="#ef4444" style={{ marginRight: 10 }} />
+          <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Sign Out</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  // --- MAIN RETURN ---
+  if (Platform.OS === 'web') {
+    return (
+      <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
+        <CustomWebSidebar />
+        <View
+          style={{
+            flex: 1,
+            marginLeft: 220,
+            minHeight: '100vh',
+            height: '100vh',
+            backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
+            overflow: 'auto', // <-- enable scrolling
+          }}
+        >
+          {React.createElement(tabRoutes[webTabIndex].component, { navigation })}
+        </View>
+      </View>
+    );
+  }
+
+  // --- APP LOGIC ---
   return (
     <>
       <StatusBar
@@ -337,10 +476,8 @@ const MainTabs = ({ navigation }) => {
                   onPress={() => {
                     try {
                       setModalVisible(false);
-                      console.log('TeacherTabs - Navigating to AdminPanel');
                       navigation.navigate('AdminPanel');
                     } catch (error) {
-                      console.error('TeacherTabs - Navigation error:', error);
                       Alert.alert('Error', 'Failed to open admin panel');
                     }
                   }}
@@ -364,10 +501,8 @@ const MainTabs = ({ navigation }) => {
                 onPress={() => {
                   try {
                     setModalVisible(false);
-                    console.log('TeacherTabs - Navigating to MyTerm');
                     navigation.navigate('MyTerm');
                   } catch (error) {
-                    console.error('TeacherTabs - Navigation error:', error);
                     Alert.alert('Error', 'Failed to open My Term');
                   }
                 }}

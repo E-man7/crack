@@ -170,75 +170,182 @@ const SignIn = () => {
   };
 
   return (
-    <View style={tw`flex-1 justify-center items-center px-5 bg-gray-900`}>
-      <StatusBar backgroundColor="black" barStyle="light-content" />
+    <View
+      style={[
+        tw`flex-1 justify-center items-center px-5 bg-gray-900`,
+        Platform.OS === 'web' && { minHeight: '100vh', justifyContent: 'center', alignItems: 'center' }
+      ]}
+    >
+      {/* Only show StatusBar on native platforms */}
+      {Platform.OS !== 'web' && (
+        <StatusBar backgroundColor="black" barStyle="light-content" />
+      )}
 
       {/* Animated Logo */}
-      <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
+      <Animated.View
+        entering={FadeIn.duration(800)}
+        exiting={FadeOut}
+        style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
+      >
         <Image
           source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
-          style={styles.logo}
+          style={[
+            styles.logo,
+            Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }
+          ]}
         />
       </Animated.View>
 
       {/* Title and Subtitle ABOVE the form */}
-      <Text style={tw`text-4xl font-bold text-white mb-2 text-center`}>Sign In</Text>
-      <Text style={tw`text-lg text-gray-300 mb-6 text-center`}>Welcome back to L-Track</Text>
+      <Text
+        style={[
+          tw`text-4xl font-bold text-white mb-2 text-center`,
+          Platform.OS === 'web' && { fontSize: 32, marginBottom: 4 }
+        ]}
+      >
+        Sign In
+      </Text>
+      <Text
+        style={[
+          tw`text-lg text-gray-300 mb-6 text-center`,
+          Platform.OS === 'web' && { fontSize: 18, marginBottom: 16 }
+        ]}
+      >
+        Welcome back to L-Track
+      </Text>
 
       {/* Add a little space between subtitle and form */}
-      <View style={{ height: 26 }} />
+      <View style={Platform.OS === 'web' ? { height: 8 } : { height: 26 }} />
 
       {/* Floating Form Container */}
       <Animated.View
         entering={FadeIn.delay(200).duration(600)}
         style={[
-          tw`w-full bg-white rounded-2xl p-6 mb-4`,
+          tw`rounded-2xl`,
           styles.shadow,
-          styles.floatingForm // add floating effect
+          styles.floatingForm,
+          Platform.OS === 'web'
+            ? [
+                styles.glassContainer,
+                {
+                  maxWidth: 380,
+                  width: '100%',
+                  marginBottom: 0,
+                  padding: 28,
+                  alignItems: 'center',
+                  boxSizing: 'border-box',
+                }
+              ]
+            : [tw`w-full bg-white p-6 mb-4`]
         ]}
       >
         {/* --- Form fields only, no title/subtitle here --- */}
         {/* School Picker */}
-        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>School</Text>
-        <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-          <Picker
-            selectedValue={selectedSchool}
-            onValueChange={setSelectedSchool}
-            style={tw`h-14 text-gray-900 text-base`}
-            dropdownIconColor="#6b7280"
-            dropdownIconRippleColor="#3b82f6"
-            mode="dropdown"
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0 }
+          ]}
+        >
+          School
+        </Text>
+        {Platform.OS === 'web' ? (
+          <select
+            value={selectedSchool}
+            onChange={e => setSelectedSchool(e.target.value)}
+            style={{
+              ...styles.glassSelect,
+              marginBottom: 16,
+              width: '100%',
+              maxWidth: 320,
+              display: 'block',
+            }}
           >
-            <Picker.Item label="Select School" value="" />
-            <Picker.Item label="School A" value="school_a" />
-            <Picker.Item label="School B" value="school_b" />
-          </Picker>
-        </View>
+            <option value="">Select School</option>
+            <option value="school_a">School A</option>
+            <option value="school_b">School B</option>
+          </select>
+        ) : (
+          <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
+            <Picker
+              selectedValue={selectedSchool}
+              onValueChange={setSelectedSchool}
+              style={tw`h-14 text-gray-900 text-base`}
+              dropdownIconColor="#6b7280"
+              dropdownIconRippleColor="#3b82f6"
+              mode="dropdown"
+            >
+              <Picker.Item label="Select School" value="" />
+              <Picker.Item label="School A" value="school_a" />
+              <Picker.Item label="School B" value="school_b" />
+            </Picker>
+          </View>
+        )}
 
         {/* Role Picker */}
-        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Teacher/Parent</Text>
-        <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-          <Picker
-            selectedValue={selectedRole}
-            onValueChange={setSelectedRole}
-            style={tw`h-14 text-gray-900 text-base`}
-            dropdownIconColor="#6b7280"
-            dropdownIconRippleColor="#3b82f6"
-            mode="dropdown"
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0 }
+          ]}
+        >
+          Teacher/Parent
+        </Text>
+        {Platform.OS === 'web' ? (
+          <select
+            value={selectedRole}
+            onChange={e => setSelectedRole(e.target.value)}
+            style={{
+              ...styles.glassSelect,
+              marginBottom: 16,
+              width: '100%',
+              maxWidth: 320,
+              display: 'block',
+            }}
           >
-            <Picker.Item label="Select Role" value="" />
-            <Picker.Item label="Teacher" value="teacher" />
-            <Picker.Item label="Parent" value="parent" />
-            <Picker.Item label="Admin" value="admin" />
-          </Picker>
-        </View>
+            <option value="">Select Role</option>
+            <option value="teacher">Teacher</option>
+            <option value="parent">Parent</option>
+            <option value="admin">Admin</option>
+          </select>
+        ) : (
+          <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
+            <Picker
+              selectedValue={selectedRole}
+              onValueChange={setSelectedRole}
+              style={tw`h-14 text-gray-900 text-base`}
+              dropdownIconColor="#6b7280"
+              dropdownIconRippleColor="#3b82f6"
+              mode="dropdown"
+            >
+              <Picker.Item label="Select Role" value="" />
+              <Picker.Item label="Teacher" value="teacher" />
+              <Picker.Item label="Parent" value="parent" />
+              <Picker.Item label="Admin" value="admin" />
+            </Picker>
+          </View>
+        )}
 
         {/* Admission Number Input (for Parents) */}
         {selectedRole === 'parent' && (
           <>
-            <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Admission Number</Text>
+            <Text
+              style={[
+                tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+                Platform.OS === 'web' && { marginLeft: 0 }
+              ]}
+            >
+              Admission Number
+            </Text>
             <TextInput
-              style={tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`}
+              style={[
+                tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+                Platform.OS === 'web' && {
+                  maxWidth: 320,
+                  marginBottom: 16,
+                  backgroundColor: 'rgba(255,255,255,0.85)',
+                }
+              ]}
               placeholder="Enter Admission Number"
               value={adm_no}
               onChangeText={setAdmNo}
@@ -250,9 +357,23 @@ const SignIn = () => {
         {/* TSC Number Input (for Teachers) */}
         {selectedRole === 'teacher' && (
           <>
-            <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>TSC Number</Text>
+            <Text
+              style={[
+                tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+                Platform.OS === 'web' && { marginLeft: 0 }
+              ]}
+            >
+              TSC Number
+            </Text>
             <TextInput
-              style={tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`}
+              style={[
+                tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+                Platform.OS === 'web' && {
+                  maxWidth: 320,
+                  marginBottom: 16,
+                  backgroundColor: 'rgba(255,255,255,0.85)',
+                }
+              ]}
               placeholder="Enter TSC Number"
               value={tsc_number}
               onChangeText={setTscNumber}
@@ -262,10 +383,29 @@ const SignIn = () => {
         )}
 
         {/* Password Input */}
-        <Text style={tw`text-gray-700 self-start mb-2 ml-1 text-base`}>Password *</Text>
-        <View style={tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`}>
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0 }
+          ]}
+        >
+          Password *
+        </Text>
+        <View
+          style={[
+            tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`,
+            Platform.OS === 'web' && {
+              maxWidth: 320,
+              marginBottom: 12,
+              backgroundColor: 'rgba(255,255,255,0.85)',
+            }
+          ]}
+        >
           <TextInput
-            style={tw`flex-1 px-5 py-4 text-base text-gray-900`}
+            style={[
+              tw`flex-1 px-5 py-4 text-base text-gray-900`,
+              Platform.OS === 'web' && { backgroundColor: 'transparent' }
+            ]}
             placeholder={password ? '' : 'Enter Password *'}
             secureTextEntry={!passwordVisible}
             value={password}
@@ -279,7 +419,10 @@ const SignIn = () => {
 
         {/* Forgot Password Link */}
         <TouchableOpacity
-          style={tw`w-full items-end mb-6`}
+          style={[
+            tw`w-full items-end mb-6`,
+            Platform.OS === 'web' && { maxWidth: 320, marginBottom: 18 }
+          ]}
           onPress={() => navigation.navigate('ForgotPassword')}
         >
           <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
@@ -287,20 +430,32 @@ const SignIn = () => {
 
         {/* Sign In Button */}
         <TouchableOpacity
-          style={[tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]}
+          style={[
+            Platform.OS === 'web'
+              ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]
+              : [tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]
+          ]}
           onPress={handleSignIn}
           disabled={isSubmitting}
         >
           {isSubmitting ? (
             <ActivityIndicator color="white" size="large" />
           ) : (
-            <Text style={tw`text-white text-center text-lg font-bold`}>Sign In</Text>
+            <Text style={[
+              tw`text-white text-center text-lg font-bold`,
+              Platform.OS === 'web' && { userSelect: 'none' }
+            ]}>Sign In</Text>
           )}
         </TouchableOpacity>
       </Animated.View>
 
       {/* Sign Up Link (outside the floating container) */}
-      <Text style={tw`text-base text-gray-300`}>
+      <Text
+        style={[
+          tw`text-base text-gray-300`,
+          Platform.OS === 'web' && { marginTop: 18 }
+        ]}
+      >
         Don't have an account?{' '}
         <Text onPress={() => navigation.navigate('SignUp')} style={tw`text-blue-400 font-bold`}>
           Sign Up
@@ -324,6 +479,44 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.25,
     shadowRadius: 24,
+  },
+  glassContainer: {
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 16,
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    boxShadow: '0 8px 32px 0 rgba(31, 38, 135, 0.37)',
+  },
+  glassSelect: {
+    width: '100%',
+    height: 56,
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    marginBottom: 20,
+    paddingLeft: 20,
+    fontSize: 16,
+    color: '#111827',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
+    outline: 'none',
+    appearance: 'none',
+  },
+  glassButton: {
+    backgroundColor: 'rgba(59, 130, 246, 0.6)',
+    borderRadius: 9999,
+    paddingVertical: 16,
+    opacity: 1,
+    marginBottom: 16,
+    width: '100%',
+  },
+  glassButtonDisabled: {
+    opacity: 0.5,
   },
 });
 

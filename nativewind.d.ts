@@ -1,7 +1,6 @@
 // nativewind.d.ts
 import "nativewind";
 
-// Extend React Native types to include className
 declare module "react-native" {
   interface ViewProps {
     className?: string;
@@ -12,5 +11,13 @@ declare module "react-native" {
   interface ImageProps {
     className?: string;
   }
-  // Add other components as needed
+  interface ScrollViewProps {
+    className?: string;
+  }
+  interface FlatListProps<ItemT> {
+    className?: string;
+  }
+  // ...add more as needed
 }
+
+export {};

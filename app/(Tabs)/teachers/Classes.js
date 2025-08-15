@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator,
-  ScrollView, TextInput, Dimensions, Image, Modal, Alert
+  ScrollView, TextInput, Dimensions, Image, Modal, Alert, Platform
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -859,9 +859,10 @@ const ClassesTab = () => {
         .eq('adm_no', admNo)
         .single();
 
-      if (userError) throw userError;
+      // Handle "no rows" error gracefully
+      if (userError && userError.code !== 'PGRST116') throw userError;
 
-      // Fetch emergency contacts using user_id
+      // Fetch emergency contacts using user_id if found
       let emergencyContacts = [];
       if (userData?.id) {
         emergencyContacts = await fetchEmergencyContacts(userData.id);
@@ -1258,8 +1259,9 @@ const ClassesTab = () => {
     </View>
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
+  // Helper to wrap content for scrollability on web
+  const MainContent = (
+    <>
       <View style={styles.header}>
         <Text style={styles.title}>Class Management</Text>
         {teacherClass && (
@@ -1708,6 +1710,17 @@ const ClassesTab = () => {
           </View>
         </SafeAreaView>
       </Modal>
+    </>
+  );
+
+  // Only return one wrapper based on platform
+  return Platform.OS === 'web' ? (
+    <ScrollView style={{ flex: 1, backgroundColor: isDarkMode ? '#181A20' : '#49AAAE' }}>
+      <View style={{ minHeight: '100vh', flex: 1 }}>{MainContent}</View>
+    </ScrollView>
+  ) : (
+    <SafeAreaView style={styles.container}>
+      {MainContent}
     </SafeAreaView>
   );
 };
@@ -1771,10 +1784,12 @@ const fetchEmergencyContactsByAdmNo = async (admNo) => {
       .eq('adm_no', admNo)
       .single();
 
-    if (userError || !user) {
+    // Handle "no rows" error gracefully
+    if (userError && userError.code !== 'PGRST116') {
       console.error('User not found for adm_no:', admNo);
       return [];
     }
+    if (!user) return [];
 
     // 2. Fetch emergency contacts using user_id
     const { data: contacts, error: contactsError } = await supabase

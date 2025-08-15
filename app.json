@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "foregroundImage": "./assets/images/icon.png",
         "backgroundColor": "#ffffff"
       },
       "intentFilters": [
@@ -42,7 +42,6 @@
         }
       ],
       "permissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.RECORD_AUDIO"
       ],
       "package": "com.yourcompany.LTrack"
@@ -64,14 +63,14 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/icon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/icon.jpeg",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
@@ -95,12 +94,17 @@
     "extra": {
       "fonts": {
         "CaliforniaFB": "assets/fonts/CaliforniaFB.ttf"
+      },
+      "router": {},
+      "eas": {
+        "projectId": "c2cf67c8-6961-4f72-b7d0-3aef5438588e"
       }
     },
     "development": {
       "developmentClient": {
         "silentLaunch": true
       }
-    }
+    },
+    "owner": "optimusg"
   }
 }

@@ -39,7 +39,7 @@ const ProfileScreen = () => {
   const notificationListener = useRef();
   const responseListener = useRef();
   const { isDarkMode } = useTheme(); 
-
+  const notificationsScheduledRef = useRef(false);
 
  
   useEffect(() => {
@@ -96,33 +96,37 @@ const ProfileScreen = () => {
   useEffect(() => {
     if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused || Platform.OS === 'web') return;
 
+    // Only schedule notifications once per session/focus
+    if (notificationsScheduledRef.current) return;
+
     const scheduleReminders = async () => {
       try {
         await Notifications.cancelAllScheduledNotificationsAsync();
-        lessonSchedule.forEach(lesson => {
-          const now = new Date();
-          const [hours, minutes] = lesson.start_time.split(':').map(Number);
-          const lessonDay = getDayNumber(lesson.day);
-          const lessonDate = new Date();
-          lessonDate.setDate(now.getDate() + ((lessonDay - now.getDay() + 7) % 7));
-          lessonDate.setHours(hours, minutes - 5, 0, 0);
-          if (lessonDate < now) {
-            lessonDate.setDate(lessonDate.getDate() + 7);
-          }
+        // Only schedule notifications for lessons that belong to the current teacher
+        lessonSchedule
+          .filter(lesson => !lesson.tsc_number || lesson.tsc_number === tscNumber)
+          .forEach(lesson => {
+            const [hours, minutes] = lesson.start_time.split(':').map(Number);
+            const lessonDay = getDayNumber(lesson.day);
 
-          Notifications.scheduleNotificationAsync({
-            content: {
-              title: 'Upcoming Lesson',
-              body: `Your ${lesson.subject} class starts in 5 minutes`,
-              sound: true,
-              priority: Notifications.AndroidNotificationPriority.HIGH,
-            },
-            trigger: {
-              date: lessonDate,
-              repeats: true,
-            },
+            Notifications.scheduleNotificationAsync({
+              content: {
+                title: 'Upcoming Lesson',
+                body: `Your ${lesson.subject} class starts in 5 minutes`,
+                sound: true,
+                priority: Notifications.AndroidNotificationPriority.HIGH,
+                // shouldShowAlert is deprecated, do not use
+                // Expo will show banner/list by default for local notifications
+              },
+              trigger: {
+                weekday: lessonDay === 0 ? 7 : lessonDay, // Expo uses 1=Sunday, 7=Saturday
+                hour: hours,
+                minute: minutes - 5 >= 0 ? minutes - 5 : 0,
+                repeats: true,
+              },
+            });
           });
-        });
+        notificationsScheduledRef.current = true;
       } catch (error) {
         console.warn('Notification scheduling failed:', error);
       }
@@ -138,10 +142,11 @@ const ProfileScreen = () => {
           console.warn('Failed to cancel notifications:', error);
         }
       }
+      notificationsScheduledRef.current = false;
     };
-  }, [lessonSchedule, lessonRemindersEnabled, isFocused]);
+  }, [lessonSchedule, lessonRemindersEnabled, isFocused, tscNumber]);
 
-  // Helper function to convert day name to number (0-6)
+  // Helper function to convert day name to number (0-6, Sunday=0)
   const getDayNumber = (dayName) => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days.findIndex(day => day.toLowerCase() === dayName.toLowerCase());
@@ -1242,40 +1247,69 @@ const ProfileScreen = () => {
           )}
         </View>
 
-        {/* Scrollable content */}
-        <FlatList
-          data={[{}]}
-          renderItem={() => (
-            <>
-              {userType === 'teacher' && (
-                <>
-                  <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
-                    {renderScheduleSection()}
-                  </View>
-                  <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
-                    {renderSubjectAnalysis()}
-                  </View>
-                </>
-              )}
-              <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('Notifications')}
-                >
-                  <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
-                    {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
-                  </Text>
-                  <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
-                    {userType === 'teacher' 
-                      ? 'Click here to send notifications to students or classes.'
-                      : 'Click here to view school announcements.'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
-          keyExtractor={() => 'main-content'}
-          contentContainerStyle={styles.scrollContent}
-        />
+        {/* Scrollable content: FlatList for native, ScrollView for web */}
+        {Platform.OS === 'web' ? (
+          <ScrollView contentContainerStyle={styles.scrollContent} style={{flex: 1, minHeight: 0}}>
+            {userType === 'teacher' && (
+              <>
+                <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+                  {renderScheduleSection()}
+                </View>
+                <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+                  {renderSubjectAnalysis()}
+                </View>
+              </>
+            )}
+            <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Notifications')}
+              >
+                <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+                  {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
+                </Text>
+                <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+                  {userType === 'teacher' 
+                    ? 'Click here to send notifications to students or classes.'
+                    : 'Click here to view school announcements.'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        ) : (
+          <FlatList
+            data={[{}]}
+            renderItem={() => (
+              <>
+                {userType === 'teacher' && (
+                  <>
+                    <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+                      {renderScheduleSection()}
+                    </View>
+                    <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+                      {renderSubjectAnalysis()}
+                    </View>
+                  </>
+                )}
+                <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('Notifications')}
+                  >
+                    <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+                      {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
+                    </Text>
+                    <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+                      {userType === 'teacher' 
+                        ? 'Click here to send notifications to students or classes.'
+                        : 'Click here to view school announcements.'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+            keyExtractor={() => 'main-content'}
+            contentContainerStyle={styles.scrollContent}
+          />
+        )}
 
         {/* Image Picker Modal */}
         <Modal
