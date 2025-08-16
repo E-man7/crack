@@ -18,8 +18,9 @@ const safeStorage = {
   },
 };
 
-const supabaseUrl = 'https://mgtkcujpiitudmzldjsy.supabase.co';
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ndGtjdWpwaWl0dWRtemxkanN5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzc3Mzc3NzUsImV4cCI6MjA1MzMxMzc3NX0.xUaBdORFXZOhL0xWq-WJNqRFgnLXxt7GjSP9pugsrb8';
+// Use environment variables for Supabase config
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 // Use safeStorage for web, AsyncStorage for native
 const storage =
