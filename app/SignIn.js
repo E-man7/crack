@@ -101,18 +101,6 @@ const SignIn = () => {
       Alert.alert('Error', 'TSC number is required');
       return;
     }
-    if (selectedRole === 'admin') {
-      if (isSubmitting) return;
-      setIsSubmitting(true);
-
-      setTimeout(() => {
-        setIsSubmitting(false);
-        Alert.alert('Success', 'Signed in successfully!');
-        navigation.replace('AdminTabs'); 
-      }, 1000);
-      return;
-    }
-
     if (isSubmitting) return;
     setIsSubmitting(true);
 
@@ -152,12 +140,6 @@ const SignIn = () => {
 
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
-      } else if (selectedRole === 'admin') {
-        // Do NOT navigate directly for admin; let AppNavigator handle it
-        // navigation.reset({
-        //   index: 0,
-        //   routes: [{ name: 'AdminTabs' }],
-        // });
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
@@ -311,7 +293,6 @@ const SignIn = () => {
             <option value="">Select Role</option>
             <option value="teacher">Teacher</option>
             <option value="parent">Parent</option>
-            <option value="admin">Admin</option>
           </select>
         ) : (
           <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
@@ -327,7 +308,6 @@ const SignIn = () => {
               <Picker.Item label="Select Role" value="" />
               <Picker.Item label="Teacher" value="teacher" />
               <Picker.Item label="Parent" value="parent" />
-              <Picker.Item label="Admin" value="admin" />
             </Picker>
           </View>
         )}

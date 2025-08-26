@@ -103,36 +103,80 @@ const ProfileScreen = () => {
   useEffect(() => {
     if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused || Platform.OS === 'web') return;
 
-    // Only schedule notifications once per session/focus
-    if (notificationsScheduledRef.current) return;
+    // Cancel all notifications and reschedule on every schedule change
+    let isMounted = true;
+    const scheduledNotificationIds = [];
 
     const scheduleReminders = async () => {
       try {
         await Notifications.cancelAllScheduledNotificationsAsync();
-        // Only schedule notifications for lessons that belong to the current teacher
-        lessonSchedule
-          .filter(lesson => !lesson.tsc_number || lesson.tsc_number === tscNumber)
-          .forEach(lesson => {
-            const [hours, minutes] = lesson.start_time.split(':').map(Number);
-            const lessonDay = getDayNumber(lesson.day);
 
-            Notifications.scheduleNotificationAsync({
+        // Use a Set to avoid duplicate notifications for the same lesson time
+        const scheduledTimes = new Set();
+        let notificationCount = 0;
+
+        for (const lesson of lessonSchedule) {
+          // Only schedule for lessons belonging to this teacher (if tsc_number is present)
+          if (lesson.tsc_number && lesson.tsc_number !== tscNumber) continue;
+
+          const [hours, minutes] = lesson.start_time.split(':').map(Number);
+          const lessonDay = getExpoWeekday(lesson.day);
+
+          // Calculate notification time 5 minutes before lesson
+          let notifHour = hours;
+          let notifMinute = minutes - 5;
+          if (notifMinute < 0) {
+            notifHour = notifHour - 1;
+            notifMinute = 60 + notifMinute;
+            if (notifHour < 0) notifHour = 23;
+          }
+
+          // Prevent duplicates
+          const key = `${lessonDay}-${notifHour}-${notifMinute}-${lesson.subject}`;
+          if (scheduledTimes.has(key)) continue;
+          scheduledTimes.add(key);
+
+          // Only schedule if within Expo's notification limit
+          if (notificationCount >= 64) {
+            if (notificationCount === 64) {
+              console.warn('Expo notification limit reached (64). Some lessons will not have reminders.');
+            }
+            continue;
+          }
+
+          // Only schedule for future times today, otherwise let repeats handle future weeks
+          const now = new Date();
+          const todayExpoWeekday = now.getDay() === 0 ? 1 : now.getDay() + 1; // Expo: 1=Sunday, 2=Monday, ..., 7=Saturday
+          let shouldSchedule = true;
+          if (lessonDay === todayExpoWeekday) {
+            if (
+              notifHour < now.getHours() ||
+              (notifHour === now.getHours() && notifMinute <= now.getMinutes())
+            ) {
+              // Time has already passed today, skip scheduling for today
+              shouldSchedule = false;
+            }
+          }
+
+          if (shouldSchedule) {
+            const id = await Notifications.scheduleNotificationAsync({
               content: {
                 title: 'Upcoming Lesson',
                 body: `Your ${lesson.subject} class starts in 5 minutes`,
                 sound: true,
                 priority: Notifications.AndroidNotificationPriority.HIGH,
-                // shouldShowAlert is deprecated, do not use
-                // Expo will show banner/list by default for local notifications
               },
               trigger: {
-                weekday: lessonDay === 0 ? 7 : lessonDay, // Expo uses 1=Sunday, 7=Saturday
-                hour: hours,
-                minute: minutes - 5 >= 0 ? minutes - 5 : 0,
+                weekday: lessonDay,
+                hour: notifHour,
+                minute: notifMinute,
                 repeats: true,
               },
             });
-          });
+            scheduledNotificationIds.push(id);
+            notificationCount++;
+          }
+        }
         notificationsScheduledRef.current = true;
       } catch (error) {
         console.warn('Notification scheduling failed:', error);
@@ -142,7 +186,7 @@ const ProfileScreen = () => {
     scheduleReminders();
 
     return () => {
-      if (lessonRemindersEnabled && Platform.OS !== 'web') {
+      if (isMounted && Platform.OS !== 'web') {
         try {
           Notifications.cancelAllScheduledNotificationsAsync();
         } catch (error) {
@@ -150,13 +194,16 @@ const ProfileScreen = () => {
         }
       }
       notificationsScheduledRef.current = false;
+      isMounted = false;
     };
   }, [lessonSchedule, lessonRemindersEnabled, isFocused, tscNumber]);
 
-  // Helper function to convert day name to number (0-6, Sunday=0)
-  const getDayNumber = (dayName) => {
+  // Helper: Map day name to Expo weekday (1=Sunday, 2=Monday, ..., 7=Saturday)
+  const getExpoWeekday = (dayName) => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    return days.findIndex(day => day.toLowerCase() === dayName.toLowerCase());
+    // Expo: 1=Sunday, 2=Monday, ..., 7=Saturday
+    const idx = days.findIndex(day => day.toLowerCase() === dayName.toLowerCase());
+    return idx === 0 ? 1 : idx + 1;
   };
 
   // Fetch user preferences (including reminder settings)
