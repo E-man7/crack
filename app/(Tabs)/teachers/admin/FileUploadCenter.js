@@ -9,6 +9,7 @@ import {
   Modal,
   ActivityIndicator,
   Platform,
+  Dimensions,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -23,6 +24,9 @@ const FileUploadCenter = ({ navigation }) => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadType, setUploadType] = useState('schedule');
   const [loading, setLoading] = useState(true);
+
+  const screenWidth = Dimensions.get('window').width;
+  const cardGridItemWidth = Math.floor((screenWidth - 15 * 2 - 10) / 2); // padding:15*2, margin:10
 
   const uploadTypes = [
     {
@@ -324,7 +328,7 @@ const FileUploadCenter = ({ navigation }) => {
       justifyContent: 'space-between',
     },
     uploadTypeCard: {
-      width: '48%',
+      width: cardGridItemWidth,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 12,
       padding: 15,
@@ -336,6 +340,7 @@ const FileUploadCenter = ({ navigation }) => {
       shadowRadius: 4,
       borderWidth: isDarkMode ? 1 : 0,
       borderColor: isDarkMode ? '#333' : 'transparent',
+      marginRight: 10,
     },
     uploadTypeIcon: {
       width: 50,

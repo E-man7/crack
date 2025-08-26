@@ -8,11 +8,19 @@ import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
+import { Linking } from 'react-native';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { FaWhatsapp, FaPhone, FaEnvelope } from "react-icons/fa6";
 
-const { width } = Dimensions.get('window');
+const { width: screenWidth } = Dimensions.get('window');
+const cardMaxWidth = Math.min(screenWidth * 0.98, 600);
+const classItemMinWidth = Math.max(80, Math.min(140, screenWidth * 0.22));
+const pickerWidth = Math.max(90, Math.min(140, screenWidth * 0.32));
+const badgeSize = Math.max(28, Math.min(38, screenWidth * 0.09));
+const avatarSizeSmall = Math.max(32, Math.min(44, screenWidth * 0.11));
+const avatarSizeLarge = Math.max(48, Math.min(70, screenWidth * 0.18));
 
 const ClassesTab = () => {
   const [classes, setClasses] = useState([]);
@@ -56,15 +64,17 @@ const ClassesTab = () => {
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderBottomWidth: 1,
       borderBottomColor: isDarkMode ? '#23262F' : '#e9ecef',
-      elevation: 8,
+      elevation: 12,
       borderRadius: 16,
       margin: 12,
       marginBottom: 0,
-      // Blue glow
-      shadowColor: '#0984e3',
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.45,
-      shadowRadius: 32,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
+      width: '98%',
+      maxWidth: cardMaxWidth,
+      alignSelf: 'center',
     },
     title: {
       fontSize: 22,
@@ -87,18 +97,21 @@ const ClassesTab = () => {
     },
     section: {
       margin: 12,
-      backgroundColor: isDarkMode ? '#20243A' : '#ffffff', // darker & more visible in dark mode
+      // Change background to match other cards
+      backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 12,
       padding: 18,
-      elevation: 16,
-      shadowColor: '#0984e3', // strong blue glow
-      shadowOffset: { width: 0, height: 16 },
-      shadowOpacity: 0.5,
-      shadowRadius: 32,
-      width: '96%',
+      elevation: 12,
+      // Shadow always blue in dark mode, original in light
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
+      width: '98%',
+      maxWidth: cardMaxWidth,
       alignSelf: 'center',
       borderWidth: isDarkMode ? 1.5 : 1,
-      borderColor: isDarkMode ? '#2196F3' : '#e9ecef', // subtle blue border in dark mode
+      borderColor: isDarkMode ? '#2196F3' : '#e9ecef',
     },
     classHeader: {
       flexDirection: 'row',
@@ -138,19 +151,19 @@ const ClassesTab = () => {
     classItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDarkMode ? '#283046' : '#e9ecef', // darker & more visible in dark mode
+      backgroundColor: isDarkMode ? '#283046' : '#e9ecef',
       borderRadius: 8,
       paddingHorizontal: 14,
       paddingVertical: 10,
       marginRight: 8,
-      minWidth: 100,
+      minWidth: classItemMinWidth,
+      maxWidth: classItemMinWidth + 30,
       justifyContent: 'center',
-      elevation: 4,
-      // Blue shadow for visibility
-      shadowColor: '#0984e3',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.28,
-      shadowRadius: 12,
+      elevation: 1,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
     },
     selectedItem: {
       backgroundColor: '#0984e3',
@@ -213,11 +226,11 @@ const ClassesTab = () => {
       marginBottom: 8,
       borderWidth: 2, // thicker border
       borderColor: isDarkMode ? '#343a40' : '#0984e3', // blue border in light mode
-      elevation: 2, // more shadow
-      shadowColor: isDarkMode ? '#000' : '#0984e3',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.2,
-      shadowRadius: 4,
+      elevation: 1,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
     },
     selectedItem: {
       backgroundColor: '#0984e3', // strong blue
@@ -253,10 +266,10 @@ const ClassesTab = () => {
       elevation: 12,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
-      shadowColor: isDarkMode ? '#000' : '#0984e3',
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.35,
-      shadowRadius: 24,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
     },
     studentHeaderInfo: {
       flex: 1,
@@ -317,12 +330,13 @@ const ClassesTab = () => {
       elevation: 12,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
-      width: '96%',
+      width: '98%',
+      maxWidth: cardMaxWidth,
       alignSelf: 'center',
-      shadowColor: '#0984e3', // blue shadow for all modes
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.35,
-      shadowRadius: 24,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.25,
+      shadowRadius: 16,
     },
     cardHeader: {
       flexDirection: 'row',
@@ -415,9 +429,9 @@ const ClassesTab = () => {
       marginHorizontal: 2,
     },
     gradeBadge: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+      width: badgeSize,
+      height: badgeSize,
+      borderRadius: badgeSize / 2,
       justifyContent: 'center',
       alignItems: 'center',
       marginHorizontal: 'auto',
@@ -437,11 +451,11 @@ const ClassesTab = () => {
       marginBottom: 8,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
-      elevation: 8,
-      shadowColor: '#0984e3', // blue shadow for all modes
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.25,
-      shadowRadius: 16,
+      elevation: 5,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.18,
+      shadowRadius: 7,
     },
     feeItem: {
       marginBottom: 12,
@@ -531,14 +545,14 @@ const ClassesTab = () => {
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
       borderRadius: 8,
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-      elevation: 8,
-      shadowColor: '#0984e3', // blue shadow for all modes
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.25,
-      shadowRadius: 16,
+      elevation: 5,
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.18,
+      shadowRadius: 7,
     },
     smallPicker: {
-      width: 120,
+      width: pickerWidth,
       height: 30,
       fontSize: 12,
       color: isDarkMode ? '#FFF' : '#212529',
@@ -862,11 +876,8 @@ const ClassesTab = () => {
       // Handle "no rows" error gracefully
       if (userError && userError.code !== 'PGRST116') throw userError;
 
-      // Fetch emergency contacts using user_id if found
-      let emergencyContacts = [];
-      if (userData?.id) {
-        emergencyContacts = await fetchEmergencyContacts(userData.id);
-      }
+      // Fetch emergency contacts from parents table using adm_no
+      const emergencyContacts = await fetchEmergencyContacts(admNo);
 
       setStudentDetails({
         attendance: attendanceData || [],
@@ -914,7 +925,7 @@ const ClassesTab = () => {
     }
   };
 
-  const renderAvatar = (student, size = 40) => {
+  const renderAvatar = (student, size = avatarSizeSmall) => {
     if (student.profile_image) {
       return (
         <Image 
@@ -1359,7 +1370,7 @@ const ClassesTab = () => {
       {selectedStudent && (
         <ScrollView style={styles.detailsContainer}>
           <View style={styles.studentHeader}>
-            {renderAvatar(selectedStudent, 60)}
+            {renderAvatar(selectedStudent, avatarSizeLarge)}
             <View style={styles.studentHeaderInfo}>
               <Text style={styles.studentHeaderName}>{selectedStudent.name}</Text>
               <Text style={styles.studentHeaderDetails}>
@@ -1495,18 +1506,66 @@ const ClassesTab = () => {
               </View>
               {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
                 studentDetails.emergency_contacts.map((contact, index) => (
-                  <View key={contact.id} style={{ marginBottom: 12, padding: 10, borderRadius: 8, backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa' }}>
-          <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
-            {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
-          </Text>
-          <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
-          {contact.alternate_phone_number && (
-            <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
-          )}
-          {contact.email && (
-            <Text style={{ color: '#888' }}>{contact.email}</Text>
-          )}
-        </View>
+                  <View
+                    key={contact.id}
+                    style={{
+                      marginBottom: 12,
+                      padding: 10,
+                      borderRadius: 8,
+                      backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa'
+                    }}
+                  >
+                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
+                      {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
+                    </Text>
+                    <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
+                    {contact.alternate_phone_number && (
+                      <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
+                    )}
+                    {contact.email && (
+                      <Text style={{ color: '#888' }}>{contact.email}</Text>
+                    )}
+                    {/* Actions */}
+                    <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
+                      {/* Copy phone number */}
+                      <TouchableOpacity
+                        onPress={() => {
+                          Clipboard.setStringAsync(contact.phone_number);
+                          Alert.alert('Copied', 'Phone number copied to clipboard');
+                        }}
+                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                      >
+                        <MaterialIcons name="content-copy" size={18} color="#0984e3" />
+                        <Text style={{ color: '#0984e3', marginLeft: 4 }}>Copy</Text>
+                      </TouchableOpacity>
+                      {/* Call */}
+                      <TouchableOpacity
+                        onPress={() => Linking.openURL(`tel:${contact.phone_number.replace(/\s/g, '')}`)}
+                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                      >
+                        <MaterialIcons name="call" size={18} color="#0984e3" />
+                        <Text style={{ color: '#0984e3', marginLeft: 4 }}>Call</Text>
+                      </TouchableOpacity>
+                      {/* WhatsApp */}
+                      <TouchableOpacity
+                        onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/\D/g, '')}`)}
+                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                      >
+                        <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
+                        <Text style={{ color: '#25D366', marginLeft: 4 }}>WhatsApp</Text>
+                      </TouchableOpacity>
+                      {/* Email */}
+                      {contact.email ? (
+                        <TouchableOpacity
+                          onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+                          style={{ flexDirection: 'row', alignItems: 'center' }}
+                        >
+                          <MaterialIcons name="email" size={18} color="#0984e3" />
+                          <Text style={{ color: '#0984e3', marginLeft: 4 }}>Email</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
                 ))
               ) : (
                 <Text style={styles.noDataText}>No emergency contacts found</Text>
@@ -1725,83 +1784,36 @@ const ClassesTab = () => {
   );
 };
 
-function EmergencyContacts({ contacts }) {
-  return (
-    <div>
-      {contacts.map(contact => (
-        <div key={contact.id} className="contact-card">
-          <div>
-            <strong>{contact.full_name}</strong> ({contact.relationship})
-          </div>
-          <div>
-            <a href={`tel:${contact.phone_number}`} title="Call">
-              <FaPhone />
-            </a>
-            <a
-              href={`https://wa.me/${contact.phone_number.replace(/^\+/, "")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="WhatsApp"
-            >
-              <FaWhatsapp />
-            </a>
-            {contact.email && (
-              <a href={`mailto:${contact.email}`} title="Email">
-                <FaEnvelope />
-              </a>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export default ClassesTab;
-
-const fetchEmergencyContacts = async (userId) => {
+const fetchEmergencyContacts = async (admNo) => {
   try {
     const { data, error } = await supabase
-      .from('emergency_contacts')
-      .select('*')
-      .eq('user_id', userId)
-      .order('is_primary', { ascending: false });
+      .from('parents')
+      .select(`
+        id,
+        emergency_contact_full_name,
+        emergency_contact_relationship,
+        emergency_contact_phone_number,
+        emergency_contact_alternate_phone,
+        emergency_contact_is_primary,
+        email
+      `)
+      .eq('adm_no', admNo)
+      .order('emergency_contact_is_primary', { ascending: false });
 
     if (error) throw error;
-    return data || [];
+    return (data || []).map(row => ({
+      id: row.id,
+      full_name: row.emergency_contact_full_name,
+      relationship: row.emergency_contact_relationship,
+      phone_number: row.emergency_contact_phone_number,
+      alternate_phone_number: row.emergency_contact_alternate_phone,
+      is_primary: row.emergency_contact_is_primary,
+      email: row.email,
+    }));
   } catch (error) {
     console.error('Error fetching emergency contacts:', error);
     return [];
   }
 };
 
-const fetchEmergencyContactsByAdmNo = async (admNo) => {
-  try {
-    // 1. Get the user_id from users table using adm_no
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id')
-      .eq('adm_no', admNo)
-      .single();
-
-    // Handle "no rows" error gracefully
-    if (userError && userError.code !== 'PGRST116') {
-      console.error('User not found for adm_no:', admNo);
-      return [];
-    }
-    if (!user) return [];
-
-    // 2. Fetch emergency contacts using user_id
-    const { data: contacts, error: contactsError } = await supabase
-      .from('emergency_contacts')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('is_primary', { ascending: false });
-
-    if (contactsError) throw contactsError;
-    return contacts || [];
-  } catch (error) {
-    console.error('Error fetching emergency contacts:', error);
-    return [];
-  }
-};
+export default ClassesTab;

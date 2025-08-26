@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Dimensions,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../../ThemeContext';
@@ -139,13 +140,15 @@ const AdminPanel = ({ navigation }) => {
     },
   ];
 
+  const windowWidth = Dimensions.get('window').width;
+
   const styles = StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: isDarkMode ? '#181A20' : '#f8fafc',
     },
     header: {
-      padding: 20,
+      padding: Math.max(14, windowWidth * 0.04),
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderBottomWidth: 1,
       borderBottomColor: isDarkMode ? '#333' : '#e2e8f0',
@@ -154,7 +157,7 @@ const AdminPanel = ({ navigation }) => {
       fontSize: 24,
       fontWeight: 'bold',
       color: isDarkMode ? '#ffffff' : '#1e293b',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
     },
     headerSubtitle: {
       fontSize: 14,
@@ -162,7 +165,7 @@ const AdminPanel = ({ navigation }) => {
     },
     content: {
       flex: 1,
-      padding: 15,
+      padding: Math.max(10, windowWidth * 0.03),
     },
     menuGrid: {
       flexDirection: 'row',
@@ -170,11 +173,11 @@ const AdminPanel = ({ navigation }) => {
       justifyContent: 'space-between',
     },
     menuItem: {
-      width: '48%',
+      width: windowWidth > 600 ? '32%' : '48%',
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 12,
-      padding: 15,
-      marginBottom: 15,
+      padding: Math.max(10, windowWidth * 0.025),
+      marginBottom: Math.max(10, windowWidth * 0.025),
       elevation: 3,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
@@ -184,18 +187,18 @@ const AdminPanel = ({ navigation }) => {
       borderColor: isDarkMode ? '#333' : 'transparent',
     },
     menuIconContainer: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
+      width: Math.max(40, windowWidth * 0.13),
+      height: Math.max(40, windowWidth * 0.13),
+      borderRadius: Math.max(20, windowWidth * 0.065),
       justifyContent: 'center',
       alignItems: 'center',
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
     },
     menuTitle: {
       fontSize: 16,
       fontWeight: '600',
       color: isDarkMode ? '#ffffff' : '#1e293b',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
     },
     menuDescription: {
       fontSize: 12,
@@ -206,16 +209,16 @@ const AdminPanel = ({ navigation }) => {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 40,
+      padding: Math.max(28, windowWidth * 0.08),
     },
     noAccessIcon: {
-      marginBottom: 20,
+      marginBottom: Math.max(14, windowWidth * 0.04),
     },
     noAccessTitle: {
       fontSize: 20,
       fontWeight: 'bold',
       color: isDarkMode ? '#ffffff' : '#1e293b',
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
       textAlign: 'center',
     },
     noAccessText: {
@@ -232,7 +235,7 @@ const AdminPanel = ({ navigation }) => {
     loadingText: {
       fontSize: 16,
       color: isDarkMode ? '#94a3b8' : '#64748b',
-      marginTop: 10,
+      marginTop: Math.max(8, windowWidth * 0.02),
     },
   });
 

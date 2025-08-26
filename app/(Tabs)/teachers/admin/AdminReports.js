@@ -24,6 +24,7 @@ const AdminReports = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
 
   const screenWidth = Dimensions.get('window').width;
+  const cardGridItemWidth = Math.floor((screenWidth - 15 * 2 - 10) / 2); // padding:15*2, margin:10
 
   useEffect(() => {
     loadReportData();
@@ -108,8 +109,9 @@ const AdminReports = ({ navigation }) => {
   const loadAnnouncementsStats = async () => {
     try {
       const { data, error } = await supabase
-        .from('teacher_announcements')
-        .select('id, is_active, created_at');
+        .from('notifications')
+        .select('id, is_active, created_at, notification_type')
+        .eq('notification_type', 'announcement');
 
       if (error) throw error;
 
@@ -343,13 +345,14 @@ const AdminReports = ({ navigation }) => {
       justifyContent: 'space-between',
     },
     statItem: {
-      width: '48%',
+      width: cardGridItemWidth,
       backgroundColor: isDarkMode ? '#181A20' : '#f8fafc',
       borderRadius: 8,
       padding: 12,
       marginBottom: 10,
       flexDirection: 'row',
       alignItems: 'center',
+      marginRight: 10,
     },
     statIcon: {
       width: 36,
@@ -378,7 +381,7 @@ const AdminReports = ({ navigation }) => {
       justifyContent: 'space-between',
     },
     actionCard: {
-      width: '48%',
+      width: cardGridItemWidth,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 12,
       padding: 15,
@@ -390,6 +393,7 @@ const AdminReports = ({ navigation }) => {
       shadowRadius: 4,
       borderWidth: isDarkMode ? 1 : 0,
       borderColor: isDarkMode ? '#333' : 'transparent',
+      marginRight: 10,
     },
     actionIcon: {
       width: 50,

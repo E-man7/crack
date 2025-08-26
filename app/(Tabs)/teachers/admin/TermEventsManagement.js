@@ -10,6 +10,7 @@ import {
   TextInput,
   ActivityIndicator,
   FlatList,
+  Dimensions,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -24,13 +25,16 @@ const TermEventsManagement = ({ navigation }) => {
   const [showModal, setShowModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [datePickerField, setDatePickerField] = useState(null);
   
   // Form state
   const [eventName, setEventName] = useState('');
   const [eventDescription, setEventDescription] = useState('');
   const [eventDate, setEventDate] = useState(new Date());
+  const [eventEndDate, setEventEndDate] = useState(new Date());
   const [eventColor, setEventColor] = useState('#10b981');
   const [selectedCalendarId, setSelectedCalendarId] = useState('');
+  const [eventType, setEventType] = useState('Event');
   const [saving, setSaving] = useState(false);
 
   // Predefined event colors
@@ -44,6 +48,10 @@ const TermEventsManagement = ({ navigation }) => {
     { color: '#ec4899', name: 'Pink' },
     { color: '#84cc16', name: 'Lime' },
   ];
+
+  const screenWidth = Dimensions.get('window').width;
+  const modalContentWidth = Math.min(screenWidth - 40, 500);
+  const modalContentMaxHeight = Math.min(screenWidth > 600 ? 600 : screenWidth * 0.9, 600);
 
   useEffect(() => {
     loadData();
@@ -63,17 +71,11 @@ const TermEventsManagement = ({ navigation }) => {
 
   const loadEvents = async () => {
     try {
+      // Use event_start_date for ordering
       const { data, error } = await supabase
         .from('term_events')
-        .select(`
-          *,
-          school_calendar:school_calendar_id (
-            term_name,
-            start_date,
-            end_date
-          )
-        `)
-        .order('event_date', { ascending: true });
+        .select('*')
+        .order('event_start_date', { ascending: true });
 
       if (error) throw error;
       setEvents(data || []);
@@ -87,8 +89,8 @@ const TermEventsManagement = ({ navigation }) => {
     try {
       const { data, error } = await supabase
         .from('school_calendar')
-        .select('id, term_name, start_date, end_date')
-        .order('start_date', { ascending: false });
+        .select('id, term_name, opening_date, closing_date')
+        .order('opening_date', { ascending: false });
 
       if (error) throw error;
       setSchoolCalendars(data || []);
@@ -103,9 +105,11 @@ const TermEventsManagement = ({ navigation }) => {
       setEditingEvent(event);
       setEventName(event.event_name);
       setEventDescription(event.event_description || '');
-      setEventDate(new Date(event.event_date));
+      setEventDate(new Date(event.event_start_date));
       setEventColor(event.event_color || '#10b981');
       setSelectedCalendarId(event.school_calendar_id);
+      setEventType(event.event_type || 'Event');
+      setEventEndDate(event.event_end_date ? new Date(event.event_end_date) : new Date(event.event_start_date));
     } else {
       resetForm();
     }
@@ -117,8 +121,10 @@ const TermEventsManagement = ({ navigation }) => {
     setEventName('');
     setEventDescription('');
     setEventDate(new Date());
+    setEventEndDate(new Date());
     setEventColor('#10b981');
     setSelectedCalendarId('');
+    setEventType('Event');
   };
 
   const closeModal = () => {
@@ -131,22 +137,26 @@ const TermEventsManagement = ({ navigation }) => {
       Alert.alert('Error', 'Please enter an event name');
       return;
     }
-
     if (!selectedCalendarId) {
       Alert.alert('Error', 'Please select a school calendar term');
       return;
     }
-
+    if (!eventType) {
+      Alert.alert('Error', 'Please select an event type');
+      return;
+    }
     try {
       setSaving(true);
 
       const eventData = {
         event_name: eventName.trim(),
         event_description: eventDescription.trim() || null,
-        event_date: eventDate.toISOString().split('T')[0],
+        event_start_date: eventDate.toISOString().split('T')[0],
+        event_end_date: eventEndDate ? eventEndDate.toISOString().split('T')[0] : eventDate.toISOString().split('T')[0],
         event_color: eventColor,
         school_calendar_id: selectedCalendarId,
-        updated_at: new Date().toISOString(),
+        event_type: eventType,
+        // removed updated_at, as it does not exist in the schema
       };
 
       let result;
@@ -217,42 +227,49 @@ const TermEventsManagement = ({ navigation }) => {
     });
   };
 
-  const renderEventItem = ({ item }) => (
-    <View style={[styles.eventItem, { borderLeftColor: item.event_color }]}>
-      <View style={styles.eventHeader}>
-        <View style={styles.eventInfo}>
-          <Text style={[styles.eventName, { color: isDarkMode ? '#FFF' : '#1f2937' }]}>
-            {item.event_name}
-          </Text>
-          <Text style={[styles.eventDate, { color: isDarkMode ? '#9ca3af' : '#6b7280' }]}>
-            {formatDate(item.event_date)}
-          </Text>
-          {item.event_description && (
-            <Text style={[styles.eventDescription, { color: isDarkMode ? '#d1d5db' : '#4b5563' }]}>
-              {item.event_description}
+  const renderEventItem = ({ item }) => {
+    // Find the school calendar term name for this event, if available
+    const calendar = schoolCalendars.find(cal => cal.id === item.school_calendar_id);
+    return (
+      <View style={[styles.eventItem, { borderLeftColor: item.event_color }]}>
+        <View style={styles.eventHeader}>
+          <View style={styles.eventInfo}>
+            <Text style={[styles.eventName, { color: isDarkMode ? '#FFF' : '#1f2937' }]}>
+              {item.event_name}
             </Text>
-          )}
-          <Text style={[styles.termInfo, { color: isDarkMode ? '#60a5fa' : '#3b82f6' }]}>
-            Term: {item.school_calendar?.term_name || 'Unknown'}
-          </Text>
-        </View>
-        <View style={styles.eventActions}>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.editButton]}
-            onPress={() => openModal(item)}
-          >
-            <Icon name="edit" size={20} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.deleteButton]}
-            onPress={() => deleteEvent(item)}
-          >
-            <Icon name="delete" size={20} color="#fff" />
-          </TouchableOpacity>
+            <Text style={[styles.eventDate, { color: isDarkMode ? '#9ca3af' : '#6b7280' }]}>
+              {formatDate(item.event_start_date)}{item.event_end_date && item.event_end_date !== item.event_start_date ? ` - ${formatDate(item.event_end_date)}` : ''}
+            </Text>
+            {item.event_description && (
+              <Text style={[styles.eventDescription, { color: isDarkMode ? '#d1d5db' : '#4b5563' }]}>
+                {item.event_description}
+              </Text>
+            )}
+            <Text style={[styles.termInfo, { color: isDarkMode ? '#60a5fa' : '#3b82f6' }]}>
+              Term: {calendar?.term_name || 'Unknown'}
+            </Text>
+            <Text style={[styles.termInfo, { color: isDarkMode ? '#60a5fa' : '#3b82f6' }]}>
+              Type: {item.event_type}
+            </Text>
+          </View>
+          <View style={styles.eventActions}>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.editButton]}
+              onPress={() => openModal(item)}
+            >
+              <Icon name="edit" size={20} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.deleteButton]}
+              onPress={() => deleteEvent(item)}
+            >
+              <Icon name="delete" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const styles = StyleSheet.create({
     container: {
@@ -389,8 +406,8 @@ const TermEventsManagement = ({ navigation }) => {
       backgroundColor: 'rgba(0,0,0,0.5)',
     },
     modalContent: {
-      width: '90%',
-      maxHeight: '80%',
+      width: modalContentWidth,
+      maxHeight: modalContentMaxHeight,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 16,
       padding: 20,
@@ -605,13 +622,54 @@ const TermEventsManagement = ({ navigation }) => {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.label}>Event Date *</Text>
+                <Text style={styles.label}>Event Type *</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {['Event', 'CATs', 'Mid-term', 'End-of-term', 'Other'].map(type => (
+                    <TouchableOpacity
+                      key={type}
+                      style={[
+                        styles.pickerButton,
+                        { marginRight: 10 },
+                        eventType === type && {
+                          backgroundColor: isDarkMode ? '#0984e3' : '#3b82f6',
+                          borderColor: isDarkMode ? '#0984e3' : '#3b82f6',
+                        },
+                      ]}
+                      onPress={() => setEventType(type)}
+                    >
+                      <Text
+                        style={[
+                          styles.pickerButtonText,
+                          eventType === type && { color: '#ffffff' },
+                        ]}
+                      >
+                        {type}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.label}>Event Start Date *</Text>
                 <TouchableOpacity
                   style={styles.dateButton}
-                  onPress={() => setShowDatePicker(true)}
+                  onPress={() => { setShowDatePicker(true); setDatePickerField('start'); }}
                 >
                   <Text style={styles.dateButtonText}>
                     {formatDate(eventDate.toISOString())}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.label}>Event End Date *</Text>
+                <TouchableOpacity
+                  style={styles.dateButton}
+                  onPress={() => { setShowDatePicker(true); setDatePickerField('end'); }}
+                >
+                  <Text style={styles.dateButtonText}>
+                    {formatDate(eventEndDate.toISOString())}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -692,13 +750,17 @@ const TermEventsManagement = ({ navigation }) => {
       {/* Date Picker */}
       {showDatePicker && (
         <DateTimePicker
-          value={eventDate}
+          value={datePickerField === 'end' ? eventEndDate : eventDate}
           mode="date"
           display="default"
           onChange={(event, selectedDate) => {
             setShowDatePicker(false);
             if (selectedDate) {
-              setEventDate(selectedDate);
+              if (datePickerField === 'end') {
+                setEventEndDate(selectedDate);
+              } else {
+                setEventDate(selectedDate);
+              }
             }
           }}
         />

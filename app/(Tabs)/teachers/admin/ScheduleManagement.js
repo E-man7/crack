@@ -9,12 +9,17 @@ import {
   Alert,
   Modal,
   Platform,
+  Dimensions,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../../ThemeContext';
 import supabase from '../../../supabase';
+
+const screenWidth = Dimensions.get('window').width;
+const scheduleListPadding = Math.max(10, Math.floor(screenWidth * 0.04));
+const modalContentWidth = Math.min(screenWidth - 40, 500);
 
 const ScheduleManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -308,7 +313,7 @@ const ScheduleManagement = ({ navigation }) => {
     },
     scheduleList: {
       flex: 1,
-      padding: 15,
+      padding: scheduleListPadding,
     },
     scheduleItem: {
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
@@ -395,6 +400,8 @@ const ScheduleManagement = ({ navigation }) => {
       borderRadius: 12,
       padding: 20,
       maxHeight: '90%',
+      width: modalContentWidth,
+      alignSelf: 'center',
     },
     modalHeader: {
       flexDirection: 'row',

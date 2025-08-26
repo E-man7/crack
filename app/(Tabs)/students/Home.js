@@ -9,6 +9,7 @@ import * as FileSystem from 'expo-file-system';
 import { Modal, FlatList } from 'react-native';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import profileUpload from '../../profileUpload';
+import { Svg, Polyline, Circle } from 'react-native-svg';
 
 const Home = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
@@ -30,17 +31,17 @@ const Home = ({ navigation }) => {
   const PerformanceChart = ({ data, chartWidth, chartHeight }) => {
     const barWidth = (chartWidth - 50) / data.labels.length;
     const maxValue = Math.max(...data.datasets[0].data, 100);
-    let prevX = 0;
-    let prevY = 0;
     const isRTL = I18nManager.isRTL;
 
-    const hexToRgb = (hex) => {
-      const r = parseInt(hex.slice(1, 3), 16);
-      const g = parseInt(hex.slice(3, 5), 16);
-      const b = parseInt(hex.slice(5, 7), 16);
-      return [r, g, b];
+    // Helper to get x position for LTR/RTL
+    const getX = (index, offset = 0) => {
+      if (isRTL) {
+        return (data.labels.length - 1 - index) * barWidth + offset;
+      }
+      return index * barWidth + offset;
     };
 
+    // Inline renderGridLines function
     const renderGridLines = () => {
       return [0, 25, 50, 75, 100].map((value, index) => (
         <View
@@ -56,37 +57,36 @@ const Home = ({ navigation }) => {
       ));
     };
 
-    // Helper to get x position for LTR/RTL
-    const getX = (index, offset = 0) => {
-      if (isRTL) {
-        return (data.labels.length - 1 - index) * barWidth + offset;
-      }
-      return index * barWidth + offset;
-    };
+    // Calculate bar heights and line points so that the line and dots are at the top center of each bar
+    const barTops = data.datasets[0].data.map((value, index) => {
+      const barHeight = (value / maxValue) * (chartHeight - 45);
+      const x = getX(index, barWidth * 0.5 + 25); // center of bar, 25px left margin for y-axis
+      const y = chartHeight - 40 - barHeight;
+      return { x, y, value, barHeight };
+    });
+
+    const polylinePoints = barTops.map(p => `${p.x},${p.y}`).join(' ');
 
     return (
       <View style={[styles.chartContainer, { width: chartWidth, height: chartHeight }]}>
         <View style={styles.graphPaper}>
           {renderGridLines()}
         </View>
-
         <View style={styles.yAxis}>
           {[0, 25, 50, 75, 100].map((value) => (
             <Text
               key={`y-label-${value}`}
               style={[
                 styles.yAxisLabel,
-                { top: ((100 - value) / 100) * (chartHeight - 40) - 0 }
+                { top: ((100 - value) / 100) * (chartHeight - 40) }
               ]}
             >
               {value}%
             </Text>
           ))}
         </View>
-
         <View style={styles.barsContainer}>
-          {data.datasets[0].data.map((value, index) => {
-            const barHeight = (value / maxValue) * (chartHeight - 45);
+          {barTops.map((bar, index) => {
             const barLeft = getX(index, barWidth * 0.2);
             return (
               <View
@@ -94,28 +94,45 @@ const Home = ({ navigation }) => {
                 style={[
                   styles.barContainer,
                   isRTL
-                    ? { right: barLeft, height: barHeight, width: barWidth * 0.5 }
-                    : { left: barLeft, height: barHeight, width: barWidth * 0.5 }
+                    ? { right: barLeft, height: bar.barHeight, width: barWidth * 0.6 }
+                    : { left: barLeft, height: bar.barHeight, width: barWidth * 0.6 }
                 ]}
               >
-                {/* Main bar with gradient */}
                 <LinearGradient
                   colors={['#0A71F2', '#2196F3']}
-                  style={[styles.barMain, { height: barHeight }]}
+                  style={[styles.barMain, { height: bar.barHeight }]}
                   start={{ x: 55, y: 0 }}
                   end={{ x: 0, y: 5 }}
                 >
                   <View style={styles.barTopLight} />
                 </LinearGradient>
-                <Text style={[styles.barValue, { bottom: barHeight + 5 }]}
+                {/* Percentage label at top center of bar, above the dot */}
+                <Text
+                  style={{
+                    position: 'absolute',
+                    top: -22,
+                    left: '50%',
+                    transform: [{ translateX: -18 }],
+                    fontSize: 15,
+                    fontWeight: 'bold',
+                    color: '#FF6347',
+                    backgroundColor: 'rgba(255,255,255,0.92)',
+                    borderRadius: 8,
+                    paddingHorizontal: 6,
+                    paddingVertical: 1,
+                    zIndex: 10,
+                    elevation: 10,
+                    overflow: 'hidden',
+                    textAlign: 'center',
+                    minWidth: 36,
+                  }}
                 >
-                  {value}%
+                  {bar.value}%
                 </Text>
               </View>
             );
           })}
         </View>
-
         <View style={styles.labelsContainer}>
           {data.labels.map((label, index) => {
             const labelLeft = getX(index, barWidth * 0.5 - 25);
@@ -135,59 +152,31 @@ const Home = ({ navigation }) => {
             );
           })}
         </View>
-
-        <View style={styles.lineGraph}>
-          {data.datasets[0].data.map((value, index) => {
-            const x = getX(index, barWidth / 2);
-            const y = chartHeight - 40 - (value / maxValue) * (chartHeight - 60);
-
-            let lineSegment = null;
-            if (index > 0) {
-              lineSegment = (
-                <View
-                  style={[
-                    styles.lineSegment,
-                    ...(isRTL
-                      ? [{ right: prevX + 4, top: prevY + 4 }]
-                      : [{ left: prevX + 4, top: prevY + 4 }]),
-                    {
-                      width: Math.sqrt(Math.pow(x - prevX, 2) + Math.pow(y - prevY, 2)),
-                      transform: [{ rotate: `${Math.atan2(y - prevY, x - prevX)}rad` }]
-                    }
-                  ]}
-                />
-              );
-            }
-
-            const dataPoint = (
-              <View
-                style={[
-                  styles.dataPoint,
-                  isRTL
-                    ? { right: x - 8, top: y - 8 }
-                    : { left: x - 8, top: y - 8 }
-                ]}
-              >
-                <LinearGradient
-                  colors={['#FF6347', '#FF4500']}
-                  style={styles.dataPointInner}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                />
-              </View>
-            );
-
-            prevX = x;
-            prevY = y;
-
-            return (
-              <React.Fragment key={`point-${index}`}>
-                {lineSegment}
-                {dataPoint}
-              </React.Fragment>
-            );
-          })}
-        </View>
+        <Svg
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5 }}
+          width={chartWidth}
+          height={chartHeight}
+        >
+          {/* Polyline for the line */}
+          <Polyline
+            points={polylinePoints}
+            fill="none"
+            stroke="#FF6347"
+            strokeWidth="2.5"
+          />
+          {/* Circles for data points at the top center of each bar */}
+          {barTops.map((p, idx) => (
+            <Circle
+              key={`circle-${idx}`}
+              cx={p.x}
+              cy={p.y}
+              r="9"
+              fill="#fff" // changed from "#FF6347" to white
+              stroke="#FF6347"
+              strokeWidth="2"
+            />
+          ))}
+        </Svg>
       </View>
     );
   };
@@ -534,6 +523,33 @@ const Home = ({ navigation }) => {
     Platform.OS === 'web' ? { marginTop: 120 } : null // reduce gap on web
   ];
 
+  // --- Limit card/chart width on web ---
+  const performanceCardWebStyle =
+    Platform.OS === 'web'
+      ? { alignSelf: 'center', maxWidth: 600, minWidth: 320, width: '100%', cursor: 'pointer', paddingLeft: 50, paddingRight: 50 } // add 50px padding for web
+      : {};
+
+  // --- Responsive chart width for app (subtract card padding) ---
+  const chartHorizontalPadding = 20 * 2; // left + right padding of card (reduced to 20)
+  const minCardWidth = 320;
+  const maxCardWidth = Math.min(600, width - 20); // fit phone size, max 600 or screen width minus margin
+  const cardLeftShift = 0; // no left shift, keep centered
+  const cardWidth = Math.max(minCardWidth, Math.min(width - 40, maxCardWidth));
+  const chartWidthApp = cardWidth - chartHorizontalPadding;
+
+  // For web performance card, calculate chart width and paddings
+  const performanceWebMaxWidth = 1100;
+  const performanceWebPaddingLeft = 40;
+  const performanceWebPaddingRight = 40; // match left for symmetry
+  const performanceWebInnerPadding = 30 * 2; // padding inside .performanceCard (left+right)
+  const performanceWebChartWidth = Math.max(
+    320,
+    Math.min(
+      width - performanceWebPaddingLeft - performanceWebPaddingRight - performanceWebInnerPadding,
+      performanceWebMaxWidth - performanceWebPaddingLeft - performanceWebPaddingRight - performanceWebInnerPadding
+    )
+  );
+
   return (
     <LinearGradient
       colors={isDarkMode ? ['#181A20', '#23262F'] : ['#49AAAE', '#AEF5F8']}
@@ -569,10 +585,7 @@ const Home = ({ navigation }) => {
 
       {/* Scrollable Content Section */}
       <ScrollView
-        style={[
-          styles.scrollContent,
-          Platform.OS === 'web' ? { marginTop: 120 } : null // keep gap fix if you want
-        ]}
+        style={Platform.OS === 'web' ? scrollContentStyle : styles.scrollContent}
         contentContainerStyle={styles.scrollContentContainer}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -599,26 +612,117 @@ const Home = ({ navigation }) => {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => navigation.navigate('Progress')}>
-          <View style={styles.performanceContainer}>
-            <View style={styles.performanceCard}>
-              <Text style={styles.performanceText}>Performance</Text>
-              {subjects.length > 0 && scoresData.length > 0 ? (
-                <PerformanceChart
-                  data={barData}
-                  chartWidth={width - 40}
-                  chartHeight={220}
-                />
-              ) : (
-                <Text style={styles.errorText}>No performance data available.</Text>
-              )}
+        {/* Performance Section: web gets web version, app gets new layout version */}
+        {Platform.OS === 'web' ? (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Progress')}
+            onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 8px 32px 0 rgba(9,132,227,0.18)')}
+            onMouseLeave={e => (e.currentTarget.style.boxShadow = '')}
+          >
+            <View style={[
+              styles.performanceContainer,
+              {
+                width: '100%',
+                maxWidth: performanceWebMaxWidth,
+                minWidth: 320,
+                marginLeft: 0,
+                marginRight: 'auto',
+                paddingLeft: performanceWebPaddingLeft,
+                paddingRight: performanceWebPaddingRight,
+                boxSizing: 'border-box'
+              }
+            ]}>
+              <View style={[
+                styles.performanceCard,
+                { alignItems: 'flex-start', textAlign: 'left', width: '100%', maxWidth: '100%', minWidth: 320, marginHorizontal: 0, padding: 30 }
+              ]}>
+                <Text style={[styles.performanceText, { textAlign: 'left', alignSelf: 'flex-start' }]}
+                >
+                  Performance
+                </Text>
+                {subjects.length > 0 && scoresData.length > 0 ? (
+                  <PerformanceChart
+                    data={barData}
+                    chartWidth={performanceWebChartWidth}
+                    chartHeight={220}
+                  />
+                ) : (
+                  <Text style={styles.errorText}>No performance data available.</Text>
+                )}
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        ) : (
+          // App layout: improved alignment, width, accessibility, and touch feedback
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Progress')}
+            activeOpacity={0.7}
+            accessibilityLabel="View performance details"
+            accessibilityRole="button"
+          >
+            <View style={[
+              styles.performanceContainer,
+              {
+                width: cardWidth,
+                alignSelf: 'center',
+                minWidth: minCardWidth,
+                maxWidth: maxCardWidth,
+                marginLeft: 0,
+                paddingHorizontal: 0,
+              }
+            ]}>
+              <View style={[styles.performanceCard, { width: '100%', padding: 20 }]}>
+                <Text style={[styles.performanceText, { marginLeft: 0 }]}>Performance</Text>
+                {subjects.length > 0 && scoresData.length > 0 ? (
+                  <PerformanceChart
+                    data={barData}
+                    chartWidth={chartWidthApp}
+                    chartHeight={220}
+                  />
+                ) : (
+                  <Text style={styles.errorText}>No performance data available.</Text>
+                )}
+              </View>
+            </View>
+          </TouchableOpacity>
+        )}
 
-        <TouchableOpacity onPress={() => navigation.navigate('Fee')}>
-          <View style={styles.combinedCard}>
-            <View style={styles.feeContainer}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Fee')}
+          activeOpacity={0.7}
+          accessibilityLabel="View fee details"
+          accessibilityRole="button"
+        >
+          <View style={[
+            styles.combinedCard,
+            Platform.OS === 'web'
+              ? {
+                  width: '100%',
+                  maxWidth: 1100,
+                  minWidth: 320,
+                  marginLeft: 60, // leave a gap on the left side
+                  marginRight: 'auto',
+                  paddingLeft: 40,
+                  paddingRight: 0,
+                  boxSizing: 'border-box'
+                }
+              : { width: cardWidth, alignSelf: 'center', minWidth: minCardWidth, maxWidth: maxCardWidth }
+          ]}>
+            <View style={[
+              styles.feeContainer,
+              Platform.OS === 'web'
+                ? {
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 320,
+                    alignSelf: 'center',
+                    gap: 24,
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                  }
+                : {},
+              { paddingLeft: 15 }
+            ]}>
               <View style={styles.feeCard}>
                 <Text style={styles.feeTitle}>Annual Fee</Text>
                 <Text style={styles.feeValue}>{totalFees.toLocaleString()} Ksh</Text>
@@ -634,8 +738,19 @@ const Home = ({ navigation }) => {
                 </Text>
               </View>
             </View>
-
-            <View style={styles.pieContainer}>
+            <View style={[
+              styles.pieContainer,
+              Platform.OS === 'web'
+                ? {
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 320,
+                    alignSelf: 'center',
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                  }
+                : null
+            ]}>
               <ProgressChart
                 data={{
                   labels: ['Paid', 'Outstanding'],
@@ -644,7 +759,7 @@ const Home = ({ navigation }) => {
                     outstandingFees / Math.max(1, totalFees)
                   ],
                 }}
-                width={width - 40}
+                width={Platform.OS === 'web' ? Math.min(width * 0.7 - 40, 860) : width - 40}
                 height={180}
                 strokeWidth={20}
                 radius={40}
@@ -679,7 +794,6 @@ const Home = ({ navigation }) => {
                 hideLegend={false}
               />
             </View>
-
             <View style={styles.legendContainer}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendColor, { backgroundColor: '#0A71F2' }]} />
@@ -693,8 +807,27 @@ const Home = ({ navigation }) => {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => navigation.navigate('Notifications')}>
-          <View style={styles.notificationCard}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Notifications')}
+          activeOpacity={0.7}
+          accessibilityLabel="View notifications"
+          accessibilityRole="button"
+        >
+          <View style={[
+            styles.notificationCard,
+            Platform.OS === 'web'
+              ? {
+                  width: '100%',
+                  maxWidth: 1100,
+                  minWidth: 320,
+                  marginLeft: 60, // leave a gap on the left side
+                  marginRight: 'auto',
+                  paddingLeft: 40,
+                  paddingRight: 0,
+                  boxSizing: 'border-box'
+                }
+              : { width: cardWidth, alignSelf: 'center', minWidth: minCardWidth, maxWidth: maxCardWidth }
+          ]}>
             <Text style={styles.notificationCardText}>View Notifications</Text>
             <Icon name="arrow-forward" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </View>
@@ -711,6 +844,8 @@ const Home = ({ navigation }) => {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Choose Profile Image</Text>
 
+            {/* HIDE: Gallery and Camera options */}
+            {/*
             <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
               <Icon name="photo-library" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
               <Text style={styles.modalOptionText}>Choose from Gallery</Text>
@@ -720,8 +855,9 @@ const Home = ({ navigation }) => {
               <Icon name="camera-alt" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
               <Text style={styles.modalOptionText}>Take a Photo</Text>
             </TouchableOpacity>
+            */}
 
-            <Text style={styles.avatarSectionTitle}>Or select an avatar:</Text>
+            <Text style={styles.avatarSectionTitle}>select an avatar:</Text>
 
             {loadingAvatars ? (
               <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
@@ -765,6 +901,8 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 1000,
+    width: '100%',
+    maxWidth: '100%',
   },
   scrollContent: {
     flex: 1,
@@ -778,14 +916,18 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     paddingVertical: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
   },
   welcomeText: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#FFF', // Always white, even in light mode
+    color: '#FFF',
     textShadowColor: isDarkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.1)',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 3,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    textAlign: 'center',
   },
   header: {
     flexDirection: 'row',
@@ -799,27 +941,37 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 10,
     elevation: 60,
-    marginHorizontal: 20,
+    marginHorizontal: '5%',
     marginVertical: 5,
     overflow: 'hidden',
+    width: '90%',
+    maxWidth: 600,
+    alignSelf: 'center',
   },
   imageContainer: {
     position: 'relative',
-    marginRight: 20,
+    marginRight: 16,
     marginBottom: 15,
     marginTop: -15,
+    width: 70,
+    height: 70,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   profileImage: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: '100%',
+    height: '100%',
+    aspectRatio: 1,
+    borderRadius: 100,
     borderWidth: 3,
     borderColor: '#ffffff',
+    resizeMode: 'cover',
   },
   placeholderImage: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: '100%',
+    height: '100%',
+    aspectRatio: 1,
+    borderRadius: 100,
     borderWidth: 3,
     borderColor: '#ffffff',
     backgroundColor: isDarkMode ? '#23262F' : '#e0e0e0',
@@ -827,53 +979,63 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     alignItems: 'center',
   },
   profileInfo: {
-    flex: 4,
+    flex: 1,
+    minWidth: 0,
     marginBottom: 15,
     marginTop: -15,
+    justifyContent: 'center',
   },
   name: {
-    fontSize: 20,
+    fontSize: 18,
     color: '#ffffff',
     fontWeight: '800',
-    marginBottom: 8,
+    marginBottom: 4,
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
   grade: {
-    fontSize: 20,
+    fontSize: 16,
     color: 'rgba(255,255,255,0.9)',
     fontWeight: '800',
-    marginBottom: 4,
+    marginBottom: 2,
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
   adm: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '800',
     color: 'rgba(255,255,255,0.9)',
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
   websiteButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 20,
+    marginHorizontal: '5%',
     marginVertical: 35,
-    backgroundColor: isDarkMode ? '#23262F' : '#037f8c', 
+    backgroundColor: isDarkMode ? '#23262F' : '#037f8c',
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 30,
-    // Enhanced shadow
     shadowColor: '#0984e3',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
-    padding: 15,
+    width: '90%',
+    maxWidth: 400,
+    alignSelf: 'center',
   },
   websiteButtonText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#FFF', // Always white for best contrast
+    color: '#FFF',
     marginRight: 8,
   },
   attendanceContainer: {
-    paddingHorizontal: 20,
+    width: '100%',
+    paddingHorizontal: '5%',
     marginVertical: 15,
   },
   attendanceCard: {
@@ -883,56 +1045,88 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    // Enhanced shadow
+    width: '100%',
+    alignSelf: 'center',
     shadowColor: '#0984e3',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
+    minWidth: 0,
+    flexWrap: 'wrap',
   },
   attendanceCardText: {
     fontSize: 16,
     color: isDarkMode ? '#0984e3' : '#037f8c',
+    flexShrink: 1,
   },
   attendancePercentageText: {
     fontSize: 18,
     fontWeight: 'bold',
     color: isDarkMode ? '#0984e3' : '#037f8c',
+    flexShrink: 1,
   },
   performanceContainer: {
     marginVertical: 15,
-    paddingHorizontal: 15,
+    paddingHorizontal: 20,
     alignItems: 'center',
+    width: '100%',
+    ...(Platform.OS === 'web'
+      ? {
+          alignItems: 'center',
+          width: '100%',
+          maxWidth: 1100, // increased width
+          minWidth: 320,
+          marginLeft: 0, // move to left
+          marginRight: 'auto',
+          paddingLeft: 40, // left padding
+          paddingRight: 0,
+          boxSizing: 'border-box'
+        }
+      : {}),
   },
   performanceCard: {
     backgroundColor: isDarkMode ? '#23262F' : '#49AAAE',
-    padding: 30,
+    padding: 30, // <-- left and right padding for performanceCard
     borderRadius: 16,
-    width: '110%',
-    // Enhanced shadow
+    alignSelf: 'center',
     shadowColor: '#0984e3',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
+    // width removed, set inline
   },
   performanceText: {
     fontSize: 20,
     fontWeight: '800',
     marginBottom: 12,
     textAlign: 'left',
-    marginLeft: 10,
     color: '#fff',
+    // marginLeft removed for alignment
+    ...(Platform.OS === 'web' ? { textAlign: 'left', alignSelf: 'flex-start' } : {}),
   },
   chartContainer: {
     position: 'relative',
     backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
     borderRadius: 8,
     paddingTop: 10,
-    paddingLeft: 30,
     paddingRight: 10,
     paddingBottom: 30,
     marginBottom: 10,
+    paddingLeft: 10,
+    ...(Platform.OS === 'web'
+      ? {
+          alignSelf: 'flex-start',
+          width: '100%',
+          maxWidth: 900,
+          minWidth: 320,
+          boxSizing: 'border-box',
+          paddingLeft: 10,
+          paddingRight: 10, // match left padding for symmetry
+          marginLeft: 0
+        }
+      : {}),
   },
   graphPaper: {
     position: 'absolute',
@@ -967,6 +1161,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     height: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
+    overflow: 'hidden', // prevent bars from overflowing
   },
   barContainer: {
     position: 'absolute',
@@ -1007,12 +1202,16 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   subjectLabel: {
     position: 'absolute',
-    fontSize: 10,
-    width: 100,
+    fontSize: Platform.OS === 'web' ? 12 : 10,
+    width: Platform.OS === 'web' ? 80 : 100,
     textAlign: 'center',
     bottom: 20,
-    marginLeft: -35,
+    marginLeft: Platform.OS === 'web' ? -25 : -35,
     color: isDarkMode ? '#BBB' : '#333',
+    // Prevent overflow on web
+    ...(Platform.OS === 'web'
+      ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+      : {}),
   },
   lineGraph: {
     position: 'absolute',
@@ -1020,12 +1219,26 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     left: 30,
     right: 10,
     bottom: 30,
+    pointerEvents: 'none',
+    ...(Platform.OS === 'web'
+      ? {
+          left: 30,
+          right: 10,
+          // Fix for web: ensure line stays within chart bounds
+          width: 'auto',
+        }
+      : {}),
   },
   lineSegment: {
     position: 'absolute',
     height: 2,
     backgroundColor: '#FF6347',
     transformOrigin: '0 0',
+    ...(Platform.OS === 'web'
+      ? {
+          zIndex: 2 // ensure line is above grid
+        }
+      : {}),
   },
   dataPoint: {
     position: 'absolute',
@@ -1040,55 +1253,74 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 2,
     elevation: 2,
-  },
-  dataPointInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    zIndex: 3, // ensure data points are above lines
   },
   combinedCard: {
     backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
     borderRadius: 20,
     padding: 20,
-    marginHorizontal: 15,
     marginVertical: 15,
-    // Enhanced shadow
+    alignSelf: 'center',
     shadowColor: '#0984e3',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
+    width: '95%',
+    maxWidth: 1100,
+    minWidth: 0,
+    flexWrap: 'wrap',
   },
   feeContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 15,
+    paddingLeft: 0,
+    width: '100%',
+    flexWrap: 'wrap',
+    gap: 10,
   },
   feeCard: {
     backgroundColor: isDarkMode ? '#181A20' : '#F5F5F5',
     padding: 15,
     borderRadius: 12,
-    width: '30%',
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+    flex: 1,
+    minWidth: 100,
+    maxWidth: 220,
+    marginHorizontal: 4,
+    marginBottom: 8,
   },
   feeTitle: {
     fontSize: 14,
     color: isDarkMode ? '#BBB' : '#666666',
     marginBottom: 5,
+    textAlign: 'center',
   },
   feeValue: {
     fontSize: 18,
     fontWeight: '800',
     color: isDarkMode ? '#0984e3' : '#037f8c',
+    textAlign: 'center',
   },
   pieContainer: {
     alignItems: 'center',
     marginBottom: 15,
+    ...(Platform.OS === 'web'
+      ? {
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 320,
+          alignSelf: 'center',
+          boxSizing: 'border-box',
+          display: 'flex',
+        }
+      : {}),
   },
   legendContainer: {
     flexDirection: 'row',
@@ -1116,22 +1348,27 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
     padding: 18,
     borderRadius: 12,
-    marginHorizontal: 15,
     marginVertical: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    // Enhanced shadow
+    alignSelf: 'center',
     shadowColor: '#0984e3',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
+    width: '95%',
+    maxWidth: 1100,
+    minWidth: 0,
+    flexWrap: 'wrap',
   },
   notificationCardText: {
     fontSize: 16,
     fontWeight: '600',
     color: isDarkMode ? '#FFF' : '#333',
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
   loadingContainer: {
     flex: 1,
@@ -1152,7 +1389,8 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.7)',
   },
   modalContent: {
-    width: '85%',
+    width: '95%',
+    maxWidth: 400,
     backgroundColor: isDarkMode ? '#23262F' : 'white',
     borderRadius: 16,
     padding: 25,
@@ -1161,6 +1399,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 15,
     elevation: 10,
+    alignSelf: 'center',
   },
   modalTitle: {
     fontSize: 20,

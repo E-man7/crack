@@ -102,11 +102,12 @@ const CalendarViewer = () => {
 
   const fetchEvents = async (calendarId) => {
     try {
+      // Use event_start_date for ordering and display
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', calendarId)
-        .order('event_date', { ascending: true });
+        .order('event_start_date', { ascending: true });
 
       if (error) throw error;
       setEvents(data || []);
@@ -117,11 +118,12 @@ const CalendarViewer = () => {
 
   const fetchExams = async (calendarId) => {
     try {
+      // Use exam_events table and correct columns
       const { data, error } = await supabase
-        .from('term_exams')
+        .from('exam_events')
         .select('*')
-        .eq('school_calendar_id', calendarId)
-        .order('exam_start_date', { ascending: true });
+        .eq('calendar_id', calendarId)
+        .order('start_date', { ascending: true });
 
       if (error) throw error;
       setExams(data || []);
@@ -512,8 +514,8 @@ const CalendarViewer = () => {
             <Text style={styles.sectionTitle}>Upcoming Events</Text>
             
             {events.map(event => {
-              const eventIsToday = isToday(event.event_date);
-              const eventIsUpcoming = isUpcoming(event.event_date);
+              const eventIsToday = isToday(event.event_start_date);
+              const eventIsUpcoming = isUpcoming(event.event_start_date);
               
               return (
                 <View
@@ -535,7 +537,10 @@ const CalendarViewer = () => {
                   <View style={styles.eventContent}>
                     <Text style={styles.eventTitle}>{event.event_name}</Text>
                     <Text style={styles.eventDate}>
-                      {formatDate(event.event_date)}
+                      {formatDate(event.event_start_date)}
+                      {event.event_end_date && event.event_end_date !== event.event_start_date
+                        ? ` - ${formatDate(event.event_end_date)}`
+                        : ''}
                       {eventIsToday && ' (Today)'}
                     </Text>
                     {event.event_description && (
@@ -560,16 +565,14 @@ const CalendarViewer = () => {
             {exams.map(exam => (
               <View key={exam.id} style={styles.examItem}>
                 <View style={styles.examHeader}>
-                  <Text style={styles.examTitle}>Examinations</Text>
+                  <Text style={styles.examTitle}>{exam.exam_name}</Text>
                   <Text style={styles.examType}>{exam.exam_type}</Text>
                 </View>
-                
                 <Text style={styles.examDate}>
-                  {formatDate(exam.exam_start_date)} - {formatDate(exam.exam_end_date)}
+                  {formatDate(exam.start_date)} - {formatDate(exam.end_date)}
                 </Text>
-                
-                {exam.exam_description && (
-                  <Text style={styles.eventDescription}>{exam.exam_description}</Text>
+                {exam.notes && (
+                  <Text style={styles.eventDescription}>{exam.notes}</Text>
                 )}
               </View>
             ))}

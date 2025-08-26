@@ -9,11 +9,15 @@ import {
   Alert,
   Modal,
   Platform,
+  Dimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../../ThemeContext';
 import supabase from '../../../supabase';
+
+const screenWidth = Dimensions.get('window').width;
+const modalContentWidth = Math.min(screenWidth - 40, 500);
 
 const CalendarManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -339,6 +343,8 @@ const CalendarManagement = ({ navigation }) => {
       borderRadius: 12,
       padding: 20,
       maxHeight: '90%',
+      width: modalContentWidth,
+      alignSelf: 'center',
     },
     modalHeader: {
       flexDirection: 'row',

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text, Platform } from 'react-native';
+import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text, Platform, Image } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Dashboard from './Dashboard';
@@ -39,6 +39,7 @@ const MainTabs = ({ navigation }) => {
   const [userInfo, setUserInfo] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [webTabIndex, setWebTabIndex] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState(null);
   const hamburgerTimerRef = useRef(null);
   const chatIconTimerRef = useRef(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -48,6 +49,17 @@ const MainTabs = ({ navigation }) => {
 
   useEffect(() => {
     checkUserInfo();
+    // Fetch avatar URL from user metadata
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.user_metadata?.avatar_url) {
+          setAvatarUrl(user.user_metadata.avatar_url);
+        }
+      } catch (e) {
+        // ignore
+      }
+    })();
   }, []);
 
   const checkUserInfo = async () => {
@@ -158,7 +170,7 @@ const MainTabs = ({ navigation }) => {
           onPress: async () => {
             await supabase.auth.signOut();
             if (Platform.OS === 'web') {
-              window.location.reload();
+              window.location.href = '/'; // Redirect to root instead of reload
             } else {
               navigation.replace('SignIn');
             }
@@ -288,7 +300,7 @@ const MainTabs = ({ navigation }) => {
       const confirmed = window.confirm('Are you sure you want to sign out?');
       if (confirmed) {
         await supabase.auth.signOut();
-        window.location.reload();
+        window.location.href = '/'; // Redirect to root instead of reload
       }
     };
 
@@ -305,8 +317,24 @@ const MainTabs = ({ navigation }) => {
         display: 'flex',
       }}>
         {/* User Info */}
-        <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee' }}>
-          <Icon name="account-circle" size={48} color={isDarkMode ? "#0984e3" : "#037f8c"} />
+        <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee', alignItems: 'center' }}>
+          {avatarUrl ? (
+            <Image
+              source={{ uri: avatarUrl }}
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                borderWidth: 3,
+                borderColor: isDarkMode ? '#0984e3' : '#037f8c',
+                marginBottom: 8,
+                backgroundColor: '#eee',
+              }}
+              onError={() => setAvatarUrl(null)}
+            />
+          ) : (
+            <Icon name="account-circle" size={64} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginBottom: 8 }} />
+          )}
           <Text style={{ color: isDarkMode ? '#fff' : '#000', fontWeight: 'bold', marginTop: 6 }}>
             {userInfo?.name || 'Teacher'}
           </Text>
@@ -446,11 +474,28 @@ const MainTabs = ({ navigation }) => {
             {/* User Info Header */}
             <View style={styles.modalHeader}>
               <View style={styles.userInfo}>
-                <Icon
-                  name="account-circle"
-                  size={32}
-                  color={isDarkMode ? "#0984e3" : "#037f8c"}
-                />
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 24,
+                      borderWidth: 2,
+                      borderColor: isDarkMode ? '#0984e3' : '#037f8c',
+                      marginBottom: 8,
+                      backgroundColor: '#eee',
+                    }}
+                    onError={() => setAvatarUrl(null)}
+                  />
+                ) : (
+                  <Icon
+                    name="account-circle"
+                    size={48}
+                    color={isDarkMode ? "#0984e3" : "#037f8c"}
+                    style={{ marginBottom: 8 }}
+                  />
+                )}
                 <Text style={styles.userName}>
                   {userInfo?.name || 'Teacher'}
                 </Text>

@@ -117,12 +117,13 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
   const fetchTermEvents = async () => {
     try {
       setLoading(true);
-      
+
+      // Use event_start_date for ordering
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', selectedTerm.id)
-        .order('event_date', { ascending: true });
+        .order('event_start_date', { ascending: true });
 
       if (error) {
         console.error('Error fetching term events:', error);
@@ -162,7 +163,7 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
 
   const renderTermEvent = ({ item }) => {
     const eventColor = item.event_color || '#6b7280';
-    
+
     return (
       <View style={[styles.eventCard, { borderLeftColor: eventColor }]}>
         <View style={styles.eventHeader}>
@@ -178,7 +179,10 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
               style={styles.eventDetailIcon}
             />
             <Text style={styles.eventDetailText}>
-              {formatDate(item.event_date)}
+              {formatDate(item.event_start_date)}
+              {item.event_end_date && item.event_end_date !== item.event_start_date
+                ? ` - ${formatDate(item.event_end_date)}`
+                : ''}
             </Text>
           </View>
 

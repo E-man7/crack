@@ -1,4 +1,4 @@
-import { View, StyleSheet, ActivityIndicator, Image, Text, useColorScheme, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Image, Text, useColorScheme, TouchableOpacity, ScrollView, Alert, Modal, FlatList, TextInput, Dimensions } from 'react-native';
 import React, { useState, useEffect } from 'react';
 import { Chat } from '@flyerhq/react-native-chat-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,39 +35,6 @@ const colors = {
   },
 };
 
-// Educational templates for common teaching scenarios
-const EDUCATIONAL_TEMPLATES = [
-  {
-    title: "Lesson Planning",
-    description: "Create structured lesson plans",
-    prompt: "As a teacher, I need help creating a lesson plan for [subject] on [topic] for [grade level] students. Please include learning objectives, activities, and assessment methods.",
-    variables: ['subject', 'topic', 'grade level']
-  },
-  {
-    title: "Classroom Management", 
-    description: "Behavior strategies and tips",
-    prompt: "I'm having trouble with [specific behavior issue] in my [grade level] classroom. Can you suggest some evidence-based strategies to address this?",
-    variables: ['specific behavior issue', 'grade level']
-  },
-  {
-    title: "Parent Communication",
-    description: "Professional communication advice", 
-    prompt: "I need to communicate with parents about [student issue/achievement]. How should I approach this conversation professionally and constructively?",
-    variables: ['student issue/achievement']
-  },
-  {
-    title: "Assessment Design",
-    description: "Create effective assessments",
-    prompt: "Help me design an assessment for [subject] covering [topic] that's appropriate for [grade level] students and aligns with [learning objectives].",
-    variables: ['subject', 'topic', 'grade level', 'learning objectives']
-  },
-  {
-    title: "Differentiation",
-    description: "Support diverse learners",
-    prompt: "I have students with diverse learning needs in my [subject] class. How can I differentiate instruction for [specific learning differences]?",
-    variables: ['subject', 'specific learning differences']
-  }
-];
 
 const SUGGESTIONS = [
   { icon: '📚', text: 'Create a lesson plan for my subject', template: 'lessonPlanning' },
@@ -105,9 +72,11 @@ function groupMessagesByDate(messages) {
   return groups;
 }
 
+const windowWidth = Dimensions.get('window').width;
+
 const ChatScreen = () => {
-  const [messages, setMessages] = useState([]);
-  const [conversationHistory, setConversationHistory] = useState([]);
+  const [conversations, setConversations] = useState([]); // [{id, title, createdAt, messages: []}]
+  const [currentConversationId, setCurrentConversationId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -115,52 +84,138 @@ const ChatScreen = () => {
   const [showQuickReplies, setShowQuickReplies] = useState(false);
   const [showTemplateSuggestions, setShowTemplateSuggestions] = useState(true);
   const [messageReactions, setMessageReactions] = useState({});
+  const [sidebarVisible, setSidebarVisible] = useState(false);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const scheme = useColorScheme();
   const { isDarkMode } = useTheme();
   const theme = colors[isDarkMode ? 'dark' : 'light'];
 
+  // Always use dark theme overrides
+  const sidebarBg = '#18181b'; // sidebar background
+  const chatBg = '#18181b';    // main background (darker)
+  const inputBoxBg = '#23232a'; // input box dark
+  const textColor = '#fff';    // all text white
+  const secondaryTextColor = '#aaa';
+
+  // Add inputValue state for the input box
+  const [inputValue, setInputValue] = useState('');
+
+  // Generate suggestions from chat history (last 5 unique user messages, most recent first)
+  const historySuggestions = React.useMemo(() => {
+    const userMessages = [];
+    conversations.forEach(conv => {
+      if (Array.isArray(conv.messages)) {
+        conv.messages.forEach(msg => {
+          if (
+            msg.author &&
+            msg.author.id === '1' &&
+            msg.text &&
+            msg.text.trim() !== '' &&
+            !userMessages.includes(msg.text.trim())
+          ) {
+            userMessages.push(msg.text.trim());
+          }
+        });
+      }
+    });
+    // Get last 5 unique user messages, most recent first
+    return userMessages.slice(-5).reverse().map((text, i) => ({
+      icon: '💬',
+      text,
+      fromHistory: true,
+      key: `history-${i}`,
+    }));
+  }, [conversations]);
+
   useEffect(() => {
-    loadConversationHistory();
-    initializeChat();
+    loadConversations();
   }, []);
 
-  const loadConversationHistory = async () => {
+  // Load all conversations from AsyncStorage
+  const loadConversations = async () => {
     try {
-      const stored = await AsyncStorage.getItem('chatHistory');
+      const stored = await AsyncStorage.getItem('conversations');
       if (stored) {
-        const history = JSON.parse(stored);
-        setConversationHistory(history);
-        if (history.length > 0) {
-          setMessages(history.slice(0, 10)); // Load last 10 messages
+        const convs = JSON.parse(stored);
+        setConversations(convs);
+        if (convs.length > 0) {
+          setCurrentConversationId(convs[0].id);
         }
+      } else {
+        // If no conversations, create a default one
+        const newConv = createNewConversation();
+        setConversations([newConv]);
+        setCurrentConversationId(newConv.id);
+        await AsyncStorage.setItem('conversations', JSON.stringify([newConv]));
       }
     } catch (error) {
-      console.error('Error loading conversation history:', error);
+      console.error('Error loading conversations:', error);
     }
-  };
-
-  const saveConversationHistory = async (newMessages) => {
-    try {
-      const updatedHistory = [...newMessages, ...conversationHistory].slice(0, 100); // Keep last 100 messages
-      setConversationHistory(updatedHistory);
-      await AsyncStorage.setItem('chatHistory', JSON.stringify(updatedHistory));
-    } catch (error) {
-      console.error('Error saving conversation history:', error);
-    }
-  };
-
-  const initializeChat = () => {
-    const welcomeMessage = {
-      id: '1',
-      text: `Hello! I'm your AI teaching assistant. I'm here to help you with lesson planning, classroom management, student assessment, and any other educational challenges you might face. How can I assist you today?`,
-      type: 'text',
-      author: { id: '2', firstName: 'AI', lastName: 'Assistant' },
-      createdAt: Date.now(),
-    };
-    setMessages([welcomeMessage]);
     setLoading(false);
+  };
+
+  // Save all conversations to AsyncStorage, only if not empty, and set preview title
+  const saveConversations = async (updatedConvs) => {
+    // Filter out conversations with no real messages (only allow if at least one user or assistant message)
+    const filtered = updatedConvs.filter(conv =>
+      Array.isArray(conv.messages) &&
+      conv.messages.length > 0 &&
+      conv.messages.some(msg => msg.text && msg.text.trim() !== '')
+    ).map(conv => {
+      // Set title as preview: first non-empty message text, truncated
+      const previewMsg = conv.messages.find(msg => msg.text && msg.text.trim() !== '');
+      let preview = previewMsg ? previewMsg.text.trim() : 'New Conversation';
+      if (preview.length > 40) preview = preview.slice(0, 40) + '...';
+      return { ...conv, title: preview };
+    });
+    setConversations(filtered);
+    await AsyncStorage.setItem('conversations', JSON.stringify(filtered));
+  };
+
+  // Create a new conversation object
+  const createNewConversation = () => ({
+    id: uuidv4(),
+    title: 'New Conversation',
+    createdAt: Date.now(),
+    messages: [
+      {
+        id: uuidv4(),
+        text: 'Hello, how may I assist you?',
+        type: 'text',
+        author: { id: '2', firstName: 'AI', lastName: 'Assistant' },
+        createdAt: Date.now(),
+      }
+    ]
+  });
+
+  // Get current conversation object
+  const currentConversation = conversations.find(c => c.id === currentConversationId) || createNewConversation();
+  const messages = currentConversation.messages || [];
+
+  // Start a new conversation
+  const handleStartNewConversation = async () => {
+    const newConv = createNewConversation();
+    const updatedConvs = [newConv, ...conversations];
+    setCurrentConversationId(newConv.id);
+    await saveConversations(updatedConvs);
+    setSidebarVisible(false);
+  };
+
+  // Switch to a conversation
+  const handleSelectConversation = (convId) => {
+    setCurrentConversationId(convId);
+    setSidebarVisible(false);
+  };
+
+  // Update messages in the current conversation
+  const updateCurrentConversationMessages = async (newMessages) => {
+    const updatedConvs = conversations.map(conv =>
+      conv.id === currentConversationId
+        ? { ...conv, messages: newMessages }
+        : conv
+    );
+    await saveConversations(updatedConvs);
   };
 
   const getContextualSystemPrompt = () => {
@@ -186,18 +241,17 @@ const ChatScreen = () => {
       return;
     }
 
-    // Add user message
     const userMessage = {
-      id: Math.random().toString(),
+      id: uuidv4(),
       text: message.text,
       type: 'text',
       author: { id: '1', firstName: 'You' },
       createdAt: Date.now(),
     };
-    setMessages(prev => [userMessage, ...prev]);
+    const newMessages = [userMessage, ...messages];
+    await updateCurrentConversationMessages(newMessages);
 
     try {
-      // Build conversation context from recent messages
       const recentMessages = [userMessage, ...messages.slice(0, 5)].reverse();
       const contextMessages = recentMessages.map(msg => ({
         role: msg.author.id === '1' ? 'user' : 'assistant',
@@ -231,44 +285,34 @@ const ChatScreen = () => {
       const data = await response.json();
       const botResponse = data?.choices?.[0]?.message?.content || "Sorry, I couldn't process your request.";
 
-      // Add bot response with typing delay for realism
-      setTimeout(() => {
+      setTimeout(async () => {
         const botMessage = {
-          id: Math.random().toString(),
+          id: uuidv4(),
           text: botResponse,
           type: 'text',
           author: { id: '2', firstName: 'AI', lastName: 'Assistant' },
           createdAt: Date.now(),
         };
-        setMessages(prev => {
-          const newMessages = [botMessage, ...prev];
-          saveConversationHistory(newMessages);
-          return newMessages;
-        });
+        const updatedMessages = [botMessage, ...newMessages];
+        await updateCurrentConversationMessages(updatedMessages);
         setIsTyping(false);
         setShowQuickReplies(true);
-      }, 1000 + Math.random() * 2000); // Random typing time between 1-3 seconds
+      }, 1000 + Math.random() * 2000);
 
     } catch (error) {
       const errorMessage = {
-        id: Math.random().toString(),
+        id: uuidv4(),
         text: error.message || 'Failed to get response. Please try again.',
         type: 'text',
         author: { id: '2', firstName: 'AI', lastName: 'Assistant' },
         createdAt: Date.now(),
       };
-      setMessages(prev => [errorMessage, ...prev]);
+      const updatedMessages = [errorMessage, ...newMessages];
+      await updateCurrentConversationMessages(updatedMessages);
       setIsTyping(false);
     } finally {
       setIsSending(false);
     }
-  };
-
-  const handleMessageReaction = (messageId, reaction) => {
-    setMessageReactions(prev => ({
-      ...prev,
-      [messageId]: reaction
-    }));
   };
 
   const exportConversation = async () => {
@@ -306,8 +350,8 @@ const ChatScreen = () => {
           onPress: async () => {
             try {
               await AsyncStorage.removeItem('chatHistory');
-              setConversationHistory([]);
-              initializeChat();
+              setConversations([]);
+              // initializeChat();
             } catch (error) {
               console.error('Error clearing history:', error);
             }
@@ -341,7 +385,7 @@ const ChatScreen = () => {
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {QUICK_REPLIES.map((reply, index) => (
             <TouchableOpacity
-              key={index}
+              key={reply + '-' + index}
               style={[styles.quickReply, { backgroundColor: theme.suggestion }]}
               onPress={() => {
                 handleSendPress({ text: reply, type: 'text' });
@@ -355,27 +399,6 @@ const ChatScreen = () => {
     );
   };
 
-  const renderMessageReactions = (messageId) => {
-    const reaction = messageReactions[messageId];
-    
-    return (
-      <View style={styles.reactionContainer}>
-        <TouchableOpacity
-          style={[styles.reactionButton, reaction === 'helpful' && { backgroundColor: theme.positive }]}
-          onPress={() => handleMessageReaction(messageId, reaction === 'helpful' ? null : 'helpful')}
-        >
-          <Text style={styles.reactionEmoji}>👍</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.reactionButton, reaction === 'not_helpful' && { backgroundColor: theme.negative }]}
-          onPress={() => handleMessageReaction(messageId, reaction === 'not_helpful' ? null : 'not_helpful')}
-        >
-          <Text style={styles.reactionEmoji}>👎</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
   const renderDayHeader = ({ date }) => (
     <View style={[styles.dayHeader, { backgroundColor: theme.dayHeader }]}>
       <Text style={[styles.dayHeaderText, { color: theme.text }]}>
@@ -384,36 +407,127 @@ const ChatScreen = () => {
     </View>
   );
 
+  const renderSidebar = () => (
+    <Modal
+      visible={sidebarVisible}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={() => setSidebarVisible(false)}
+    >
+      <TouchableOpacity
+        style={styles.sidebarOverlay}
+        activeOpacity={1}
+        onPress={() => setSidebarVisible(false)}
+      >
+        <View style={[styles.sidebar, { backgroundColor: sidebarBg }]}>
+          <Text style={[styles.sidebarTitle, { color: textColor }]}>Conversations</Text>
+          <TouchableOpacity style={styles.sidebarNewButton} onPress={handleStartNewConversation}>
+            <Text style={{ color: colors.dark.primary, fontWeight: 'bold' }}>+ New Conversation</Text>
+          </TouchableOpacity>
+          <ScrollView>
+            {conversations.map(conv => (
+              <View
+                key={conv.id}
+                style={[
+                  styles.sidebarItem,
+                  conv.id === currentConversationId && { backgroundColor: '#23232a' }
+                ]}
+              >
+                <TouchableOpacity
+                  style={{ flex: 1 }}
+                  onPress={() => handleSelectConversation(conv.id)}
+                >
+                  <Text style={{ color: textColor, fontWeight: conv.id === currentConversationId ? 'bold' : 'normal' }}>
+                    {conv.title}
+                  </Text>
+                  <Text style={{ color: secondaryTextColor, fontSize: 12 }}>
+                    {new Date(conv.createdAt).toLocaleString()}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.sidebarDeleteButton}
+                  onPress={() => {
+                    Alert.alert(
+                      'Delete Conversation',
+                      'Are you sure you want to delete this conversation?',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Delete',
+                          style: 'destructive',
+                          onPress: async () => {
+                            const updatedConvs = conversations.filter(c => c.id !== conv.id);
+                            let nextConvId = currentConversationId;
+                            if (conv.id === currentConversationId) {
+                              nextConvId = updatedConvs.length > 0 ? updatedConvs[0].id : null;
+                            }
+                            setCurrentConversationId(nextConvId);
+                            setConversations(updatedConvs);
+                            await AsyncStorage.setItem('conversations', JSON.stringify(updatedConvs));
+                          }
+                        }
+                      ]
+                    );
+                  }}
+                >
+                  <Text style={{ color: colors.dark.negative, fontWeight: 'bold', fontSize: 16 }}>🗑️</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+          <TouchableOpacity style={styles.sidebarCloseButton} onPress={() => setSidebarVisible(false)}>
+            <Text style={{ color: colors.dark.primary, fontWeight: 'bold' }}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+
   if (loading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }]}>
-        <ActivityIndicator size="large" color={theme.primary} />
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: chatBg }]}>
+        <ActivityIndicator size="large" color={colors.dark.primary} />
       </View>
     );
   }
 
   if (!started) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background, paddingBottom: insets.bottom }]}>
+      <View style={[styles.container, { backgroundColor: chatBg, paddingBottom: insets.bottom }]}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
           <Image
             source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
             style={styles.logo}
             resizeMode="contain"
           />
-          <Text style={[styles.title, { color: theme.text }]}>How can I assist you today</Text>
-          <View style={styles.suggestionsContainer}>
-            {SUGGESTIONS.map((s, i) => (
+          <Text style={[styles.title, { color: textColor }]}>How can I assist you today</Text>
+          {/* Suggestions in a grid (wrap) */}
+          <View style={styles.suggestionsGrid}>
+            {/* Show history-based suggestions first, then default SUGGESTIONS */}
+            {historySuggestions.map((s, i) => (
               <TouchableOpacity
-                key={i}
-                style={[styles.suggestion, { backgroundColor: theme.suggestion }]}
+                key={s.key}
+                style={[styles.suggestion, { backgroundColor: '#23232a' }]}
                 onPress={() => {
                   setStarted(true);
                   handleSendPress({ text: s.text, type: 'text' });
                 }}
               >
                 <Text style={styles.suggestionIcon}>{s.icon}</Text>
-                <Text style={[styles.suggestionText, { color: theme.text }]}>{s.text}</Text>
+                <Text style={[styles.suggestionText, { color: textColor }]}>{s.text}</Text>
+              </TouchableOpacity>
+            ))}
+            {SUGGESTIONS.map((s, i) => (
+              <TouchableOpacity
+                key={s.text + '-' + i}
+                style={[styles.suggestion, { backgroundColor: '#23232a' }]}
+                onPress={() => {
+                  setStarted(true);
+                  handleSendPress({ text: s.text, type: 'text' });
+                }}
+              >
+                <Text style={styles.suggestionIcon}>{s.icon}</Text>
+                <Text style={[styles.suggestionText, { color: textColor }]}>{s.text}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -429,85 +543,78 @@ const ChatScreen = () => {
   }
 
   // Group messages by date for rendering
-  const groupedMessages = groupMessagesByDate(messages);
+  const groupedMessages = groupMessagesByDate([...messages].reverse());
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background, paddingBottom: insets.bottom }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.card }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Text style={[styles.backButtonText, { color: theme.primary }]}>←</Text>
+    <View style={[styles.container, { backgroundColor: chatBg, paddingBottom: insets.bottom }]}>
+      {/* Sidebar */}
+      {renderSidebar()}
+
+      {/* Header with sidebar toggle and plus button */}
+      <View style={[styles.header, { backgroundColor: chatBg, borderBottomColor: '#23232a' }]}>
+        <TouchableOpacity style={styles.headerButton} onPress={() => setSidebarVisible(true)}>
+          <Text style={[styles.headerButtonText, { color: colors.dark.primary }]}>☰</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Teaching Assistant</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity onPress={exportConversation} style={styles.headerButton}>
-            <Text style={[styles.headerButtonText, { color: theme.primary }]}>Export</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={clearConversationHistory} style={styles.headerButton}>
-            <Text style={[styles.headerButtonText, { color: theme.primary }]}>Clear</Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={[styles.headerTitle, { color: textColor }]}>
+          {currentConversation.title || 'Chat'}
+        </Text>
+        {/* Plus button for new chat */}
+        <TouchableOpacity style={styles.headerButton} onPress={handleStartNewConversation}>
+          <Text style={[styles.headerButtonText, { color: colors.dark.primary, fontSize: 28 }]}>＋</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Template Suggestions */}
-      {showTemplateSuggestions && (
-        <View style={[styles.templateSuggestionsContainer, { backgroundColor: theme.card }]}>
-          <Text style={[styles.suggestionsTitle, { color: theme.text }]}>Choose a topic:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {EDUCATIONAL_TEMPLATES.map((template, index) => (
-              <TouchableOpacity
-                key={index}
-                style={[styles.suggestionButton, { backgroundColor: theme.suggestion }]}
-                onPress={() => {
-                  handleSendPress({ text: template.prompt, type: 'text' });
-                  setShowTemplateSuggestions(false);
-                }}
-              >
-                <Text style={[styles.suggestionTitle, { color: theme.text }]}>{template.title}</Text>
-                <Text style={[styles.suggestionDescription, { color: theme.textSecondary }]}>
-                  {template.description}
-                </Text>
-              </TouchableOpacity>
+      {/* Chat messages list */}
+      <FlatList
+        data={groupedMessages}
+        keyExtractor={item => item.date.toString()}
+        renderItem={({ item }) => (
+          <View style={styles.dateGroup}>
+            {renderDayHeader({ date: item.date })}
+            {item.data.map(msg => (
+              <View key={msg.id} style={styles.messageContainer}>
+                <View style={[styles.messageBubble, msg.author.id === '1' ? styles.userMessage : styles.aiMessage]}>
+                  <Text style={[styles.messageText, { color: '#fff' }]}>{msg.text}</Text>
+                </View>
+                {/* Removed time and reactions */}
+              </View>
             ))}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Chat */}
-      <Chat
-        messages={messages}
-        onSendPress={handleSendPress}
-        user={{ id: '1', firstName: 'User' }}
-        bubbleStyle={{
-          user: {
-            backgroundColor: theme.primary,
-            margin: 8,
-            padding: 12,
-            borderRadius: 16,
-            borderBottomRightRadius: 4,
-          },
-          other: {
-            backgroundColor: theme.card,
-            margin: 8,
-            padding: 12,
-            borderRadius: 16,
-            borderBottomLeftRadius: 4,
-          },
-        }}
-        renderDayHeader={renderDayHeader}
-        customMessageBuilder={(message, messagePosition, messageFlow) => (
-          <View>
-            <Text style={[styles.messageText, { color: theme.text }]}>{message.text}</Text>
-            {message.author.id !== '1' && renderMessageReactions(message.id)}
           </View>
         )}
+        contentContainerStyle={{ paddingBottom: insets.bottom }}
+        style={styles.messagesList}
+        inverted={false}
       />
 
-      {/* Typing Indicator */}
+      {/* Typing indicator */}
       {renderTypingIndicator()}
 
-      {/* Quick Replies */}
+      {/* Quick replies */}
       {renderQuickReplies()}
+
+      {/* Input box */}
+      <View style={[styles.inputContainer, { backgroundColor: inputBoxBg, borderTopColor: '#23232a' }]}>
+        <TextInput
+          style={[styles.input, { color: '#fff' }]}
+          placeholder="Type your message..."
+          placeholderTextColor={secondaryTextColor}
+          value={inputValue}
+          onChangeText={setInputValue}
+          onSubmitEditing={() => {
+            handleSendPress({ text: inputValue, type: 'text' });
+            setInputValue('');
+          }}
+        />
+        <TouchableOpacity
+          style={styles.sendButton}
+          onPress={() => {
+            handleSendPress({ text: inputValue, type: 'text' });
+            setInputValue('');
+          }}
+        >
+          <Text style={styles.sendButtonText}>Send</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
@@ -519,175 +626,243 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: Math.max(8, windowWidth * 0.025),
+    paddingHorizontal: Math.max(10, windowWidth * 0.04),
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
   },
-  backButton: {
-    padding: 8,
+  headerButton: {
+    padding: Math.max(8, windowWidth * 0.02),
   },
-  backButtonText: {
+  headerButtonText: {
     fontSize: 24,
     fontWeight: 'bold',
   },
   headerTitle: {
     flex: 1,
     fontSize: 18,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
-  headerActions: {
-    flexDirection: 'row',
-  },
-  headerButton: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  headerButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontWeight: 'bold',
+    textAlign: 'center',
   },
   logo: {
-    width: 100,
-    height: 100,
-    marginBottom: 24,
-    marginTop: 40,
+    width: Math.max(80, windowWidth * 0.3),
+    height: Math.max(80, windowWidth * 0.3),
+    marginBottom: Math.max(12, windowWidth * 0.04),
   },
   title: {
     fontSize: 22,
-    fontWeight: '600',
-    marginBottom: 20,
-    textAlign: 'center',
+    fontWeight: 'bold',
+    marginBottom: Math.max(8, windowWidth * 0.025),
   },
-  suggestionsContainer: {
+  suggestionsGrid: {
+    width: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    marginBottom: 24,
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  templateSuggestionsContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  suggestionsTitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    marginBottom: 8,
-  },
-  suggestionButton: {
-    padding: 12,
-    marginRight: 8,
-    borderRadius: 8,
-    minWidth: 120,
-  },
-  suggestionTitle: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  suggestionDescription: {
-    fontSize: 12,
+    marginBottom: Math.max(12, windowWidth * 0.03),
   },
   suggestion: {
+    width: '42%',
+    margin: '2%',
+    padding: Math.max(8, windowWidth * 0.025),
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 18,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    margin: 4,
-    elevation: 1,
-    flex: 1,
-    maxWidth: '45%',
   },
   suggestionIcon: {
-    fontSize: 18,
-    marginRight: 6,
+    fontSize: 20,
+    marginRight: Math.max(6, windowWidth * 0.015),
   },
   suggestionText: {
-    fontSize: 15,
+    fontSize: 14,
+    flex: 1,
   },
   startButton: {
-    backgroundColor: '#3b82f6',
-    borderRadius: 20,
-    paddingVertical: 10,
-    paddingHorizontal: 32,
-    marginTop: 10,
-    alignSelf: 'center',
+    backgroundColor: colors.dark.primary,
+    borderRadius: 10,
+    paddingVertical: Math.max(8, windowWidth * 0.025),
+    paddingHorizontal: Math.max(18, windowWidth * 0.06),
+    alignItems: 'center',
+    marginTop: Math.max(6, windowWidth * 0.02),
   },
   startButtonText: {
     color: '#fff',
-    fontWeight: 'bold',
     fontSize: 16,
+    fontWeight: 'bold',
   },
-  dayHeader: {
-    alignSelf: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    marginVertical: 8,
+  messagesList: {
+    flex: 1,
+    width: '100%',
   },
-  dayHeaderText: {
-    fontSize: 13,
-    fontWeight: '500',
+  dateGroup: {
+    width: '100%',
+    marginBottom: Math.max(8, windowWidth * 0.02),
+  },
+  messageContainer: {
+    marginBottom: Math.max(4, windowWidth * 0.012),
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  messageBubble: {
+    maxWidth: '80%',
+    padding: Math.max(8, windowWidth * 0.025),
+    borderRadius: 15,
+    marginVertical: Math.max(1, windowWidth * 0.005),
+  },
+  userMessage: {
+    backgroundColor: colors.dark.primary,
+    alignSelf: 'flex-end',
+  },
+  aiMessage: {
+    backgroundColor: '#333',
+    alignSelf: 'flex-start',
+  },
+  messageText: {
+    fontSize: 16,
+    color: '#fff',
   },
   typingContainer: {
+    padding: Math.max(8, windowWidth * 0.025),
+    borderRadius: 10,
+    marginVertical: Math.max(3, windowWidth * 0.01),
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
   },
   typingText: {
-    fontSize: 14,
-    marginRight: 8,
+    fontSize: 16,
+    marginRight: Math.max(4, windowWidth * 0.01),
   },
   typingDots: {
     flexDirection: 'row',
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginHorizontal: 2,
+    width: Math.max(6, windowWidth * 0.02),
+    height: Math.max(6, windowWidth * 0.02),
+    borderRadius: Math.max(3, windowWidth * 0.01),
+    marginHorizontal: Math.max(1, windowWidth * 0.005),
   },
   quickRepliesContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    padding: Math.max(8, windowWidth * 0.025),
+    borderRadius: 10,
+    marginVertical: Math.max(3, windowWidth * 0.01),
+    backgroundColor: '#23232a',
   },
   quickRepliesTitle: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 8,
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: Math.max(3, windowWidth * 0.01),
   },
   quickReply: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginRight: 8,
-    borderRadius: 16,
+    paddingVertical: Math.max(8, windowWidth * 0.02),
+    paddingHorizontal: Math.max(12, windowWidth * 0.03),
+    borderRadius: 10,
+    marginRight: Math.max(8, windowWidth * 0.02),
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   quickReplyText: {
-    fontSize: 12,
+    fontSize: 16,
   },
-  reactionContainer: {
+  dayHeader: {
+    paddingVertical: Math.max(4, windowWidth * 0.012),
+    paddingHorizontal: Math.max(8, windowWidth * 0.02),
+    borderRadius: 10,
+    marginVertical: Math.max(8, windowWidth * 0.02),
+  },
+  dayHeaderText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  sidebarOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+  },
+  sidebar: {
+    width: Math.min(windowWidth * 0.85, 400),
+    height: '100%',
+    padding: Math.max(14, windowWidth * 0.04),
+    borderTopRightRadius: 30,
+    borderBottomRightRadius: 30,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: -2,
+      height: 0,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  sidebarTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: Math.max(14, windowWidth * 0.04),
+  },
+  sidebarNewButton: {
+    backgroundColor: colors.dark.primary,
+    borderRadius: 10,
+    paddingVertical: Math.max(8, windowWidth * 0.02),
+    paddingHorizontal: Math.max(12, windowWidth * 0.03),
+    alignItems: 'center',
+    marginBottom: Math.max(10, windowWidth * 0.025),
+  },
+  sidebarItem: {
+    paddingVertical: Math.max(12, windowWidth * 0.03),
+    paddingHorizontal: Math.max(8, windowWidth * 0.02),
+    borderRadius: 10,
+    marginBottom: Math.max(8, windowWidth * 0.02),
+  },
+  sidebarDeleteButton: {
+    padding: Math.max(8, windowWidth * 0.02),
+  },
+  sidebarCloseButton: {
+    marginTop: Math.max(14, windowWidth * 0.04),
+    alignItems: 'center',
+  },
+  inputContainer: {
     flexDirection: 'row',
-    marginTop: 4,
+    alignItems: 'center',
+    padding: Math.max(8, windowWidth * 0.02),
+    borderTopWidth: 1,
   },
-  reactionButton: {
-    padding: 4,
-    marginRight: 4,
-    borderRadius: 12,
+  input: {
+    flex: 1,
+    padding: Math.max(8, windowWidth * 0.02),
+    borderRadius: 10,
+    marginRight: Math.max(8, windowWidth * 0.02),
+    backgroundColor: '#23232a',
+    color: '#fff',
   },
-  reactionEmoji: {
+  sendButton: {
+    backgroundColor: colors.dark.primary,
+    borderRadius: 10,
+    paddingVertical: Math.max(8, windowWidth * 0.02),
+    paddingHorizontal: Math.max(12, windowWidth * 0.03),
+    alignItems: 'center',
+  },
+  sendButtonText: {
+    color: '#fff',
     fontSize: 16,
+    fontWeight: 'bold',
   },
-  messageText: {
-    fontSize: 16,
-    lineHeight: 22,
+  newChatButton: {
+    backgroundColor: colors.dark.primary,
+    borderRadius: 10,
+    paddingVertical: Math.max(6, windowWidth * 0.015),
+    paddingHorizontal: Math.max(14, windowWidth * 0.04),
+    alignItems: 'center',
+    marginTop: Math.max(8, windowWidth * 0.02),
+  },
+  newChatButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
 });
+
+function uuidv4() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
 
 export default ChatScreen;

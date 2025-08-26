@@ -3,6 +3,10 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, FlatList, Modal, 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
 
+// Add this to access env variables if needed elsewhere
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
 const TransportManagement = () => {
   const [selectedTab, setSelectedTab] = useState('routes');
 
@@ -22,6 +26,9 @@ const TransportManagement = () => {
   const [studentLoading, setStudentLoading] = useState(false);
   const [routeSearch, setRouteSearch] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
+  const [studentBoarded, setStudentBoarded] = useState({});
+  const [studentAlighted, setStudentAlighted] = useState({});
+  const [routeCompleted, setRouteCompleted] = useState(false);
 
   useEffect(() => {
     if (selectedTab === 'routes') fetchData();
@@ -135,18 +142,19 @@ const TransportManagement = () => {
 
   const handleAssignStudent = async (student) => {
     const { error } = await supabase
-      .from('students')
-      .update({ route_id: selectedRoute.id })
-      .eq('id', student.id);
+      .from('student_route_status')
+      .insert([{ student_adm_no: student.adm_no, route_id: selectedRoute.id, status: 'pending' }]);
     if (error) Alert.alert('Error', error.message);
     else openStudentModal(selectedRoute); // Refresh
   };
 
   const handleRemoveStudent = async (student) => {
+    // Remove from student_route_status
     const { error } = await supabase
-      .from('students')
-      .update({ route_id: null, drop_off_point: null })
-      .eq('id', student.id);
+      .from('student_route_status')
+      .delete()
+      .eq('student_adm_no', student.adm_no)
+      .eq('route_id', selectedRoute.id);
     if (error) Alert.alert('Error', error.message);
     else openStudentModal(selectedRoute); // Refresh
   };
@@ -166,6 +174,40 @@ const TransportManagement = () => {
     }
     setStudentLoading(false);
     Alert.alert('Saved', 'Drop-off points updated.');
+  };
+
+  const handleMarkBoarded = async (student) => {
+    const { error } = await supabase
+      .from('student_route_status')
+      .update({ boarded: true, boarded_at: new Date().toISOString(), status: 'onboard' })
+      .eq('student_adm_no', student.adm_no)
+      .eq('route_id', selectedRoute.id);
+    if (error) Alert.alert('Error', error.message);
+    else openStudentModal(selectedRoute);
+  };
+
+  const handleMarkAlighted = async (student) => {
+    const { error } = await supabase
+      .from('student_route_status')
+      .update({ alighted: true, alighted_at: new Date().toISOString(), status: 'completed' })
+      .eq('student_adm_no', student.adm_no)
+      .eq('route_id', selectedRoute.id);
+    if (error) Alert.alert('Error', error.message);
+    else openStudentModal(selectedRoute);
+  };
+
+  const handleCompleteRoute = async () => {
+    const { error } = await supabase
+      .from('routes')
+      .update({ status: 'completed' })
+      .eq('id', selectedRoute.id);
+    if (error) Alert.alert('Error', error.message);
+    else {
+      setRouteCompleted(true);
+      Alert.alert('Success', 'Route marked as completed');
+      closeStudentModal();
+      fetchData();
+    }
   };
 
   const filteredRoutes = routes.filter(r => r.name.toLowerCase().includes(routeSearch.toLowerCase()));
@@ -318,6 +360,25 @@ const TransportManagement = () => {
                           </TouchableOpacity>
                         </View>
                       ))}
+                      <Text style={{ fontWeight: 'bold', marginVertical: 8 }}>Boarding/Alighting</Text>
+                      {filteredAssigned.map(student => (
+                        <View key={student.id} style={{ marginBottom: 12, backgroundColor: '#f0f0f0', borderRadius: 6, padding: 8 }}>
+                          <Text>{student.name} ({student.adm_no}) - {student.class}</Text>
+                          <TouchableOpacity onPress={() => handleMarkBoarded(student)}>
+                            <Text style={{ color: 'green' }}>Mark Boarded</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => handleMarkAlighted(student)}>
+                            <Text style={{ color: 'orange' }}>Mark Alighted</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 8 }}>
+                        <Text style={{ color: 'green' }}>Dropped off: {filteredAssigned.filter(s => studentAlighted[s.id]).length}</Text>
+                        <Text style={{ color: 'orange' }}>Pending: {filteredAssigned.filter(s => !studentAlighted[s.id]).length}</Text>
+                      </View>
+                      <TouchableOpacity style={styles.saveBtn} onPress={handleCompleteRoute} disabled={filteredAssigned.some(s => !studentAlighted[s.id])}>
+                        <Text style={{ color: '#fff' }}>Mark Route as Completed</Text>
+                      </TouchableOpacity>
                     </ScrollView>
                   )}
                   <TouchableOpacity style={styles.cancelBtn} onPress={closeStudentModal}>
@@ -500,4 +561,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TransportManagement; 
+export default TransportManagement;

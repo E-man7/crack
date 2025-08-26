@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   View, Text, ScrollView, TouchableOpacity, 
   StyleSheet, Modal, TextInput, ActivityIndicator,
-  ToastAndroid, Alert, Platform
+  ToastAndroid, Alert, Platform, Dimensions
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+
+const { width: windowWidth } = Dimensions.get('window');
 
 const NotificationsScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
@@ -324,24 +326,23 @@ const NotificationsScreen = () => {
   const styles = StyleSheet.create({
     container: {
       flex: 1,
-      padding: 20,
+      padding: Math.max(12, windowWidth * 0.04),
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
     },
     header: {
       fontSize: 24,
       fontWeight: 'bold',
       color: isDarkMode ? '#FFF' : '#2d3436',
-      marginBottom: 20,
+      marginBottom: Math.max(14, windowWidth * 0.04),
       textAlign: 'center',
     },
     notificationCard: {
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
-      padding: 18,
+      padding: Math.max(12, windowWidth * 0.04),
       borderRadius: 12,
-      marginBottom: 18,
+      marginBottom: Math.max(12, windowWidth * 0.04),
       borderLeftWidth: 4,
       borderLeftColor: '#0984e3',
-      // Consistent shadow effect for all cards
       shadowColor: '#0984e3',
       shadowOffset: { width: 0, height: 8 },
       shadowOpacity: 0.18,
@@ -353,7 +354,7 @@ const NotificationsScreen = () => {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 6,
+      marginBottom: Math.max(4, windowWidth * 0.01),
     },
     notificationDate: {
       fontSize: 12,
@@ -361,8 +362,8 @@ const NotificationsScreen = () => {
     },
     deleteButton: {
       backgroundColor: '#ff7675',
-      paddingHorizontal: 8,
-      paddingVertical: 4,
+      paddingHorizontal: Math.max(7, windowWidth * 0.02),
+      paddingVertical: Math.max(3, windowWidth * 0.01),
       borderRadius: 5,
     },
     deleteButtonText: {
@@ -372,12 +373,12 @@ const NotificationsScreen = () => {
     notificationTitle: {
       fontSize: 18,
       fontWeight: '700',
-      marginBottom: 8,
+      marginBottom: Math.max(6, windowWidth * 0.015),
       color: isDarkMode ? '#FFF' : '#2d3436',
     },
     notificationMessage: {
       fontSize: 15,
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
       color: isDarkMode ? '#BBB' : '#555',
       lineHeight: 22,
     },
@@ -386,8 +387,8 @@ const NotificationsScreen = () => {
       color: '#0984e3',
       fontWeight: '600',
       backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(152, 193, 255, 0.2)',
-      paddingHorizontal: 8,
-      paddingVertical: 4,
+      paddingHorizontal: Math.max(7, windowWidth * 0.02),
+      paddingVertical: Math.max(3, windowWidth * 0.01),
       borderRadius: 10,
       alignSelf: 'flex-start',
     },
@@ -395,7 +396,7 @@ const NotificationsScreen = () => {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 20,
+      padding: Math.max(12, windowWidth * 0.04),
     },
     emptyStateText: {
       fontSize: 16,
@@ -404,11 +405,11 @@ const NotificationsScreen = () => {
     },
     announcementButton: {
       position: 'absolute',
-      bottom: 20,
-      right: 20,
+      bottom: Math.max(14, windowWidth * 0.04),
+      right: Math.max(14, windowWidth * 0.04),
       backgroundColor: '#007bff',
-      padding: 15,
-      borderRadius: 30,
+      padding: Math.max(12, windowWidth * 0.04),
+      borderRadius: Math.max(24, windowWidth * 0.08),
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.1,
@@ -428,7 +429,7 @@ const NotificationsScreen = () => {
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderTopLeftRadius: 20,
       borderTopRightRadius: 20,
-      padding: 25,
+      padding: Math.max(18, windowWidth * 0.045),
       maxHeight: '80%',
       shadowColor: '#000',
       shadowOffset: { width: 0, height: -2 },
@@ -439,7 +440,7 @@ const NotificationsScreen = () => {
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderTopLeftRadius: 20,
       borderTopRightRadius: 20,
-      padding: 25,
+      padding: Math.max(18, windowWidth * 0.045),
       maxHeight: '80%',
       shadowColor: '#000',
       shadowOffset: { width: 0, height: -2 },
@@ -448,30 +449,30 @@ const NotificationsScreen = () => {
     },
     detailModalScroll: {
       maxHeight: '70%',
-      marginVertical: 15,
+      marginVertical: Math.max(10, windowWidth * 0.025),
     },
     modalTitle: {
       fontSize: 20,
       fontWeight: 'bold',
-      marginBottom: 20,
+      marginBottom: Math.max(14, windowWidth * 0.04),
       textAlign: 'center',
       color: isDarkMode ? '#FFF' : '#2d3436',
     },
     detailModalTitle: {
       fontSize: 22,
       fontWeight: 'bold',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
       color: isDarkMode ? '#FFF' : '#2d3436',
     },
     detailModalDate: {
       fontSize: 14,
       color: isDarkMode ? '#BBB' : '#636e72',
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
     },
     detailModalRecipient: {
       fontSize: 16,
       color: '#0984e3',
-      marginBottom: 15,
+      marginBottom: Math.max(10, windowWidth * 0.025),
       fontWeight: '600',
     },
     detailModalContentText: {
@@ -483,8 +484,8 @@ const NotificationsScreen = () => {
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#dfe6e9',
       borderRadius: 10,
-      padding: 14,
-      marginBottom: 18,
+      padding: Math.max(10, windowWidth * 0.025),
+      marginBottom: Math.max(12, windowWidth * 0.03),
       fontSize: 16,
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
       color: isDarkMode ? '#FFF' : '#212529',
@@ -496,7 +497,7 @@ const NotificationsScreen = () => {
     picker: {
       height: 50,
       width: '100%',
-      marginBottom: 18,
+      marginBottom: Math.max(12, windowWidth * 0.03),
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
       borderRadius: 10,
       borderWidth: 1,
@@ -505,10 +506,10 @@ const NotificationsScreen = () => {
     },
     sendButton: {
       backgroundColor: '#00b894',
-      padding: 14,
+      padding: Math.max(10, windowWidth * 0.025),
       borderRadius: 10,
       alignItems: 'center',
-      marginBottom: 15,
+      marginBottom: Math.max(10, windowWidth * 0.025),
       shadowColor: '#00b894',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3,
@@ -524,14 +525,14 @@ const NotificationsScreen = () => {
       fontSize: 16,
       fontWeight: '600',
       textAlign: 'center',
-      padding: 10,
+      padding: Math.max(8, windowWidth * 0.02),
     },
     closeDetailButton: {
       backgroundColor: '#0984e3',
-      padding: 14,
+      padding: Math.max(10, windowWidth * 0.025),
       borderRadius: 10,
       alignItems: 'center',
-      marginTop: 15,
+      marginTop: Math.max(10, windowWidth * 0.025),
     },
     closeDetailButtonText: {
       color: '#fff',
@@ -541,7 +542,7 @@ const NotificationsScreen = () => {
     noteText: {
       fontSize: 12,
       color: isDarkMode ? '#BBB' : '#636e72',
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
       fontStyle: 'italic',
     },
   });

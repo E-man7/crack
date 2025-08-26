@@ -186,11 +186,12 @@ const Calendar = () => {
 
   const fetchEvents = async (calendarId) => {
     try {
+      // Use event_start_date for ordering and display
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', calendarId)
-        .order('event_date', { ascending: true });
+        .order('event_start_date', { ascending: true });
 
       if (error) throw error;
       setEvents(data || []);
@@ -962,7 +963,12 @@ const Calendar = () => {
                 ]}
               >
                 <Text style={styles.eventTitle}>{event.event_name}</Text>
-                <Text style={styles.eventDate}>{formatDate(event.event_date)}</Text>
+                <Text style={styles.eventDate}>
+                  {formatDate(event.event_start_date)}
+                  {event.event_end_date && event.event_end_date !== event.event_start_date
+                    ? ` - ${formatDate(event.event_end_date)}`
+                    : ''}
+                </Text>
                 {event.event_description && (
                   <Text style={styles.calendarInfo}>{event.event_description}</Text>
                 )}

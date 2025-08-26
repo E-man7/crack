@@ -215,7 +215,7 @@ const SignIn = () => {
       </Text>
 
       {/* Add a little space between subtitle and form */}
-      <View style={Platform.OS === 'web' ? { height: 8 } : { height: 26 }} />
+      <View style={Platform.OS === 'web' ? { height: 32 } : { height: 26 }} />
 
       {/* Floating Form Container */}
       <Animated.View
@@ -251,6 +251,8 @@ const SignIn = () => {
         </Text>
         {Platform.OS === 'web' ? (
           <select
+            data-cy="school-select"
+            placeholder="Select School"
             value={selectedSchool}
             onChange={e => setSelectedSchool(e.target.value)}
             style={{
@@ -274,6 +276,7 @@ const SignIn = () => {
               dropdownIconColor="#6b7280"
               dropdownIconRippleColor="#3b82f6"
               mode="dropdown"
+              testID="school-select"
             >
               <Picker.Item label="Select School" value="" />
               <Picker.Item label="School A" value="school_a" />
@@ -293,6 +296,8 @@ const SignIn = () => {
         </Text>
         {Platform.OS === 'web' ? (
           <select
+            data-cy="role-select"
+            placeholder="Select Role"
             value={selectedRole}
             onChange={e => setSelectedRole(e.target.value)}
             style={{
@@ -317,6 +322,7 @@ const SignIn = () => {
               dropdownIconColor="#6b7280"
               dropdownIconRippleColor="#3b82f6"
               mode="dropdown"
+              testID="role-select"
             >
               <Picker.Item label="Select Role" value="" />
               <Picker.Item label="Teacher" value="teacher" />
@@ -338,6 +344,7 @@ const SignIn = () => {
               Admission Number
             </Text>
             <TextInput
+              data-cy="adm-no-input"
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -366,6 +373,7 @@ const SignIn = () => {
               TSC Number
             </Text>
             <TextInput
+              data-cy="tsc-number-input"
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -402,6 +410,7 @@ const SignIn = () => {
           ]}
         >
           <TextInput
+            data-cy="password-input"
             style={[
               tw`flex-1 px-5 py-4 text-base text-gray-900`,
               Platform.OS === 'web' && { backgroundColor: 'transparent' }
@@ -430,6 +439,7 @@ const SignIn = () => {
 
         {/* Sign In Button */}
         <TouchableOpacity
+          data-cy="sign-in-btn"
           style={[
             Platform.OS === 'web'
               ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]

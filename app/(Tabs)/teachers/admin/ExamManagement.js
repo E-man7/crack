@@ -9,6 +9,7 @@ import {
   Alert,
   Modal,
   Platform,
+  Dimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
@@ -344,6 +345,10 @@ const ExamManagement = ({ navigation }) => {
     }
   };
 
+  const screenWidth = Dimensions.get('window').width;
+  const colorOptionSize = Math.max(36, Math.floor((screenWidth - 20 * 2 - 10 * 5) / 6)); // padding:20*2, margin:10*5, 6 items
+  const checkboxItemWidth = Math.floor((screenWidth - 20 * 2 - 10) / 2); // 2 columns
+
   const styles = StyleSheet.create({
     container: {
       flex: 1,
@@ -566,9 +571,9 @@ const ExamManagement = ({ navigation }) => {
       marginTop: 5,
     },
     colorOption: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: colorOptionSize,
+      height: colorOptionSize,
+      borderRadius: colorOptionSize / 2,
       marginRight: 10,
       marginBottom: 10,
       justifyContent: 'center',
@@ -587,7 +592,7 @@ const ExamManagement = ({ navigation }) => {
     checkboxItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      width: '50%',
+      width: checkboxItemWidth,
       paddingVertical: 5,
     },
     checkbox: {

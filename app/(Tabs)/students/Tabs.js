@@ -163,8 +163,9 @@ const TabNavigator = ({ navigation }) => {
           </View>
           {/* Tabs */}
           {tabRoutes.map((route, idx) => {
+            // Render all tabs except Others (skip Others for now)
+            if (route.name === 'Others') return null;
             const isFocused = webTabIndex === idx;
-            // Fix: Use MaterialCommunityIcons for all icons in web sidebar
             return (
               <TouchableOpacity
                 key={route.name}
@@ -194,7 +195,65 @@ const TabNavigator = ({ navigation }) => {
               </TouchableOpacity>
             );
           })}
-          {/* Remove Profile tab here */}
+          {/* Calendar tab for web (placed before Others) */}
+          <TouchableOpacity
+            onPress={() => setWebTabIndex(-2)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              backgroundColor: webTabIndex === -2 ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
+              borderLeftWidth: webTabIndex === -2 ? 4 : 0,
+              borderLeftColor: webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
+            }}
+          >
+            <Icon
+              name="calendar-month"
+              size={20}
+              color={webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
+              style={{ marginRight: 10 }}
+            />
+            <Text style={{
+              color: webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
+              fontWeight: webTabIndex === -2 ? 'bold' : 'normal',
+            }}>
+              Calendar
+            </Text>
+          </TouchableOpacity>
+          {/* Others tab (render after Calendar) */}
+          {tabRoutes.map((route, idx) => {
+            if (route.name !== 'Others') return null;
+            const isFocused = webTabIndex === idx;
+            return (
+              <TouchableOpacity
+                key={route.name}
+                onPress={() => setWebTabIndex(idx)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingVertical: 14,
+                  paddingHorizontal: 16,
+                  backgroundColor: isFocused ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
+                  borderLeftWidth: isFocused ? 4 : 0,
+                  borderLeftColor: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
+                }}
+              >
+                <Icon
+                  name={isFocused ? route.iconActive : route.icon}
+                  size={20}
+                  color={isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
+                  style={{ marginRight: 10 }}
+                />
+                <Text style={{
+                  color: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
+                  fontWeight: isFocused ? 'bold' : 'normal',
+                }}>
+                  {route.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
           {/* Theme Toggle */}
           <TouchableOpacity
             onPress={toggleTheme}
@@ -231,7 +290,9 @@ const TabNavigator = ({ navigation }) => {
           />
           {webTabIndex === -1
             ? <Profile navigation={navigation} />
-            : React.createElement(tabRoutes[webTabIndex].component, { navigation })}
+            : webTabIndex === -2
+              ? <CalendarViewer navigation={navigation} />
+              : React.createElement(tabRoutes[webTabIndex].component, { navigation })}
         </View>
       </View>
     );

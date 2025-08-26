@@ -9,8 +9,8 @@ import {
   Alert,
   Modal,
   Platform,
+  Dimensions,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../../ThemeContext';
@@ -22,13 +22,11 @@ const AnnouncementManagement = ({ navigation }) => {
   const [showModal, setShowModal] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [formData, setFormData] = useState({
     title: '',
     content: '',
     priority: 'normal',
-    expires_at: null,
     is_active: true,
   });
 
@@ -39,18 +37,20 @@ const AnnouncementManagement = ({ navigation }) => {
     { label: 'Urgent', value: 'urgent', color: '#ef4444' },
   ];
 
+  const screenWidth = Dimensions.get('window').width;
+  const modalContentWidth = Math.min(screenWidth - 40, 500);
+
   useEffect(() => {
     loadAnnouncements();
   }, []);
 
   const loadAnnouncements = async () => {
     try {
+      // 1. Fetch announcements from notifications table
       const { data, error } = await supabase
-        .from('teacher_announcements')
-        .select(`
-          *,
-          teachers:sender_id (name, tsc_number)
-        `)
+        .from('notifications')
+        .select('*')
+        .eq('notification_type', 'announcement')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -59,7 +59,24 @@ const AnnouncementManagement = ({ navigation }) => {
         return;
       }
 
-      setAnnouncements(data || []);
+      // 2. Fetch all teachers for sender name lookup
+      const { data: teachers, error: teachersError } = await supabase
+        .from('teachers')
+        .select('tsc_number, name');
+
+      if (teachersError) {
+        Alert.alert('Error', 'Failed to load teacher info');
+        console.error('Error loading teachers:', teachersError);
+        return;
+      }
+
+      // 3. Attach teacher info to each announcement
+      const announcementsWithSender = (data || []).map(a => ({
+        ...a,
+        teachers: teachers?.find(t => t.tsc_number === a.sender_id) || null,
+      }));
+
+      setAnnouncements(announcementsWithSender);
     } catch (error) {
       console.error('Error in loadAnnouncements:', error);
     } finally {
@@ -85,7 +102,6 @@ const AnnouncementManagement = ({ navigation }) => {
       let teacherData;
 
       if (tscNumber) {
-        // Try with TSC number first
         const { data, error } = await supabase
           .from('teachers')
           .select('tsc_number')
@@ -97,7 +113,6 @@ const AnnouncementManagement = ({ navigation }) => {
         }
       }
 
-      // Fallback to UUID if TSC lookup failed
       if (!teacherData) {
         const { data, error } = await supabase
           .from('teachers')
@@ -115,23 +130,35 @@ const AnnouncementManagement = ({ navigation }) => {
       const announcementData = {
         ...formData,
         sender_id: teacherData.tsc_number,
-        expires_at: formData.expires_at ? formData.expires_at.toISOString() : null,
+        notification_type: 'announcement', // Always set type
       };
 
       let result;
       if (editingAnnouncement) {
         result = await supabase
-          .from('teacher_announcements')
+          .from('notifications')
           .update(announcementData)
           .eq('id', editingAnnouncement.id);
       } else {
         result = await supabase
-          .from('teacher_announcements')
+          .from('notifications')
           .insert([announcementData]);
       }
 
       if (result.error) {
-        Alert.alert('Error', 'Failed to save announcement');
+        // Handle RLS error with a user-friendly message
+        if (
+          result.error.code === '42501' &&
+          result.error.message &&
+          result.error.message.includes('row-level security')
+        ) {
+          Alert.alert(
+            'Permission Error',
+            'You do not have permission to create or update announcements. Please contact your administrator.'
+          );
+        } else {
+          Alert.alert('Error', 'Failed to save announcement');
+        }
         console.error('Error saving announcement:', result.error);
         return;
       }
@@ -152,7 +179,6 @@ const AnnouncementManagement = ({ navigation }) => {
       title: announcement.title,
       content: announcement.content,
       priority: announcement.priority || 'normal',
-      expires_at: announcement.expires_at ? new Date(announcement.expires_at) : null,
       is_active: announcement.is_active,
     });
     setShowModal(true);
@@ -172,7 +198,7 @@ const AnnouncementManagement = ({ navigation }) => {
   const handleToggleActive = async (announcement) => {
     try {
       const { error } = await supabase
-        .from('teacher_announcements')
+        .from('notifications')
         .update({ is_active: !announcement.is_active })
         .eq('id', announcement.id);
 
@@ -191,7 +217,7 @@ const AnnouncementManagement = ({ navigation }) => {
   const deleteAnnouncement = async (id) => {
     try {
       const { error } = await supabase
-        .from('teacher_announcements')
+        .from('notifications')
         .delete()
         .eq('id', id);
 
@@ -213,36 +239,9 @@ const AnnouncementManagement = ({ navigation }) => {
       title: '',
       content: '',
       priority: 'normal',
-      expires_at: null,
       is_active: true,
     });
     setEditingAnnouncement(null);
-  };
-
-  const handleDateChange = (event, selectedDate) => {
-    setShowDatePicker(false);
-    
-    // Handle different event types (dismissal vs selection)
-    if (event?.type === 'set' && selectedDate) {
-      setFormData({ ...formData, expires_at: selectedDate });
-    } else if (event?.type === 'dismissed') {
-      // Date picker was dismissed without selection
-      return;
-    } else if (selectedDate) {
-      // Fallback for when event type is not available
-      setFormData({ ...formData, expires_at: selectedDate });
-    }
-  };
-
-  const formatDate = (date) => {
-    if (!date) return 'No expiry';
-    return new Date(date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
   };
 
   const formatTimeAgo = (date) => {
@@ -262,11 +261,6 @@ const AnnouncementManagement = ({ navigation }) => {
   const getPriorityColor = (priority) => {
     const priorityObj = priorities.find(p => p.value === priority);
     return priorityObj ? priorityObj.color : '#3b82f6';
-  };
-
-  const isExpired = (expiryDate) => {
-    if (!expiryDate) return false;
-    return new Date() > new Date(expiryDate);
   };
 
   const styles = StyleSheet.create({
@@ -409,6 +403,8 @@ const AnnouncementManagement = ({ navigation }) => {
       borderRadius: 12,
       padding: 20,
       maxHeight: '90%',
+      width: modalContentWidth,
+      alignSelf: 'center',
     },
     modalHeader: {
       flexDirection: 'row',
@@ -506,27 +502,6 @@ const AnnouncementManagement = ({ navigation }) => {
       textAlign: 'center',
       marginTop: 10,
     },
-    expiredOverlay: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.3)',
-      borderRadius: 12,
-    },
-    expiredText: {
-      position: 'absolute',
-      top: 10,
-      right: 10,
-      backgroundColor: '#ef4444',
-      color: '#ffffff',
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 6,
-      fontSize: 12,
-      fontWeight: '600',
-    },
   });
 
   return (
@@ -562,13 +537,6 @@ const AnnouncementManagement = ({ navigation }) => {
         ) : (
           announcements.map((announcement) => (
             <View key={announcement.id} style={styles.announcementItem}>
-              {isExpired(announcement.expires_at) && (
-                <>
-                  <View style={styles.expiredOverlay} />
-                  <Text style={styles.expiredText}>EXPIRED</Text>
-                </>
-              )}
-
               <View style={styles.announcementHeader}>
                 <Text style={styles.announcementTitle}>{announcement.title}</Text>
                 <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(announcement.priority) }]}>
@@ -606,12 +574,6 @@ const AnnouncementManagement = ({ navigation }) => {
                   </Text>
                 </View>
               </View>
-
-              {announcement.expires_at && (
-                <Text style={styles.metaText}>
-                  Expires: {formatDate(announcement.expires_at)}
-                </Text>
-              )}
 
               <View style={styles.announcementActions}>
                 <TouchableOpacity
@@ -712,29 +674,6 @@ const AnnouncementManagement = ({ navigation }) => {
               </View>
             </View>
 
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Expiry Date (Optional)</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <TouchableOpacity
-                  style={[styles.dateButton, { flex: 1 }]}
-                  onPress={() => setShowDatePicker(true)}
-                >
-                  <Text style={styles.dateButtonText}>
-                    {formatDate(formData.expires_at)}
-                  </Text>
-                  <Icon name="calendar" size={20} color={isDarkMode ? '#ffffff' : '#1e293b'} />
-                </TouchableOpacity>
-                {formData.expires_at && (
-                  <TouchableOpacity
-                    style={styles.clearDateButton}
-                    onPress={() => setFormData({ ...formData, expires_at: null })}
-                  >
-                    <Icon name="close" size={20} color={isDarkMode ? '#ffffff' : '#1e293b'} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={[styles.modalButton, { backgroundColor: isDarkMode ? '#374151' : '#e5e7eb' }]}
@@ -756,17 +695,6 @@ const AnnouncementManagement = ({ navigation }) => {
           </ScrollView>
         </View>
       </Modal>
-
-      {/* Date Picker */}
-      {showDatePicker && (
-        <DateTimePicker
-          value={formData.expires_at || new Date()}
-          mode="datetime"
-          display="default"
-          onChange={handleDateChange}
-          minimumDate={new Date()}
-        />
-      )}
     </View>
   );
 };

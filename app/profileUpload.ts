@@ -126,6 +126,36 @@ export const uploadWithBlob = async (userId, source = 'gallery') => {
 
     console.log('✅ [UPLOAD DEBUG] Public URL generated successfully:', publicUrlData.publicUrl);
 
+    // --- Insert file record into user_files table ---
+    // Only attempt if upload and public URL succeeded
+    try {
+      // Get the current authenticated user (for uuid)
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData?.user?.id) {
+        console.warn('[UPLOAD DEBUG] Could not get authenticated user for user_files insert:', userError);
+      } else {
+        const fileRecord = {
+          user_id: userData.user.id,
+          file_path: data.path,
+          file_name: safeFilename,
+          file_type: fileType,
+          file_size: blob.size,
+          public_url: publicUrlData.publicUrl,
+          metadata: {},
+        };
+        const { error: dbError } = await supabase
+          .from('user_files')
+          .insert(fileRecord);
+        if (dbError) {
+          console.warn('[UPLOAD DEBUG] Failed to insert file record into user_files:', dbError);
+        } else {
+          console.log('[UPLOAD DEBUG] File record inserted into user_files.');
+        }
+      }
+    } catch (insertErr) {
+      console.warn('[UPLOAD DEBUG] Exception during user_files insert:', insertErr);
+    }
+
     return {
       success: true,
       publicUrl: publicUrlData.publicUrl,
@@ -139,6 +169,16 @@ export const uploadWithBlob = async (userId, source = 'gallery') => {
       errorMessage = error.message;
       if (errorMessage.includes('Network request failed')) {
         console.error('❌ [UPLOAD DEBUG] This is a network error. Check internet connection, Supabase config, and CORS/storage policies.');
+        // Additional actionable guidance for debugging
+        console.error('❌ [UPLOAD DEBUG] Troubleshooting steps:');
+        console.error('1. Ensure your device is connected to the internet.');
+        console.error('2. Verify your Supabase URL and anon/public key are correct.');
+        console.error('3. Check that your Supabase Storage bucket has correct CORS settings:');
+        console.error('   - Allowed Origins: * or your app domain');
+        console.error('   - Allowed Methods: GET, POST, PUT, OPTIONS');
+        console.error('   - Allowed Headers: Content-Type, Authorization, etc.');
+        console.error('4. Make sure your Supabase project is not in maintenance mode.');
+        console.error('5. If running on a device/emulator, ensure it can reach the Supabase endpoint.');
       }
     } else {
       console.error('❌ [UPLOAD DEBUG] Unknown error type:', error);
@@ -284,6 +324,50 @@ export const updateAvatar = async (userId, avatarPublicUrl, userType) => {
   }
 };
 
+export const updateUserProfileImage = updateAvatar;
+
+/**
+ * Retry wrapper for uploadWithBlob with exponential backoff.
+ * @param {string} userId
+ * @param {string} source
+ * @param {number} retries
+ * @returns {Promise<UploadResult>}
+ */
+export const uploadWithRetry = async (userId, source = 'gallery', retries = 3) => {
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`🔄 [UPLOAD DEBUG] Attempt ${attempt}/${retries}`);
+      const result = await uploadWithBlob(userId, source);
+      if (result.success) {
+        return result;
+      }
+      lastError = result.error;
+      console.log(`⚠️ [UPLOAD DEBUG] Attempt ${attempt} failed: ${lastError}`);
+      // Wait before retry (exponential backoff)
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+    } catch (err) {
+      lastError = err.message || 'Unknown error';
+      console.error(`❌ [UPLOAD DEBUG] Exception in attempt ${attempt}:`, err);
+    }
+  }
+
+  return { success: false, error: `Failed after ${retries} attempts. Last error: ${lastError}` };
+};
+
+/**
+ * Selects an avatar and updates the user's profile image.
+ * @param {string} userId - The ID of the user (e.g., tsc_number or adm_no).
+ * @param {string} avatarPublicUrl - The public URL of the selected avatar.
+ * @param {'teacher' | 'student'} userType - The type of user.
+ * @returns {Promise<{success: boolean, error?: string, publicUrl?: string}>}
+ */
+export const selectAvatar = async (userId, avatarPublicUrl, userType) => {
+  // This simply calls updateAvatar for convenience
+  return updateAvatar(userId, avatarPublicUrl, userType);
+};
+
 // --- Legacy/Convenience functions for backward compatibility ---
 
 /**
@@ -311,6 +395,9 @@ export default {
   takeProfilePhoto,
   pickProfileFile,
   uploadWithBlob,
-  fetchAvatars, // New function
-  updateAvatar, // New/updated function
+  fetchAvatars,
+  updateAvatar,
+  updateUserProfileImage,
+  uploadWithRetry,
+  selectAvatar, // <-- add this line
 };

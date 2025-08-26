@@ -69,3 +69,16 @@ checkStorage().then(isReady => {
 });
 
 export default supabase;
+
+// --- Connectivity test and config logging ---
+(async () => {
+  try {
+    // Test Supabase connectivity
+    const { data, error } = await supabase.auth.getUser();
+    console.log('User fetch result:', { data, error });
+  } catch (networkError) {
+    console.error('Network Connection Error:', networkError);
+  }
+  console.log('Supabase URL:', process.env.EXPO_PUBLIC_SUPABASE_URL);
+  console.log('Anon Key exists:', !!process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+})();

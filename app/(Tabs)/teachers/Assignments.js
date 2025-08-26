@@ -1,3 +1,6 @@
+// NOTE: This file does not reference '<anonymous>' or attempt to open any such file.
+// If you see an ENOENT error for '<anonymous>', it is not caused by this file.
+
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable, Platform, Dimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
@@ -11,8 +14,13 @@ import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 
 const { width: windowWidth } = Dimensions.get('window');
-const RECENT_CARD_WIDTH = Math.round(windowWidth * 0.8); // 80% of screen width
-const RECENT_CARD_MARGIN = 18; // spacing between cards
+const RECENT_CARD_WIDTH = Math.max(180, Math.round(windowWidth * 0.6));
+const RECENT_CARD_MARGIN = Math.max(10, windowWidth * 0.03);
+const ALL_CARD_WEB_WIDTH = Math.max(220, Math.min(400, windowWidth * 0.9));
+const WEB_CARD_GAP = Math.max(12, windowWidth * 0.03);
+const WEB_CARD_WIDTH = Math.max(220, Math.min(820, windowWidth * 0.98));
+const WEB_CARD_MIN_WIDTH = Math.max(140, Math.min(320, windowWidth * 0.5));
+const WEB_CARD_MAX_WIDTH = Math.max(220, Math.min(800, windowWidth * 0.98));
 
 const AssignmentsScreen = () => {
   const [assignments, setAssignments] = useState([]);
@@ -790,21 +798,34 @@ const AssignmentsScreen = () => {
       <TouchableOpacity
         style={[
           styles.assignmentCard,
-          fullWidth
+          // Web-specific card arrangement
+          Platform.OS === 'web'
             ? {
-                width: windowWidth - 30,
-                alignSelf: 'center',
-                marginRight: 0,
-              }
-            : {
-                width: RECENT_CARD_WIDTH,
-                marginRight: RECENT_CARD_MARGIN,
-              },
+                width: fullWidth
+                  ? WEB_CARD_WIDTH
+                  : Math.max(180, Math.min(380, windowWidth * 0.45)),
+                minWidth: WEB_CARD_MIN_WIDTH,
+                maxWidth: WEB_CARD_MAX_WIDTH,
+                margin: WEB_CARD_GAP / 2,
+                alignSelf: 'flex-start',
+                fontSize: 18,
+                ...(fullWidth
+                  ? {}
+                  : { height: Math.max(140, windowWidth * 0.32) })
+            }
+            : (
+              fullWidth
+                ? { width: windowWidth - 30, alignSelf: 'center', marginRight: 0 }
+                : { width: RECENT_CARD_WIDTH, marginRight: RECENT_CARD_MARGIN }
+            ),
           isSelected
             ? { backgroundColor: isDarkMode ? '#374151' : '#1976D2' }
             : { backgroundColor: isDarkMode ? '#23262F' : '#AEF5F8' }
         ]}
-        onPress={() => {
+        activeOpacity={0.8}
+        onPress={(e) => {
+          // If the event was triggered by the Picker, do nothing
+          if (e && e._statusPickerTap) return;
           if (isDeleteModalVisible) {
             toggleAssignmentSelection(item.id);
           } else {
@@ -865,16 +886,26 @@ const AssignmentsScreen = () => {
             <Text style={styles.assignmentText}>
               Status: {item.status}
             </Text>
-            <Picker
-              selectedValue={item.status}
-              style={styles.statusPicker}
-              onValueChange={(value) => handleStatusUpdate(item.id, value)}
-              dropdownIconColor="#555"
+            <View
+              // Prevent parent TouchableOpacity onPress when Picker is touched
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={e => {
+                // Mark this event as coming from the Picker
+                if (e) e._statusPickerTap = true;
+              }}
+              style={{ flex: 1 }}
             >
-              <Picker.Item label="Not started" value="Not started" key="not-started" />
-              <Picker.Item label="In progress" value="In progress" key="in-progress" />
-              <Picker.Item label="Submitted" value="Submitted" key="submitted" />
-            </Picker>
+              <Picker
+                selectedValue={item.status}
+                style={styles.statusPicker}
+                onValueChange={(value) => handleStatusUpdate(item.id, value)}
+                dropdownIconColor="#555"
+              >
+                <Picker.Item label="Not started" value="Not started" key="not-started" />
+                <Picker.Item label="In progress" value="In progress" key="in-progress" />
+                <Picker.Item label="Submitted" value="Submitted" key="submitted" />
+              </Picker>
+            </View>
           </View>
 
           {item.attachments && item.attachments.length > 0 && (
@@ -921,13 +952,13 @@ const AssignmentsScreen = () => {
     container: {
       flex: 1,
       backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
-      padding: 15,
+      padding: Math.max(10, windowWidth * 0.03),
     },
     headerContainer: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 20,
+      marginBottom: Math.max(12, windowWidth * 0.03),
     },
     sectionTitle: {
       fontSize: 24,
@@ -938,7 +969,7 @@ const AssignmentsScreen = () => {
       fontSize: 18,
       fontWeight: '600',
       color: isDarkMode ? '#FFF' : '#444', // changed to white in dark mode
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
     },
     headerActions: {
       flexDirection: 'row',
@@ -946,42 +977,41 @@ const AssignmentsScreen = () => {
     },
     addButton: {
       backgroundColor: '#2196F3',
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: Math.max(32, windowWidth * 0.09),
+      height: Math.max(32, windowWidth * 0.09),
+      borderRadius: Math.max(16, windowWidth * 0.045),
       justifyContent: 'center',
       alignItems: 'center',
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     deleteActionButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: Math.max(32, windowWidth * 0.09),
+      height: Math.max(32, windowWidth * 0.09),
+      borderRadius: Math.max(16, windowWidth * 0.045),
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
       borderColor: '#F44336',
     },
     reminderActionButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: Math.max(32, windowWidth * 0.09),
+      height: Math.max(32, windowWidth * 0.09),
+      borderRadius: Math.max(16, windowWidth * 0.045),
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
       borderColor: '#FF9800',
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     assignmentCard: {
       backgroundColor: '#AEF5F8',
       borderRadius: 10,
-      padding: 15,
-      marginBottom: 15,
+      padding: Math.max(10, windowWidth * 0.025),
+      marginBottom: Math.max(10, windowWidth * 0.025),
       flexDirection: 'row',
-      // Glow effect
       ...Platform.select({
         ios: {
-          shadowColor: '#037f8c', // <-- updated to your requested color
+          shadowColor: '#037f8c',
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: 0.35,
           shadowRadius: 16,
@@ -992,7 +1022,7 @@ const AssignmentsScreen = () => {
       }),
       borderWidth: 2,
       borderColor: isDarkMode ? 'rgba(9,132,227,0.35)' : 'rgba(33,150,243,0.18)',
-      // Remove width and marginRight here, handled in renderAssignmentCard
+      // width handled in renderAssignmentCard
     },
     assignmentInfo: {
       flex: 1,
@@ -1000,7 +1030,7 @@ const AssignmentsScreen = () => {
     assignmentHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
     },
     assignmentTitle: {
       fontSize: 16,
@@ -1012,7 +1042,7 @@ const AssignmentsScreen = () => {
     assignmentMeta: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
     },
     assignmentText: {
       fontSize: 12,
@@ -1022,40 +1052,40 @@ const AssignmentsScreen = () => {
     statusContainer: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginTop: 5,
+      marginTop: Math.max(4, windowWidth * 0.01),
     },
     statusPicker: {
       flex: 1,
-      height: 30,
+      height: Math.max(28, windowWidth * 0.07),
       color: isDarkMode ? '#FFF' : '#222',
-      backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark mode support
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
     },
     deleteButton: {
-      padding: 5,
-      marginLeft: 10,
+      padding: Math.max(5, windowWidth * 0.012),
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     reminderButton: {
-      padding: 5,
-      marginLeft: 10,
+      padding: Math.max(5, windowWidth * 0.012),
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     horizontalList: {
-      paddingBottom: 15,
-      paddingLeft: 10, // Optional: add left padding for first card
+      paddingBottom: Math.max(10, windowWidth * 0.025),
+      paddingLeft: Math.max(8, windowWidth * 0.02),
     },
     verticalList: {
-      paddingBottom: 30,
+      paddingBottom: Math.max(20, windowWidth * 0.05),
     },
     modalContainer: {
-      padding: 20,
-      backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark mode support
+      padding: Math.max(15, windowWidth * 0.04),
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
     },
     modalHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       width: '100%',
-      marginBottom: 20,
-      paddingHorizontal: 10,
+      marginBottom: Math.max(15, windowWidth * 0.03),
+      paddingHorizontal: Math.max(8, windowWidth * 0.02),
     },
     modalTitle: {
       fontSize: 20,
@@ -1065,14 +1095,14 @@ const AssignmentsScreen = () => {
       color: isDarkMode ? '#FFF' : '#222',
     },
     loadingIndicator: {
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     backButton: {
-      padding: 10,
-      marginRight: 10,
+      padding: Math.max(8, windowWidth * 0.02),
+      marginRight: Math.max(8, windowWidth * 0.02),
     },
     inputGroup: {
-      marginBottom: 15,
+      marginBottom: Math.max(12, windowWidth * 0.03),
     },
     inputLabel: {
       fontSize: 14,
@@ -1084,7 +1114,7 @@ const AssignmentsScreen = () => {
       borderWidth: 1,
       borderColor: isDarkMode ? '#444' : '#ddd',
       borderRadius: 5,
-      padding: 15,
+      padding: Math.max(12, windowWidth * 0.03),
       fontSize: 14,
       backgroundColor: isDarkMode ? '#181A20' : '#fff',
       color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
@@ -1096,7 +1126,7 @@ const AssignmentsScreen = () => {
       overflow: 'hidden',
     },
     modalPicker: {
-      height: 50,
+      height: Math.max(40, windowWidth * 0.1),
       width: '100%',
       color: isDarkMode ? '#FFF' : '#222',
       backgroundColor: isDarkMode ? '#181A20' : '#fff',
@@ -1104,12 +1134,12 @@ const AssignmentsScreen = () => {
     subjectsContainer: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      marginTop: 5,
+      marginTop: Math.max(4, windowWidth * 0.01),
     },
     subjectButton: {
-      padding: 8,
-      marginRight: 8,
-      marginBottom: 8,
+      padding: Math.max(7, windowWidth * 0.018),
+      marginRight: Math.max(7, windowWidth * 0.018),
+      marginBottom: Math.max(7, windowWidth * 0.018),
       borderRadius: 5,
       backgroundColor: isDarkMode ? '#333' : '#eee',
     },
@@ -1128,11 +1158,11 @@ const AssignmentsScreen = () => {
       borderWidth: 1,
       borderColor: isDarkMode ? '#444' : '#ddd',
       borderRadius: 5,
-      padding: 15,
+      padding: Math.max(12, windowWidth * 0.03),
       backgroundColor: isDarkMode ? '#181A20' : '#fff',
     },
     dateButtonText: {
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
       fontSize: 14,
       color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
@@ -1140,13 +1170,13 @@ const AssignmentsScreen = () => {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: 8,
+      padding: Math.max(7, windowWidth * 0.018),
       backgroundColor: isDarkMode ? '#333' : '#f0f0f0',
       borderRadius: 5,
-      marginBottom: 5,
+      marginBottom: Math.max(5, windowWidth * 0.012),
     },
     fileName: {
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
       flex: 1,
       fontSize: 12,
       color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
@@ -1159,22 +1189,22 @@ const AssignmentsScreen = () => {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: '#2196F3',
-      padding: 10,
+      padding: Math.max(8, windowWidth * 0.02),
       borderRadius: 5,
-      marginBottom: 10,
+      marginBottom: Math.max(8, windowWidth * 0.02),
       justifyContent: 'center',
     },
     uploadButtonText: {
       color: '#fff',
-      marginLeft: 5,
+      marginLeft: Math.max(5, windowWidth * 0.012),
       fontSize: 14,
     },
     submitButton: {
       backgroundColor: '#4CAF50',
-      padding: 15,
+      padding: Math.max(12, windowWidth * 0.03),
       borderRadius: 5,
       alignItems: 'center',
-      marginTop: 20,
+      marginTop: Math.max(16, windowWidth * 0.04),
     },
     submitButtonText: {
       color: '#fff',
@@ -1185,10 +1215,10 @@ const AssignmentsScreen = () => {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      padding: 10,
+      padding: Math.max(8, windowWidth * 0.02),
       backgroundColor: isDarkMode ? '#333' : '#f8f8f8',
       borderRadius: 5,
-      marginBottom: 15,
+      marginBottom: Math.max(12, windowWidth * 0.03),
     },
     deleteInfoText: {
       fontSize: 14,
@@ -1196,9 +1226,9 @@ const AssignmentsScreen = () => {
     },
     confirmDeleteButton: {
       backgroundColor: '#F44336',
-      padding: 8,
+      padding: Math.max(6, windowWidth * 0.015),
       borderRadius: 5,
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     confirmDeleteText: {
       color: '#fff',
@@ -1206,25 +1236,25 @@ const AssignmentsScreen = () => {
     },
     cancelDeleteButton: {
       backgroundColor: '#2196F3',
-      padding: 8,
+      padding: Math.max(6, windowWidth * 0.015),
       borderRadius: 5,
-      marginLeft: 10,
+      marginLeft: Math.max(8, windowWidth * 0.02),
     },
     cancelDeleteText: {
       color: '#fff',
       fontSize: 12,
     },
     selectionIndicator: {
-      marginRight: 10,
+      marginRight: Math.max(8, windowWidth * 0.02),
     },
     undoContainer: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       backgroundColor: '#333',
-      padding: 10,
+      padding: Math.max(8, windowWidth * 0.02),
       borderRadius: 5,
-      marginBottom: 15,
+      marginBottom: Math.max(12, windowWidth * 0.03),
     },
     undoText: {
       color: isDarkMode ? '#FFF' : '#fff', // ensure white in dark mode
@@ -1236,11 +1266,11 @@ const AssignmentsScreen = () => {
       fontWeight: 'bold',
     },
     attachmentsContainer: {
-      marginTop: 10,
+      marginTop: Math.max(8, windowWidth * 0.02),
     },
     attachmentsTitle: {
       fontWeight: 'bold',
-      marginBottom: 5,
+      marginBottom: Math.max(4, windowWidth * 0.01),
       fontSize: 14,
       color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
     },
@@ -1373,8 +1403,8 @@ const AssignmentsScreen = () => {
     underline: {
       height: 2,
       borderRadius: 5,
-      marginTop: 2,
-      marginLeft: 2,
+      marginTop: Math.max(2, windowWidth * 0.005),
+      marginLeft: Math.max(2, windowWidth * 0.005),
     },
   });
 
@@ -1458,22 +1488,78 @@ const AssignmentsScreen = () => {
       ) : (
         <>
           <Text style={styles.subSectionTitle}>Recent Assignments</Text>
-          <FlatList
-            horizontal
-            data={recentAssignments}
-            renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: false })}
-            keyExtractor={(item) => item.id.toString()}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.horizontalList}
-          />
+          {Platform.OS === 'web' ? (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'row',
+              gap: `${WEB_CARD_GAP}px`,
+              paddingBottom: 20,
+              height: 220, // slightly increased height for the row
+              alignItems: 'stretch',
+              overflowX: 'auto',
+              overflowY: 'hidden',
+              scrollbarWidth: 'thin',
+              scrollbarColor: '#888 #eee',
+              position: 'relative',
+              marginTop: 1,
+            }}>
+              {recentAssignments.map(item =>
+                <div key={item.id} style={{ flex: '0 0 auto', height: '100%' }}>
+                  {renderAssignmentCard({ item, fullWidth: false })}
+                </div>
+              )}
+              <style>{`
+                div::-webkit-scrollbar {
+                  height: 6px;
+                  margin-top: 12px;
+                }
+                div::-webkit-scrollbar-thumb {
+                  background: #bbb;
+                  border-radius: 3px;
+                }
+                div::-webkit-scrollbar-track {
+                  background: #eee;
+                  margin-top: 12px;
+                }
+              `}</style>
+            </div>
+          ) : (
+            <FlatList
+              horizontal
+              data={recentAssignments}
+              renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: false })}
+              keyExtractor={(item) => item.id.toString()}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalList}
+            />
+          )}
 
           <Text style={styles.subSectionTitle}>All Assignments</Text>
-          <FlatList 
-            data={assignments} 
-            renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: true })}
-            keyExtractor={(item) => item.id.toString()}
-            contentContainerStyle={styles.verticalList}
-          />
+          {Platform.OS === 'web' ? (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: `${WEB_CARD_GAP}px`,
+                alignItems: 'flex-start', // Move cards to the left
+                paddingBottom: 1,
+              }}
+            >
+              {assignments.map(item =>
+                <div key={item.id} style={{ width: WEB_CARD_WIDTH, minWidth: WEB_CARD_MIN_WIDTH, maxWidth: WEB_CARD_MAX_WIDTH }}>
+                  {renderAssignmentCard({ item, fullWidth: true })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <FlatList 
+              data={assignments} 
+              renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: true })}
+              keyExtractor={(item) => item.id.toString()}
+              contentContainerStyle={styles.verticalList}
+              {...(Platform.OS === 'web' ? {} : {})}
+            />
+          )}
         </>
       )}
 
@@ -1787,7 +1873,6 @@ const AssignmentsScreen = () => {
         <Picker.Item label="Not started" value="Not started" />
         <Picker.Item label="In progress" value="In progress" />
         <Picker.Item label="Submitted" value="Submitted" />
-        <Picker.Item label="Graded" value="Graded" />
       </Picker>
     </View>
   </View>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { 
   View, Text, StyleSheet, SafeAreaView, Image, FlatList, TouchableOpacity, 
-  Modal, ActivityIndicator, Alert, Switch, StatusBar, ScrollView, Platform 
+  Modal, ActivityIndicator, Alert, Switch, StatusBar, ScrollView, Platform,
+  Dimensions
 } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { LineChart } from 'react-native-chart-kit';
@@ -12,6 +13,12 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import * as Notifications from 'expo-notifications';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../ThemeContext'; 
+
+const screenWidth = Dimensions.get('window').width;
+const chartWidth = Math.min(screenWidth - 40, 450); // 40 for padding/margin
+const modalWidth = Math.min(screenWidth * 0.95, 400);
+const profileImageSize = Math.min(90, screenWidth * 0.22);
+const avatarImageSize = Math.min(70, screenWidth * 0.16);
 
 const ProfileScreen = () => {
   const navigation = useNavigation();
@@ -43,7 +50,7 @@ const ProfileScreen = () => {
 
  
   useEffect(() => {
-    if (Platform.OS === 'web') return; // Skip notifications setup on web
+    if (Platform.OS === 'web') return;
     
     const requestPermissions = async () => {
       try {
@@ -611,7 +618,9 @@ const ProfileScreen = () => {
     <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
       <View style={styles.sectionHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+          <Text
+            style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+            // Use navigation.navigate for web-friendly back navigation
             onPress={() => navigation.navigate('Home')}
           >
             Lesson Schedule
@@ -681,7 +690,9 @@ const ProfileScreen = () => {
     return (
       <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' }}>
-          <Text style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+          <Text
+            style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+            // Use navigation.navigate for web-friendly back navigation
             onPress={() => navigation.navigate('Home')}
           >
             Subject Performance Analysis
@@ -725,7 +736,7 @@ const ProfileScreen = () => {
           <View style={styles.chartContainer}>
             <LineChart
               data={chartData}
-              width={450}
+              width={chartWidth}
               height={220}
               yAxisLabel=""
               yAxisSuffix="%"
@@ -816,7 +827,7 @@ const ProfileScreen = () => {
     container: {
       flex: 1,
       fontFamily: 'CaliforniaFB',
-      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE', // changed for dark mode
+      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
     },
     safeArea: {
       flex: 1,
@@ -872,9 +883,10 @@ const ProfileScreen = () => {
       shadowOpacity: 0.18,
       shadowRadius: 14,
       elevation: 10,
-      minHeight: 300,
+      // minHeight: 300, // Remove fixed minHeight for responsiveness
       borderLeftWidth: 0,
       borderLeftColor: 'transparent',
+      minHeight: Math.max(180, screenWidth * 0.35), // Responsive minHeight
     },
     analysisSection: {
       backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
@@ -911,19 +923,19 @@ const ProfileScreen = () => {
       marginTop: -15,
     },
     profileImage: {
-      width: 90,
-      height: 90,
-      borderRadius: 45,
+      width: profileImageSize,
+      height: profileImageSize,
+      borderRadius: profileImageSize / 2,
       backgroundColor: '#DDD',
       borderWidth: 3,
-      borderColor: isDarkMode ? '#0984e3' : 'rgba(255,255,255,0.5)', // match Home dark
+      borderColor: isDarkMode ? '#0984e3' : 'rgba(255,255,255,0.5)',
     },
     uploadingOverlay: {
       ...StyleSheet.absoluteFillObject,
       justifyContent: 'center',
       alignItems: 'center',
-      backgroundColor: isDarkMode ? 'rgba(24,26,32,0.7)' : 'rgba(0,0,0,0.5)', // match Home dark
-      borderRadius: 45,
+      backgroundColor: isDarkMode ? 'rgba(24,26,32,0.7)' : 'rgba(0,0,0,0.5)',
+      borderRadius: profileImageSize / 2,
     },
     infoContainer: {
       flex: 1,
@@ -1017,6 +1029,9 @@ const ProfileScreen = () => {
       borderRadius: 16,
       padding: 16,
       marginHorizontal: -8,
+      width: '100%',
+      maxWidth: chartWidth + 32, // Add some padding
+      alignSelf: 'center',
     },
     notificationCardTitle: {
       fontSize: 18,
@@ -1045,15 +1060,17 @@ const ProfileScreen = () => {
       backgroundColor: 'rgba(0,0,0,0.7)',
     },
     modalContent: {
-      width: '90%',
+      width: modalWidth,
       backgroundColor: isDarkMode ? '#23262F' : 'white',
       borderRadius: 16,
       padding: 20,
-      shadowColor: isDarkMode ? '#0984e3' : '#000', // match Home dark
+      shadowColor: isDarkMode ? '#0984e3' : '#000',
       shadowOffset: { width: 0, height: 5 },
       shadowOpacity: 0.3,
       shadowRadius: 15,
       elevation: 10,
+      alignSelf: 'center',
+      maxWidth: 500,
     },
     modalTitle: {
       fontSize: 20,
@@ -1090,9 +1107,9 @@ const ProfileScreen = () => {
       paddingVertical: 10,
     },
     avatarImage: {
-      width: 70,
-      height: 70,
-      borderRadius: 35,
+      width: avatarImageSize,
+      height: avatarImageSize,
+      borderRadius: avatarImageSize / 2,
       marginRight: 15,
       borderWidth: 3,
       borderColor: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
@@ -1121,7 +1138,7 @@ const ProfileScreen = () => {
     },
     reminderToggleText: {
       marginRight: 8,
-      color: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
+      color: isDarkMode ? '#0984e3' : '#037f8c',
       fontSize: 14,
       fontFamily: 'CaliforniaFB',
     },
@@ -1137,16 +1154,16 @@ const ProfileScreen = () => {
       marginBottom: 12,
     },
     announcementCardContainer: {
-      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF', // match Home dark
-      borderRadius: 20,
+      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF', 
       padding: 18,
       marginBottom: 16,
       marginHorizontal: 4,
-      shadowColor: isDarkMode ? '#0984e3' : '#037f8c', // match Home dark
+      shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
       shadowOffset: { width: 0, height: 5 },
       shadowOpacity: 0.18,
       shadowRadius: 7,
       elevation: 5,
+      borderRadius: 18, // <-- add this for rounded corners
     },
     welcomeContainer: {
       paddingHorizontal: 30,
@@ -1260,20 +1277,21 @@ const ProfileScreen = () => {
                 </View>
               </>
             )}
-            <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
-              <TouchableOpacity
-                onPress={() => navigation.navigate('Notifications')}
-              >
-                <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
-                  {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
-                </Text>
-                <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
-                  {userType === 'teacher' 
-                    ? 'Click here to send notifications to students or classes.'
-                    : 'Click here to view school announcements.'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {/* Make the announcement card clickable for web */}
+            <TouchableOpacity
+              style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}
+              onPress={() => navigation.navigate('Notifications')}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+                {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
+              </Text>
+              <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+                {userType === 'teacher' 
+                  ? 'Click here to send notifications to students or classes.'
+                  : 'Click here to view school announcements.'}
+              </Text>
+            </TouchableOpacity>
           </ScrollView>
         ) : (
           <FlatList
@@ -1290,9 +1308,11 @@ const ProfileScreen = () => {
                     </View>
                   </>
                 )}
+                {/* For native, keep as View wrapping TouchableOpacity */}
                 <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
                   <TouchableOpacity
                     onPress={() => navigation.navigate('Notifications')}
+                    activeOpacity={0.8}
                   >
                     <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
                       {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
@@ -1322,6 +1342,8 @@ const ProfileScreen = () => {
             <View style={[styles.modalContent, dynamicStyles.modalContent]}>
               <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
               
+              {/* HIDE: Gallery and Camera options */}
+              {/*
               <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
                 <Icon name="photo-library" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Choose from Gallery</Text>
@@ -1331,8 +1353,9 @@ const ProfileScreen = () => {
                 <Icon name="camera-alt" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Take a Photo</Text>
               </TouchableOpacity>
+              */}
               
-              <Text style={[styles.avatarSectionTitle, dynamicStyles.avatarSectionTitle]}>Or select an avatar:</Text>
+              <Text style={[styles.avatarSectionTitle, dynamicStyles.avatarSectionTitle]}>select an avatar:</Text>
               
               {loadingAvatars ? (
                 <ActivityIndicator size="small" color="#037f8c" />

@@ -6,9 +6,10 @@ import { useTheme } from './ThemeContext';
 import supabase from './supabase';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import profileUpload from './profileUpload';
+import { Picker } from '@react-native-picker/picker';
 
 const RELATIONSHIP_OPTIONS = [
-  'Guardian', 'Parent', 'Neighbor', 'Relative', 'Other'
+  'Father', 'Mother', 'Guardian'
 ];
 
 const Profile = ({ navigation }) => {
@@ -25,20 +26,24 @@ const Profile = ({ navigation }) => {
   const [contacts, setContacts] = useState([]);
   const [contactForm, setContactForm] = useState({
     id: null,
-    full_name: '',
-    relationship: '',
-    phone_number: '',
-    alternate_phone_number: '',
+    emergency_contact_full_name: '',
+    emergency_contact_relationship: '',
+    emergency_contact_phone_number: '',
+    emergency_contact_alternate_phone: '',
     email: '',
-    is_primary: false,
+    emergency_contact_is_primary: false,
   });
   const [editingContact, setEditingContact] = useState(false);
+  const [showContactCreated, setShowContactCreated] = useState(false);
+  const [createdContact, setCreatedContact] = useState(null);
 
   // Account settings
   const [email, setEmail] = useState('');
   const [changingEmail, setChangingEmail] = useState(false);
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Linked guardians/parents
   const [linked, setLinked] = useState([]);
@@ -120,12 +125,12 @@ const Profile = ({ navigation }) => {
       setProfilePic(studentData?.profile_image || null);
       setUsername(studentData?.name || '');
 
-      // Fetch contacts
+      // Fetch emergency contacts from parents table (by adm_no)
       let { data: contactsData } = await supabase
-        .from('emergency_contacts')
+        .from('parents')
         .select('*')
-        .eq('user_id', user.id)
-        .order('is_primary', { ascending: false });
+        .eq('adm_no', user.user_metadata.adm_no)
+        .order('emergency_contact_is_primary', { ascending: false });
       setContacts(contactsData || []);
 
       // Fetch linked guardians/parents
@@ -234,23 +239,23 @@ const isValidKenyanPhoneNumber = (number) => {
 
   // Emergency Contact Handlers
   const handleContactSave = async () => {
-  const user = supabase.auth.getUser ? (await supabase.auth.getUser()).data.user : supabase.auth.user();
-  
+  const { data: { user } } = await supabase.auth.getUser();
+
   // Validate required fields
-  if (!contactForm.full_name || !contactForm.relationship || !contactForm.phone_number) {
+  if (!contactForm.emergency_contact_full_name || !contactForm.emergency_contact_relationship || !contactForm.emergency_contact_phone_number) {
     Alert.alert('Fill all required fields');
     return;
   }
-  
+
   // Format and validate phone numbers
-  const formattedPhoneNumber = formatPhoneNumber(contactForm.phone_number);
+  const formattedPhoneNumber = formatPhoneNumber(contactForm.emergency_contact_phone_number);
   if (!isValidKenyanPhoneNumber(formattedPhoneNumber)) {
     Alert.alert('Invalid Phone Number', 'Please enter a valid Kenyan phone number starting with +254 7xx xxx xxx');
     return;
   }
-  
+
   // Format alternate phone number if provided
-  let formattedAltPhone = contactForm.alternate_phone_number;
+  let formattedAltPhone = contactForm.emergency_contact_alternate_phone;
   if (formattedAltPhone) {
     formattedAltPhone = formatPhoneNumber(formattedAltPhone);
     if (!isValidKenyanPhoneNumber(formattedAltPhone)) {
@@ -258,68 +263,101 @@ const isValidKenyanPhoneNumber = (number) => {
       return;
     }
   }
-  
-  if (editingContact && contactForm.id) {
-    // Update
-    const { error } = await supabase
-      .from('emergency_contacts')
-      .update({
-        ...contactForm,
-        phone_number: formattedPhoneNumber,
-        alternate_phone_number: formattedAltPhone,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', contactForm.id);
-    if (error) Alert.alert('Error', error.message);
-  } else {
-    // Insert
-    const { error } = await supabase
-      .from('emergency_contacts')
-      .insert([{
-        user_id: user.id,
-        full_name: contactForm.full_name,
-        relationship: contactForm.relationship,
-        phone_number: formattedPhoneNumber,
-        alternate_phone_number: formattedAltPhone,
-        email: contactForm.email,
-        is_primary: contactForm.is_primary,
-      }]);
-    if (error) Alert.alert('Error', error.message);
+
+  // Only update, never insert
+  const { data: parent, error: fetchError } = await supabase
+    .from('parents')
+    .select('*')
+    .eq('adm_no', profile?.adm_no)
+    .maybeSingle();
+
+  if (fetchError) {
+    Alert.alert('Error', fetchError.message);
+    return;
   }
-  
+
+  if (!parent) {
+    Alert.alert('Error', 'Parent entry does not exist for this admission number.');
+    return;
+  }
+
+  // Update only emergency contact fields
+  const { error } = await supabase
+    .from('parents')
+    .update({
+      emergency_contact_full_name: contactForm.emergency_contact_full_name,
+      emergency_contact_relationship: contactForm.emergency_contact_relationship,
+      emergency_contact_phone_number: formattedPhoneNumber,
+      emergency_contact_alternate_phone: formattedAltPhone,
+      emergency_contact_is_primary: contactForm.emergency_contact_is_primary,
+      email: contactForm.email,
+    })
+    .eq('adm_no', profile?.adm_no);
+
+  if (error) {
+    Alert.alert('Error', error.message);
+    return;
+  }
+
   setContactForm({
-    id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
+    id: null,
+    emergency_contact_full_name: '',
+    emergency_contact_relationship: '',
+    emergency_contact_phone_number: '',
+    emergency_contact_alternate_phone: '',
+    email: '',
+    emergency_contact_is_primary: false,
   });
   setEditingContact(false);
-  
+
   // Refresh
   let { data: contactsData } = await supabase
-    .from('emergency_contacts')
+    .from('parents')
     .select('*')
-    .eq('user_id', user.id)
-    .order('is_primary', { ascending: false });
+    .eq('adm_no', profile?.adm_no)
+    .order('emergency_contact_is_primary', { ascending: false });
+  setContacts(contactsData || []);
+
+  setCreatedContact({
+    ...parent,
+    emergency_contact_full_name: contactForm.emergency_contact_full_name,
+    emergency_contact_relationship: contactForm.emergency_contact_relationship,
+    emergency_contact_phone_number: formattedPhoneNumber,
+    emergency_contact_alternate_phone: formattedAltPhone,
+    emergency_contact_is_primary: contactForm.emergency_contact_is_primary,
+    email: contactForm.email,
+  });
+  setShowContactCreated(true);
+  setTimeout(() => setShowContactCreated(false), 4000);
+  Alert.alert('Success', 'Emergency contact details have been updated.');
 };
 
-// Add this missing function after handleContactDelete
 const handleContactDelete = async (id) => {
   Alert.alert('Delete Contact', 'Are you sure?', [
     { text: 'Cancel' },
     {
       text: 'Delete', style: 'destructive', onPress: async () => {
-        await supabase.from('emergency_contacts').delete().eq('id', id);
+        await supabase.from('parents').delete().eq('id', id);
         setContacts(contacts.filter(c => c.id !== id));
       }
     }
   ]);
 };
 
-// Add this missing function
 const handleContactEdit = (contact) => {
-  setContactForm(contact);
+  setContactForm({
+    id: contact.id,
+    emergency_contact_full_name: contact.emergency_contact_full_name,
+    emergency_contact_relationship: contact.emergency_contact_relationship,
+    emergency_contact_phone_number: contact.emergency_contact_phone_number,
+    emergency_contact_alternate_phone: contact.emergency_contact_alternate_phone,
+    email: contact.email,
+    emergency_contact_is_primary: contact.emergency_contact_is_primary,
+  });
   setEditingContact(true);
 };
 
-// Fix the FlatList nesting issue by adding scrollEnabled={false} to the contacts FlatList
+  // Fix the FlatList nesting issue by adding scrollEnabled={false} to the contacts FlatList
 <FlatList
   data={contacts}
   keyExtractor={item => item.id}
@@ -327,9 +365,9 @@ const handleContactEdit = (contact) => {
   renderItem={({ item }) => (
     <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
-        <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.phone_number}</Text>
-        {item.alternate_phone_number ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.alternate_phone_number}</Text> : null}
+        <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.emergency_contact_full_name} ({item.emergency_contact_relationship})</Text>
+        <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.emergency_contact_phone_number}</Text>
+        {item.emergency_contact_alternate_phone ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.emergency_contact_alternate_phone}</Text> : null}
         {item.email ? <Text style={[styles.contactEmail, dynamicStyles.contactEmail]}>{item.email}</Text> : null}
       </View>
       <View style={{ flexDirection: 'row' }}>
@@ -417,11 +455,16 @@ const handleContactEdit = (contact) => {
       Alert.alert('Password too short');
       return;
     }
+    if (password !== confirmPassword) {
+      Alert.alert('Passwords do not match');
+      return;
+    }
     const { error } = await supabase.auth.updateUser({ password });
     if (error) Alert.alert('Error', error.message);
     else Alert.alert('Password updated');
     setChangingPassword(false);
     setPassword('');
+    setConfirmPassword('');
   };
 
   // Address
@@ -525,51 +568,51 @@ const handleContactEdit = (contact) => {
               <View style={[styles.contactForm, { backgroundColor: isDarkMode ? '#181A20' : '#f4f6fa' }]}>
                 <TextInput
                   placeholder="Full Name"
-                  value={contactForm.full_name}
-                  onChangeText={t => setContactForm({ ...contactForm, full_name: t })}
+                  value={contactForm.emergency_contact_full_name}
+                  onChangeText={t => setContactForm({ ...contactForm, emergency_contact_full_name: t })}
                   style={[styles.input, dynamicStyles.input]}
                   placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
                 />
+                <View style={[styles.input, { padding: 0, marginBottom: 8 }]}>
+                  <Picker
+                    selectedValue={contactForm.emergency_contact_relationship}
+                    onValueChange={value => setContactForm({ ...contactForm, emergency_contact_relationship: value })}
+                    style={{ color: isDarkMode ? '#FFF' : '#333' }}
+                  >
+                    <Picker.Item label="Select Relationship" value="" />
+                    {RELATIONSHIP_OPTIONS.map(opt => (
+                      <Picker.Item key={opt} label={opt} value={opt} />
+                    ))}
+                  </Picker>
+                </View>
                 <TextInput
-                  placeholder="Relationship"
-                  value={contactForm.relationship}
-                  onChangeText={t => setContactForm({ ...contactForm, relationship: t })}
+                  placeholder="Phone Number (e.g., 0712345678)"
+                  value={contactForm.emergency_contact_phone_number}
+                  onChangeText={t => setContactForm({ ...contactForm, emergency_contact_phone_number: t })}
+                  onBlur={() => {
+                    if (contactForm.emergency_contact_phone_number) {
+                      const formatted = formatPhoneNumber(contactForm.emergency_contact_phone_number);
+                      setContactForm({ ...contactForm, emergency_contact_phone_number: formatted });
+                    }
+                  }}
                   style={[styles.input, dynamicStyles.input]}
+                  keyboardType="phone-pad"
                   placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
                 />
                 <TextInput
-  placeholder="Phone Number (e.g., 0712345678)"
-  value={contactForm.phone_number}
-  onChangeText={t => {
-    const formatted = formatPhoneNumber(t);
-    setContactForm({ ...contactForm, phone_number: t }); // Keep raw input for editing
-  }}
-  onBlur={() => {
-    // Format on blur
-    if (contactForm.phone_number) {
-      const formatted = formatPhoneNumber(contactForm.phone_number);
-      setContactForm({ ...contactForm, phone_number: formatted });
-    }
-  }}
-  style={[styles.input, dynamicStyles.input]}
-  keyboardType="phone-pad"
-  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-/>
-                <TextInput
-  placeholder="Alternate Phone (optional)"
-  value={contactForm.alternate_phone_number}
-  onChangeText={t => setContactForm({ ...contactForm, alternate_phone_number: t })}
-  onBlur={() => {
-    // Format on blur
-    if (contactForm.alternate_phone_number) {
-      const formatted = formatPhoneNumber(contactForm.alternate_phone_number);
-      setContactForm({ ...contactForm, alternate_phone_number: formatted });
-    }
-  }}
-  style={[styles.input, dynamicStyles.input]}
-  keyboardType="phone-pad"
-  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-/>
+                  placeholder="Alternate Phone (optional)"
+                  value={contactForm.emergency_contact_alternate_phone}
+                  onChangeText={t => setContactForm({ ...contactForm, emergency_contact_alternate_phone: t })}
+                  onBlur={() => {
+                    if (contactForm.emergency_contact_alternate_phone) {
+                      const formatted = formatPhoneNumber(contactForm.emergency_contact_alternate_phone);
+                      setContactForm({ ...contactForm, emergency_contact_alternate_phone: formatted });
+                    }
+                  }}
+                  style={[styles.input, dynamicStyles.input]}
+                  keyboardType="phone-pad"
+                  placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                />
                 <TextInput
                   placeholder="Email (optional)"
                   value={contactForm.email}
@@ -579,8 +622,8 @@ const handleContactEdit = (contact) => {
                   placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
                 />
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                  <TouchableOpacity onPress={() => setContactForm({ ...contactForm, is_primary: !contactForm.is_primary })}>
-                    <Icon name={contactForm.is_primary ? "checkbox-marked" : "checkbox-blank-outline"} size={20} color="#0984e3" />
+                  <TouchableOpacity onPress={() => setContactForm({ ...contactForm, emergency_contact_is_primary: !contactForm.emergency_contact_is_primary })}>
+                    <Icon name={contactForm.emergency_contact_is_primary ? "checkbox-marked" : "checkbox-blank-outline"} size={20} color="#0984e3" />
                   </TouchableOpacity>
                   <Text style={{ marginLeft: 8, color: isDarkMode ? '#FFF' : '#333' }}>Primary Contact</Text>
                 </View>
@@ -594,13 +637,48 @@ const handleContactEdit = (contact) => {
                   <TouchableOpacity onPress={() => {
                     setEditingContact(false);
                     setContactForm({
-                      id: null, full_name: '', relationship: '', phone_number: '', alternate_phone_number: '', email: '', is_primary: false
+                      id: null,
+                      emergency_contact_full_name: '',
+                      emergency_contact_relationship: '',
+                      emergency_contact_phone_number: '',
+                      emergency_contact_alternate_phone: '',
+                      email: '',
+                      emergency_contact_is_primary: false,
                     });
                   }}>
                     <Text style={dynamicStyles.cancelEdit}>Cancel Edit</Text>
                   </TouchableOpacity>
                 )}
               </View>
+
+              {showContactCreated && createdContact && (
+                <View style={{
+                  backgroundColor: '#d1fae5',
+                  borderRadius: 8,
+                  padding: 10,
+                  marginBottom: 10,
+                  borderWidth: 1,
+                  borderColor: '#10b981'
+                }}>
+                  <Text style={{ color: '#065f46', fontWeight: 'bold', marginBottom: 4 }}>
+                    Emergency Contact Created:
+                  </Text>
+                  <Text style={{ color: '#065f46' }}>
+                    Name: {createdContact.emergency_contact_full_name}
+                  </Text>
+                  <Text style={{ color: '#065f46' }}>
+                    Relationship: {createdContact.emergency_contact_relationship}
+                  </Text>
+                  <Text style={{ color: '#065f46' }}>
+                    Phone: {createdContact.emergency_contact_phone_number}
+                  </Text>
+                  {createdContact.email ? (
+                    <Text style={{ color: '#065f46' }}>
+                      Email: {createdContact.email}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
             </View>
 
             {/* Account Settings */}
@@ -631,16 +709,31 @@ const handleContactEdit = (contact) => {
               )}
               {/* Password */}
               {changingPassword ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    style={[styles.input, dynamicStyles.input]}
-                    placeholder="New Password"
-                    secureTextEntry
-                    placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
-                  />
-                  <TouchableOpacity onPress={handlePasswordSave}>
+                <View style={{ flexDirection: 'column', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <TextInput
+                      value={password}
+                      onChangeText={setPassword}
+                      style={[styles.input, dynamicStyles.input, { flex: 1 }]}
+                      placeholder="New Password"
+                      secureTextEntry={!showPassword}
+                      placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                    />
+                    <TouchableOpacity onPress={() => setShowPassword(v => !v)}>
+                      <Icon name={showPassword ? "eye-off" : "eye"} size={22} color="#0984e3" />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <TextInput
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      style={[styles.input, dynamicStyles.input, { flex: 1 }]}
+                      placeholder="Confirm Password"
+                      secureTextEntry={!showPassword}
+                      placeholderTextColor={isDarkMode ? "#BBB" : "#888"}
+                    />
+                  </View>
+                  <TouchableOpacity onPress={handlePasswordSave} style={{ alignSelf: 'flex-end', marginTop: 4 }}>
                     <Icon name="check" size={22} color="#0984e3" />
                   </TouchableOpacity>
                 </View>
@@ -720,6 +813,8 @@ const handleContactEdit = (contact) => {
                 <View style={{ width: '85%', backgroundColor: isDarkMode ? '#23262F' : 'white', borderRadius: 16, padding: 25 }}>
                   <Text style={[{ fontSize: 20, fontWeight: '800', marginBottom: 25, textAlign: 'center' }, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
 
+                  {/* HIDE: Gallery and Camera options */}
+                  {/* 
                   <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#23262F' : '#f0f0f0' }} onPress={pickFromGallery}>
                     <Icon name="image-multiple" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                     <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Choose from Gallery</Text>
@@ -729,8 +824,9 @@ const handleContactEdit = (contact) => {
                     <Icon name="camera" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                     <Text style={{ marginLeft: 18, fontSize: 17, color: isDarkMode ? '#FFF' : '#444' }}>Take a Photo</Text>
                   </TouchableOpacity>
+                  */}
 
-                  <Text style={[{ marginTop: 20, marginBottom: 15, fontSize: 17, fontWeight: '800' }, dynamicStyles.modalTitle]}>Or select an avatar:</Text>
+                  <Text style={[{ marginTop: 20, marginBottom: 15, fontSize: 17, fontWeight: '800' }, dynamicStyles.modalTitle]}>select an avatar:</Text>
 
                   {loadingAvatars ? (
                     <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
@@ -765,9 +861,9 @@ const handleContactEdit = (contact) => {
         renderItem={({ item }) => (
           <View key={item.id} style={[styles.contactCard, { backgroundColor: isDarkMode ? '#23262F' : '#fff' }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.full_name} ({item.relationship})</Text>
-              <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.phone_number}</Text>
-              {item.alternate_phone_number ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.alternate_phone_number}</Text> : null}
+              <Text style={[styles.contactName, dynamicStyles.contactName]}>{item.emergency_contact_full_name} ({item.emergency_contact_relationship})</Text>
+              <Text style={[styles.contactPhone, dynamicStyles.contactPhone]}>{item.emergency_contact_phone_number}</Text>
+              {item.emergency_contact_alternate_phone ? <Text style={[styles.contactPhoneAlt, dynamicStyles.contactPhoneAlt]}>Alt: {item.emergency_contact_alternate_phone}</Text> : null}
               {item.email ? <Text style={[styles.contactEmail, dynamicStyles.contactEmail]}>{item.email}</Text> : null}
             </View>
             <View style={{ flexDirection: 'row' }}>
@@ -790,45 +886,191 @@ const handleContactEdit = (contact) => {
 
 // Update styles for dark mode
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
-  profileHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
-  avatar: { width: 80, height: 80, borderRadius: 40, marginRight: 16, backgroundColor: '#eee' },
-  avatarLoader: { position: 'absolute', left: 30, top: 30 },
-  username: { fontSize: 20, fontWeight: 'bold', color: '#0984e3', marginRight: 8 },
-  usernameInput: { borderBottomWidth: 1, borderColor: '#0984e3', fontSize: 18, flex: 1, marginRight: 8 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 8, color: '#0984e3' },
-  contactCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, padding: 10, marginBottom: 8, elevation: 2 },
-  contactName: { fontWeight: 'bold', fontSize: 16 },
-  contactPhone: { color: '#0984e3' },
-  contactPhoneAlt: { color: '#888' },
-  contactEmail: { color: '#888' },
-  contactForm: { borderRadius: 10, padding: 10, marginTop: 10 },
-  input: { borderRadius: 8, padding: 8, marginBottom: 8, borderWidth: 1, flex: 1 },
-  saveBtn: { backgroundColor: '#0984e3', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 8 },
-  infoLabel: { fontSize: 16, marginBottom: 4 },
-  linkedCard: { borderRadius: 8, padding: 8, marginBottom: 6, elevation: 1 },
-  logoutBtn: { backgroundColor: '#0984e3', borderRadius: 8, padding: 12, alignItems: 'center', marginBottom: 8 },
-  deactivateBtn: { borderRadius: 8, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: '#e74c3c' },
+  container: { 
+    flex: 1, 
+    paddingHorizontal: '4%', 
+    paddingTop: 16, 
+    paddingBottom: 16, 
+    width: '100%', 
+    minWidth: 0 
+  },
+  profileHeader: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    marginBottom: 20, 
+    width: '100%', 
+    minWidth: 0 
+  },
+  avatar: { 
+    width: 80, 
+    height: 80, 
+    borderRadius: 40, 
+    marginRight: 16, 
+    backgroundColor: '#eee',
+    minWidth: 60,
+    minHeight: 60,
+    maxWidth: 100,
+    maxHeight: 100,
+  },
+  avatarLoader: { 
+    position: 'absolute', 
+    left: 30, 
+    top: 30 
+  },
+  username: { 
+    fontSize: 20, 
+    fontWeight: 'bold', 
+    color: '#0984e3', 
+    marginRight: 8,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+  },
+  usernameInput: { 
+    borderBottomWidth: 1, 
+    borderColor: '#0984e3', 
+    fontSize: 18, 
+    flex: 1, 
+    marginRight: 8,
+    minWidth: 0,
+  },
+  section: { 
+    marginBottom: 24, 
+    width: '100%', 
+    minWidth: 0 
+  },
+  sectionTitle: { 
+    fontSize: 18, 
+    fontWeight: 'bold', 
+    marginBottom: 8, 
+    color: '#0984e3',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+    width: '100%',
+  },
+  contactCard: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    borderRadius: 10, 
+    padding: 10, 
+    marginBottom: 8, 
+    elevation: 2,
+    width: '100%',
+    minWidth: 0,
+  },
+  contactName: { 
+    fontWeight: 'bold', 
+    fontSize: 16,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+    width: '100%',
+  },
+  contactPhone: { 
+    color: '#0984e3',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+  },
+  contactPhoneAlt: { 
+    color: '#888',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+  },
+  contactEmail: { 
+    color: '#888',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+  },
+  contactForm: { 
+    borderRadius: 10, 
+    padding: 10, 
+    marginTop: 10,
+    width: '100%',
+    minWidth: 0,
+  },
+  input: { 
+    borderRadius: 8, 
+    padding: 8, 
+    marginBottom: 8, 
+    borderWidth: 1, 
+    flex: 1,
+    minWidth: 0,
+    width: '100%',
+  },
+  saveBtn: { 
+    backgroundColor: '#0984e3', 
+    borderRadius: 8, 
+    padding: 10, 
+    alignItems: 'center', 
+    marginTop: 8,
+    width: '100%',
+    minWidth: 0,
+  },
+  infoLabel: { 
+    fontSize: 16, 
+    marginBottom: 4,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+    width: '100%',
+  },
+  linkedCard: { 
+    borderRadius: 8, 
+    padding: 8, 
+    marginBottom: 6, 
+    elevation: 1,
+    width: '100%',
+    minWidth: 0,
+  },
+  logoutBtn: { 
+    backgroundColor: '#0984e3', 
+    borderRadius: 8, 
+    padding: 12, 
+    alignItems: 'center', 
+    marginBottom: 8,
+    width: '100%',
+    minWidth: 0,
+  },
+  deactivateBtn: { 
+    borderRadius: 8, 
+    padding: 12, 
+    alignItems: 'center', 
+    borderWidth: 1, 
+    borderColor: '#e74c3c',
+    width: '100%',
+    minWidth: 0,
+  },
   modalContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    width: '100%',
   },
   modalContent: {
-    width: '80%',
+    width: '90%',
+    maxWidth: 500,
     backgroundColor: '#fff',
     borderRadius: 10,
     padding: 20,
     alignItems: 'center',
     elevation: 5,
+    minWidth: 0,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     marginBottom: 15,
     color: '#0984e3',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+    width: '100%',
+    textAlign: 'center',
   },
   modalButton: {
     backgroundColor: '#0984e3',
@@ -837,20 +1079,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     marginBottom: 10,
+    minWidth: 0,
   },
   modalButtonText: {
     color: '#fff',
     fontWeight: 'bold',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
   },
   avatarList: {
     marginTop: 10,
     width: '100%',
+    minWidth: 0,
   },
   avatarListTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 10,
     color: '#333',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    minWidth: 0,
+    width: '100%',
   },
   avatarOption: {
     marginRight: 10,
@@ -861,6 +1112,10 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     borderWidth: 2,
     borderColor: '#0984e3',
+    minWidth: 40,
+    minHeight: 40,
+    maxWidth: 60,
+    maxHeight: 60,
   },
 });
 
