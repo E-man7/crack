@@ -661,7 +661,7 @@ const ProfileScreen = () => {
     <View style={styles.lessonItem}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={styles.lessonDay}>{item.day}</Text>
-        <Text style={styles.lessonSubject}>{item.subject} ({item.lesson_type})</Text>
+        <Text style={styles.lessonSubject}>{item.subject}</Text>
       </View>
       <Text style={styles.lessonTime}>{item.start_time} - {item.end_time}</Text>
       {item.stream ? (

@@ -93,40 +93,30 @@ const Timetable = () => {
                   </td>
                   {[...Array(8)].map((_, order) => {
                     const lesson = getLesson(day, order + 1);
-                    // Only show if lesson_type is not 'lesson'
-                    if (!lesson || (lesson.lesson_type && lesson.lesson_type.toLowerCase() === 'lesson')) {
-                      return (
-                        <td
-                          key={order}
-                          className={
-                            "border border-gray-400 px-2 py-1" +
-                            (day === todayName ? " bg-yellow-100" : "")
-                          }
-                        >
-                          {/* empty cell */}
-                        </td>
-                      );
-                    }
+                    // Always render the cell, show info if lesson exists
                     return (
                       <td
                         key={order}
                         className={
-                          "border border-gray-400 px-2 py-1 cursor-pointer hover:bg-gray-100" +
+                          "border border-gray-400 px-2 py-1" +
                           (day === todayName ? " bg-yellow-100" : "")
                         }
-                        onClick={() => setSelectedLesson(lesson)}
+                        onClick={lesson ? () => setSelectedLesson(lesson) : undefined}
+                        style={{ cursor: lesson ? "pointer" : "default" }}
                       >
-                        <div>
-                          <p className="font-semibold">{lesson.subject}</p>
-                          <p className="text-xs">{lesson.lesson_type}</p>
-                          <p className="text-xs">{lesson.start_time} - {lesson.end_time}</p>
-                          {lesson.stream && (
-                            <p className="text-xs text-blue-700">Stream: {lesson.stream}</p>
-                          )}
-                          {lesson.grade && (
-                            <p className="text-xs text-green-700">Class: {lesson.grade}</p>
-                          )}
-                        </div>
+                        {lesson ? (
+                          <div>
+                            <p className="font-semibold">{lesson.subject}</p>
+                            <p className="text-xs">{lesson.lesson_type}</p>
+                            <p className="text-xs">{lesson.start_time} - {lesson.end_time}</p>
+                            {lesson.stream && (
+                              <p className="text-xs text-blue-700">Stream: {lesson.stream}</p>
+                            )}
+                            {lesson.grade && (
+                              <p className="text-xs text-green-700">Class: {lesson.grade}</p>
+                            )}
+                          </div>
+                        ) : null}
                       </td>
                     );
                   })}
@@ -160,20 +150,7 @@ const Timetable = () => {
               </Text>
               {[...Array(8)].map((_, order) => {
                 const lesson = getLesson(day, order + 1);
-                // Only show if lesson_type is not 'lesson'
-                if (!lesson || (lesson.lesson_type && lesson.lesson_type.toLowerCase() === 'lesson')) {
-                  return (
-                    <View
-                      key={order}
-                      style={[
-                        styles.cell,
-                        day === todayName && styles.todayCell
-                      ]}
-                    >
-                      {/* empty cell */}
-                    </View>
-                  );
-                }
+                // Always render the cell, show info if lesson exists
                 return (
                   <View
                     key={order}
@@ -182,21 +159,23 @@ const Timetable = () => {
                       day === todayName && styles.todayCell
                     ]}
                   >
-                    <TouchableOpacity
-                      onPress={() => setSelectedLesson(lesson)}
-                      style={styles.lessonBox}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.lessonSubject}>{lesson.subject}</Text>
-                      <Text style={styles.lessonType}>{lesson.lesson_type}</Text>
-                      <Text style={styles.lessonTime}>{lesson.start_time} - {lesson.end_time}</Text>
-                      {lesson.stream ? (
-                        <Text style={styles.lessonStream}>Stream: {lesson.stream}</Text>
-                      ) : null}
-                      {lesson.grade ? (
-                        <Text style={styles.lessonGrade}>Class: {lesson.grade}</Text>
-                      ) : null}
-                    </TouchableOpacity>
+                    {lesson ? (
+                      <TouchableOpacity
+                        onPress={() => setSelectedLesson(lesson)}
+                        style={styles.lessonBox}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.lessonSubject}>{lesson.subject}</Text>
+                        <Text style={styles.lessonType}>{lesson.lesson_type}</Text>
+                        <Text style={styles.lessonTime}>{lesson.start_time} - {lesson.end_time}</Text>
+                        {lesson.stream ? (
+                          <Text style={styles.lessonStream}>Stream: {lesson.stream}</Text>
+                        ) : null}
+                        {lesson.grade ? (
+                          <Text style={styles.lessonGrade}>Class: {lesson.grade}</Text>
+                        ) : null}
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 );
               })}
