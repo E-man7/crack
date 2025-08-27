@@ -125,13 +125,6 @@ const AdminPanel = ({ navigation }) => {
       color: '#8b5cf6',
     },
     {
-      title: 'File Upload Center',
-      description: 'Upload schedules via PDF/CSV',
-      icon: 'file-upload',
-      screen: 'FileUploadCenter',
-      color: '#06b6d4',
-    },
-    {
       title: 'Admin Reports',
       description: 'View administrative reports',
       icon: 'chart-line',

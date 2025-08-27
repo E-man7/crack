@@ -20,6 +20,11 @@ const modalWidth = Math.min(screenWidth * 0.95, 400);
 const profileImageSize = Math.min(90, screenWidth * 0.22);
 const avatarImageSize = Math.min(70, screenWidth * 0.16);
 
+// Add days and todayName logic (keep in sync with Timetable.js)
+const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const todayIdx = new Date().getDay(); // 0=Sunday, 1=Monday, ...
+const todayName = days[(todayIdx + 6) % 7]; // shift so Monday=0
+
 const ProfileScreen = () => {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
@@ -47,8 +52,8 @@ const ProfileScreen = () => {
   const responseListener = useRef();
   const { isDarkMode } = useTheme(); 
   const notificationsScheduledRef = useRef(false);
+  const [showAllLessons, setShowAllLessons] = useState(false); // <-- Add this line
 
- 
   useEffect(() => {
     if (Platform.OS === 'web') return;
     
@@ -365,9 +370,9 @@ const ProfileScreen = () => {
         setScheduleLoading(true);
         const { data: schedules, error: schedulesError } = await supabase
           .from('lesson_schedule')
-          .select('day, start_time, end_time, subject')
+          .select('day, start_time, end_time, subject, lesson_type, stream, grade, lesson_order')
           .order('day', { ascending: true })
-          .order('start_time', { ascending: true });
+          .order('lesson_order', { ascending: true });
 
         if (schedulesError && schedulesError.code !== 'OFFLINE_NO_CACHE') {
           throw schedulesError;
@@ -603,16 +608,6 @@ const ProfileScreen = () => {
 
 
   // Render functions
-  const renderLessonItem = ({ item }) => (
-    <View style={[styles.lessonItem, dynamicStyles.lessonItem]}>
-      <View style={styles.lessonHeader}>
-        <Text style={[styles.lessonDay, isDarkMode && { color: '#FFF' }]}>{item.day}</Text>
-        <Text style={[styles.lessonSubject, isDarkMode && { color: '#FFF' }]}>{item.subject}</Text>
-      </View>
-      <Text style={[styles.lessonTime, isDarkMode && { color: '#FFF' }]}>{item.start_time} - {item.end_time}</Text>
-    </View>
-  );
-
   const renderNotificationCard = () => (
     <TouchableOpacity
       style={styles.notificationCard}
@@ -661,60 +656,121 @@ const ProfileScreen = () => {
     }
   };
 
-  const renderScheduleSection = () => (
-    <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
-      <View style={styles.sectionHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text
-            style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
-            // Use navigation.navigate for web-friendly back navigation
-            onPress={() => navigation.navigate('Home')}
-          >
-            Lesson Schedule
-          </Text>
-          <Icon name="calendar-today" size={22} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
-        </View>
-        <View style={styles.reminderToggleContainer}>
-          <Text style={[styles.reminderToggleText, { color: isDarkMode ? "#0984e3" : "#037f8c" }]}>Reminders</Text>
-          {loadingPreferences ? (
-            <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
-          ) : (
-            <Switch
-              value={lessonRemindersEnabled}
-              onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
-              trackColor={{ false: "#767577", true: isDarkMode ? "#0984e3" : "#81b0ff" }}
-              thumbColor={lessonRemindersEnabled ? (isDarkMode ? "#0984e3" : "#037f8c") : "#f4f3f4"}
-              ios_backgroundColor={isDarkMode ? "#23262F" : "#3e3e3e"}
-            />
-          )}
-        </View>
+  // Add this helper to render a single lesson item in the new card style
+  const renderLessonItem = ({ item }) => (
+    <View style={styles.lessonItem}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={styles.lessonDay}>{item.day}</Text>
+        <Text style={styles.lessonSubject}>{item.subject} ({item.lesson_type})</Text>
       </View>
-      {/* Underline below header */}
-      <View style={{
-        height: 2,
-        backgroundColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
-        width: 150,
-        marginBottom: isDarkMode ? 21 : 12,
-        borderRadius: 1
-      }} />
-      
-      {scheduleLoading ? (
-        <ActivityIndicator size="small" color="#037f8c" />
-      ) : scheduleError ? (
-        <Text style={[styles.errorText, { color: '#FF6B6B' }]}>Error loading schedule: {scheduleError}</Text>
-      ) : lessonSchedule.length > 0 ? (
-        <View style={styles.scheduleList}>
-          {lessonSchedule.map((item) => (
-            <View key={`${item.day}-${item.start_time}-${item.subject}`}>
-              {renderLessonItem({ item })}
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={[styles.value, dynamicStyles.value]}>No lesson schedule found</Text>
-      )}
+      <Text style={styles.lessonTime}>{item.start_time} - {item.end_time}</Text>
+      {item.stream ? (
+        <Text style={styles.lessonStream}>Stream: {item.stream}</Text>
+      ) : null}
+      {item.grade ? (
+        <Text style={styles.lessonGrade}>Class: {item.grade}</Text>
+      ) : null}
     </View>
   );
+
+  // Replace renderScheduleSection with the new layout for today's lessons only
+  const renderScheduleSection = () => {
+    // Filter today's lessons (excluding breaks/lunch)
+    const todaysLessons = lessonSchedule
+      .filter(
+        l => l.day === todayName &&
+        l.subject &&
+        !/break|lunch/i.test(l.subject)
+      );
+
+    const visibleLessons = showAllLessons ? todaysLessons : todaysLessons.slice(0, 4);
+
+    return (
+      <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+        <View style={styles.sectionHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text
+              style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+              onPress={() => navigation.navigate('Home')}
+            >
+              Lesson Schedule
+            </Text>
+            <Icon name="calendar-today" size={22} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
+          </View>
+          <View style={styles.reminderToggleContainer}>
+            <Text style={[styles.reminderToggleText, { color: isDarkMode ? "#0984e3" : "#037f8c" }]}>Reminders</Text>
+            {loadingPreferences ? (
+              <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
+            ) : (
+              <Switch
+                value={lessonRemindersEnabled}
+                onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
+                trackColor={{ false: "#767577", true: isDarkMode ? "#0984e3" : "#81b0ff" }}
+                thumbColor={lessonRemindersEnabled ? (isDarkMode ? "#0984e3" : "#037f8c") : "#f4f3f4"}
+                ios_backgroundColor={isDarkMode ? "#23262F" : "#3e3e3e"}
+              />
+            )}
+          </View>
+        </View>
+        <View style={{
+          height: 2,
+          backgroundColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
+          width: 150,
+          marginBottom: isDarkMode ? 21 : 12,
+          borderRadius: 1
+        }} />
+        {scheduleLoading ? (
+          <ActivityIndicator size="small" color="#037f8c" />
+        ) : scheduleError ? (
+          <Text style={[styles.errorText, { color: '#FF6B6B' }]}>Error loading schedule: {scheduleError}</Text>
+        ) : todaysLessons.length > 0 ? (
+          <>
+            <View style={styles.scheduleList}>
+              {visibleLessons.map(item => (
+                <View key={`${item.day}-${item.start_time}-${item.subject}`}>
+                  {renderLessonItem({ item })}
+                </View>
+              ))}
+            </View>
+            {todaysLessons.length > 4 && (
+              <TouchableOpacity
+                style={{
+                  alignSelf: 'center',
+                  marginTop: 4,
+                  paddingVertical: 6,
+                  paddingHorizontal: 16,
+                  borderRadius: 20,
+                  backgroundColor: isDarkMode ? '#23262F' : '#e0f2fe',
+                  borderWidth: 1,
+                  borderColor: isDarkMode ? '#0984e3' : '#037f8c',
+                  flexDirection: 'row',
+                  alignItems: 'center'
+                }}
+                onPress={() => setShowAllLessons(v => !v)}
+              >
+                <Text style={{
+                  color: isDarkMode ? '#0984e3' : '#037f8c',
+                  fontFamily: 'CaliforniaFB',
+                  fontWeight: 'bold',
+                  fontSize: 15,
+                  marginRight: 4
+                }}>
+                  {showAllLessons ? 'Show Less' : `Show All (${todaysLessons.length})`}
+                </Text>
+                <Icon
+                  name={showAllLessons ? 'expand-less' : 'expand-more'}
+                  size={20}
+                  color={isDarkMode ? '#0984e3' : '#037f8c'}
+                />
+              </TouchableOpacity>
+            )}
+          </>
+        ) : (
+          <Text style={[styles.value, dynamicStyles.value]}>No lesson schedule found for today</Text>
+        )}
+      </View>
+    );
+  };
 
   const renderSubjectAnalysis = () => {
     if (!teacher?.class_teacher) return null;
@@ -930,10 +986,48 @@ const ProfileScreen = () => {
       shadowOpacity: 0.18,
       shadowRadius: 14,
       elevation: 10,
-      // minHeight: 300, // Remove fixed minHeight for responsiveness
       borderLeftWidth: 0,
       borderLeftColor: 'transparent',
-      minHeight: Math.max(180, screenWidth * 0.35), // Responsive minHeight
+      minHeight: Math.max(180, screenWidth * 0.35),
+    },
+    scheduleList: {
+      // Add vertical spacing for the lesson cards
+      marginTop: 8,
+    },
+    lessonItem: {
+      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.95)' : 'rgba(255,255,255,0.95)',
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 12,
+      minHeight: 80,
+      borderLeftWidth: 4,
+      borderLeftColor: isDarkMode ? '#0984e3' : '#037f8c',
+      shadowColor: isDarkMode ? '#0984e3' : '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
+      elevation: 1,
+    },
+    lessonDay: {
+      fontSize: 16,
+      color: isDarkMode ? '#FFF' : '#037f8c',
+      marginBottom: 4,
+      fontFamily: 'CaliforniaFB',
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    lessonSubject: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#333',
+      marginBottom: 4,
+      fontFamily: 'CaliforniaFB',
+      fontWeight: '600',
+    },
+    lessonTime: {
+      fontSize: 14,
+      color: isDarkMode ? '#FFF' : '#666',
+      fontFamily: 'CaliforniaFB',
+      fontStyle: 'italic',
     },
     analysisSection: {
       backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
@@ -1001,85 +1095,18 @@ const ProfileScreen = () => {
       fontSize: 20,
       fontWeight: '800',
     },
-    lessonItem: {
-      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.95)' : 'rgba(255,255,255,0.95)',
-      padding: 16,
-      borderRadius: 12,
-      marginBottom: 12,
-      minHeight: 80,
-      borderLeftWidth: 4,
-      borderLeftColor: isDarkMode ? '#0984e3' : '#037f8c', // blue for dark, original for light
-      shadowColor: isDarkMode ? '#0984e3' : '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 2,
-      elevation: 1,
-    },
-    lessonDay: {
-      fontSize: 16,
-      color: isDarkMode ? '#FFF' : '#037f8c',
-      marginBottom: 4,
-      fontFamily: 'CaliforniaFB',
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
-    lessonSubject: {
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#333',
-      marginBottom: 4,
-      fontFamily: 'CaliforniaFB',
-      fontWeight: '600',
-    },
-    lessonTime: {
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#666',
-      fontFamily: 'CaliforniaFB',
-      fontStyle: 'italic',
-    },
-    pickerLabel: {
-      color: isDarkMode ? '#FFF' : '#037f8c',
-      marginRight: 10,
-      fontSize: 16,
-      fontFamily: 'CaliforniaFB',
-      opacity: 0.9,
-    },
-    subjectPickerContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 16,
-      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.3)' : 'rgba(255,255,255,0.1)',
-      borderRadius: 12,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: isDarkMode ? '#0984e3' : 'rgba(3, 127, 140, 0.3)',
-    },
-    subjectPicker: {
-      flex: 1,
-      height: 50,
-      color: isDarkMode ? '#FFF' : '#006400',
-      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-      borderRadius: 8,
-      fontFamily: 'CaliforniaFB',
-    },
-    chartNote: {
-      color: isDarkMode ? '#FFF' : '#037f8c',
-      fontSize: 14,
-      marginTop: 12,
-      textAlign: 'center',
-      fontFamily: 'CaliforniaFB',
-      lineHeight: 20,
-    },
-    chartContainer: {
-      alignItems: 'center',
-      marginTop: 12,
-      backgroundColor: isDarkMode ? 'rgba(35,38,47,0.3)' : 'rgba(255,255,255,0.1)',
-      borderRadius: 16,
-      padding: 16,
-      marginHorizontal: -8,
-      width: '100%',
-      maxWidth: chartWidth + 32, // Add some padding
-      alignSelf: 'center',
-    },
+    row: { flexDirection: 'row' },
+    cell: { minWidth: 90, padding: 8, borderWidth: 1, borderColor: '#ccc', alignItems: 'center', justifyContent: 'center' },
+    headerCell: { backgroundColor: '#e2e8f0', fontWeight: 'bold', textAlign: 'center' },
+    bold: { fontWeight: 'bold', textAlign: 'center' },
+    lessonBox: { backgroundColor: '#e0f2fe', borderRadius: 6, padding: 4, alignItems: 'center' },
+    lessonType: { fontSize: 12, color: '#334155' },
+    lessonTime: { fontSize: 12, color: '#64748b' },
+    empty: { color: '#cbd5e1', textAlign: 'center' },
+    lessonStream: { fontSize: 12, color: '#2563eb' },
+    lessonGrade: { fontSize: 12, color: '#16a34a' },
+    todayHeader: { backgroundColor: '#fde68a' }, // yellow-200
+    todayCell: { backgroundColor: '#fef9c3' },   // yellow-100
     notificationCardTitle: {
       fontSize: 18,
       marginBottom: 8,
@@ -1231,6 +1258,15 @@ const ProfileScreen = () => {
     teacherName: {
       fontWeight: 'bold',
       textTransform: 'capitalize',
+    },
+    highlightLesson: {
+      borderColor: '#facc15', // yellow-400
+      borderWidth: 2,
+      backgroundColor: '#fef9c3', // yellow-100
+      shadowColor: '#facc15',
+      shadowOpacity: 0.2,
+      shadowRadius: 6,
+      elevation: 3,
     },
   });
 

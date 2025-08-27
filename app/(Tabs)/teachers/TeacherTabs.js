@@ -20,6 +20,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import Timetable from './Timetable';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -30,6 +31,7 @@ const tabRoutes = [
   { name: 'Classes', component: Classes, icon: 'account-group-outline', iconActive: 'account-group' },
   { name: 'Assignments', component: Assignments, icon: 'book-edit-outline', iconActive: 'book-edit' },
   { name: 'Notifications', component: Notifications, icon: 'bell-outline', iconActive: 'bell' },
+  // REMOVE Timetable from here, will add below for web only
 ];
 
 const MainTabs = ({ navigation }) => {
@@ -428,7 +430,7 @@ const MainTabs = ({ navigation }) => {
             overflow: 'auto', // <-- enable scrolling
           }}
         >
-          {React.createElement(tabRoutes[webTabIndex].component, { navigation })}
+          {React.createElement(webTabRoutes[webTabIndex].component, { navigation })}
         </View>
       </View>
     );
@@ -562,6 +564,28 @@ const MainTabs = ({ navigation }) => {
                 <Text style={styles.menuText}>My Term</Text>
               </TouchableOpacity>
 
+              {/* --- Timetable Route --- */}
+              <TouchableOpacity 
+                style={styles.menuItem}
+                onPress={() => {
+                  try {
+                    setModalVisible(false);
+                    navigation.navigate('Timetable');
+                  } catch (error) {
+                    Alert.alert('Error', 'Failed to open Timetable');
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <Icon
+                  name="timetable"
+                  size={20}
+                  color="#0984e3"
+                  style={styles.menuIcon}
+                />
+                <Text style={styles.menuText}>Timetable</Text>
+              </TouchableOpacity>
+
               <View style={styles.divider} />
 
               {/* Theme Toggle */}
@@ -653,8 +677,10 @@ const TeacherTabs = () => {
       <Stack.Screen name="ScheduleManagement" component={ScheduleManagement} />
       <Stack.Screen name="AnnouncementManagement" component={AnnouncementManagement} />
       <Stack.Screen name="ExamManagement" component={ExamManagement} />
-      <Stack.Screen name="FileUploadCenter" component={FileUploadCenter} />
+      {/* <Stack.Screen name="FileUploadCenter" component={FileUploadCenter} /> */}
       <Stack.Screen name="AdminReports" component={AdminReports} />
+      {/* --- Add Timetable Route --- */}
+      <Stack.Screen name="Timetable" component={Timetable} />
     </Stack.Navigator>
   );
 };

@@ -10,8 +10,11 @@ import {
   ActivityIndicator,
   Platform,
   Dimensions,
+  TextInput,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../../ThemeContext';
 import supabase from '../../../supabase';
@@ -22,75 +25,46 @@ const FileUploadCenter = ({ navigation }) => {
   const [uploading, setUploading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [uploadType, setUploadType] = useState('schedule');
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('upload'); // 'upload' or 'view'
+  const [fileDescription, setFileDescription] = useState('');
 
   const screenWidth = Dimensions.get('window').width;
   const cardGridItemWidth = Math.floor((screenWidth - 15 * 2 - 10) / 2); // padding:15*2, margin:10
-
-  const uploadTypes = [
-    {
-      id: 'schedule',
-      title: 'Lesson Schedule',
-      description: 'Upload lesson schedules via CSV or PDF',
-      icon: 'timetable',
-      acceptedFormats: ['application/pdf', 'text/csv', 'application/vnd.ms-excel'],
-      color: '#10b981',
-    },
-    {
-      id: 'exam',
-      title: 'Exam Timetable',
-      description: 'Upload exam schedules and timetables',
-      icon: 'clipboard-text',
-      acceptedFormats: ['application/pdf', 'text/csv', 'application/vnd.ms-excel'],
-      color: '#ef4444',
-    },
-    {
-      id: 'calendar',
-      title: 'Calendar Events',
-      description: 'Upload calendar events and holidays',
-      icon: 'calendar-multiple',
-      acceptedFormats: ['application/pdf', 'text/csv', 'application/vnd.ms-excel'],
-      color: '#3b82f6',
-    },
-    {
-      id: 'teachers',
-      title: 'Teacher Data',
-      description: 'Upload teacher information and assignments',
-      icon: 'account-group',
-      acceptedFormats: ['text/csv', 'application/vnd.ms-excel'],
-      color: '#8b5cf6',
-    },
-  ];
 
   useEffect(() => {
     loadUploads();
   }, []);
 
+  // Fetch uploads for current user
   const loadUploads = async () => {
+    setLoading(true);
     try {
-      // This is a placeholder - you would implement actual file upload tracking
-      // For now, we'll simulate some upload history
-      setUploads([
-        {
-          id: '1',
-          name: 'Grade_7_Schedule.csv',
-          type: 'schedule',
-          status: 'completed',
-          uploadDate: new Date(Date.now() - 86400000).toISOString(),
-          size: '15.2 KB',
-          recordsProcessed: 45,
-        },
-        {
-          id: '2',
-          name: 'Term_1_Exams.pdf',
-          type: 'exam',
-          status: 'processing',
-          uploadDate: new Date(Date.now() - 3600000).toISOString(),
-          size: '234.5 KB',
-          recordsProcessed: null,
-        },
-      ]);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setUploads([]);
+        setLoading(false);
+        return;
+      }
+      // Join file_uploads with file_upload_processing for status
+      const { data, error } = await supabase
+        .from('file_uploads')
+        .select(`
+          id, name, upload_type, size, uploaded_at, file_path, storage_bucket, original_filename, mime_type,
+          file_upload_processing: file_upload_processing (
+            status, records_processed, total_records, error_message
+          )
+        `)
+        .eq('uploaded_by', user.id)
+        .order('uploaded_at', { ascending: false });
+      if (!error && data) {
+        setUploads(data.map(u => ({
+          ...u,
+          status: u.file_upload_processing?.status || 'pending',
+          recordsProcessed: u.file_upload_processing?.records_processed,
+          errorMessage: u.file_upload_processing?.error_message,
+        })));
+      }
     } catch (error) {
       console.error('Error loading uploads:', error);
     } finally {
@@ -98,13 +72,61 @@ const FileUploadCenter = ({ navigation }) => {
     }
   };
 
-  const handleFileUpload = async (type) => {
+  // Pick image from gallery and treat as file upload
+  const handlePickFromGallery = async () => {
     try {
-      const typeConfig = uploadTypes.find(t => t.id === type);
-      
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission required', 'Please allow access to your gallery.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        allowsEditing: false,
+        quality: 1,
+        base64: false,
+      });
+      if (result.cancelled) return;
+
+      // For compatibility with DocumentPicker result
+      const fileUri = result.assets ? result.assets[0].uri : result.uri;
+      const fileName = fileUri.split('/').pop();
+      const fileType = result.assets ? result.assets[0].type : result.type;
+      const mimeType = result.assets ? result.assets[0].mimeType : result.type || 'image/jpeg';
+
+      // Get file size
+      const fileInfo = await FileSystem.getInfoAsync(fileUri);
+
+      setSelectedFile({
+        uri: fileUri,
+        name: fileName,
+        size: fileInfo.size || 0,
+        mimeType: mimeType,
+        type: fileType,
+      });
+    } catch (error) {
+      Alert.alert('Error', 'Failed to pick file from gallery');
+      console.error('Gallery picker error:', error);
+    }
+  };
+
+  // Update handleFileUpload to allow a variety of file types (PDF, Word, Excel, images, etc.)
+  const handleFileUpload = async () => {
+    try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: typeConfig.acceptedFormats,
+        type: [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'image/*',
+          'text/csv',
+          'text/plain',
+          '*/*'
+        ],
         copyToCacheDirectory: true,
+        multiple: false,
       });
 
       if (result.type === 'cancel') {
@@ -113,14 +135,16 @@ const FileUploadCenter = ({ navigation }) => {
 
       setSelectedFile({
         ...result,
-        uploadType: type,
       });
-      setUploadType(type);
-      setShowModal(true);
     } catch (error) {
       Alert.alert('Error', 'Failed to select file');
       console.error('File selection error:', error);
     }
+  };
+
+  // Remove all file validations
+  const validateFile = (file) => {
+    return true;
   };
 
   const confirmUpload = async () => {
@@ -130,134 +154,103 @@ const FileUploadCenter = ({ navigation }) => {
     setShowModal(false);
 
     try {
-      // Get current user info
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         Alert.alert('Error', 'User not authenticated');
+        setUploading(false);
         return;
       }
 
-      // Get teacher's TSC number using robust TSC/UUID fallback logic
-      const tscNumber = user.user_metadata?.tsc_number;
-      let teacherData;
-
-      if (tscNumber) {
-        // Try with TSC number first
-        const { data, error } = await supabase
-          .from('teachers')
-          .select('tsc_number, name')
-          .eq('tsc_number', tscNumber)
-          .maybeSingle();
-
-        if (!error && data) {
-          teacherData = data;
-        }
+      // Ensure fileUri is not null or undefined
+      const fileUri = selectedFile.uri || selectedFile.fileCopyUri;
+      if (!fileUri) {
+        Alert.alert('Upload Failed', 'Could not read file. Please select a file from your device storage.');
+        setUploading(false);
+        return;
       }
 
-      // Fallback to UUID if TSC lookup failed
-      if (!teacherData) {
-        const { data, error } = await supabase
-          .from('teachers')
-          .select('tsc_number, name')
-          .eq('uuid_id', user.id)
-          .maybeSingle();
-
-        if (error || !data) {
-          Alert.alert('Error', 'Failed to get teacher information');
-          return;
-        }
-        teacherData = data;
+      // No validation check here
+      // Upload to storage
+      const storageBucket = 'uploads';
+      const fileExt = selectedFile.name ? selectedFile.name.split('.').pop() : '';
+      const filePath = `${user.id}/${Date.now()}_${selectedFile.name || 'file'}`;
+      const fileContent = await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 });
+      const { error: uploadError } = await supabase.storage
+        .from(storageBucket)
+        .upload(filePath, Buffer.from(fileContent, 'base64'), {
+          contentType: selectedFile.mimeType,
+          upsert: false,
+        });
+      if (uploadError) {
+        Alert.alert('Upload Failed', uploadError.message);
+        setUploading(false);
+        return;
       }
-
-      // Simulate file upload process
-      const uploadId = Date.now().toString();
-      const fileName = selectedFile.name;
-      
-      // Here you would implement actual file upload to Supabase Storage
-      // and then process the file based on its type
-      
-      // For demonstration, we'll simulate different processing based on file type
-      await simulateFileProcessing(selectedFile, teacherData);
-
+      // Insert into file_uploads (add description)
+      const { data: uploadData, error: insertError } = await supabase
+        .from('file_uploads')
+        .insert([{
+          name: selectedFile.name,
+          size: selectedFile.size,
+          uploaded_by: user.id,
+          file_path: filePath,
+          storage_bucket: storageBucket,
+          original_filename: selectedFile.name,
+          mime_type: selectedFile.mimeType,
+          description: fileDescription,
+        }])
+        .select()
+        .single();
+      if (insertError) {
+        Alert.alert('Upload Failed', insertError.message);
+        setUploading(false);
+        return;
+      }
+      // Insert into file_upload_processing
+      await supabase
+        .from('file_upload_processing')
+        .insert([{
+          file_upload_id: uploadData.id,
+          status: 'pending',
+          processed_by: user.id,
+        }]);
       Alert.alert(
         'Upload Successful',
-        `File "${fileName}" has been uploaded and is being processed. You'll receive a notification when processing is complete.`
+        `File "${selectedFile.name}" has been uploaded and is being processed.`
       );
-
-      // Refresh uploads list
       loadUploads();
-      
     } catch (error) {
       Alert.alert('Upload Failed', 'An error occurred while uploading the file');
       console.error('Upload error:', error);
     } finally {
       setUploading(false);
       setSelectedFile(null);
+      setFileDescription('');
     }
   };
 
-  const simulateFileProcessing = async (file, teacherData) => {
-    // This is where you would implement actual file processing logic
-    // For different file types, you would:
-    
-    switch (file.uploadType) {
-      case 'schedule':
-        return await processScheduleFile(file, teacherData);
-      case 'exam':
-        return await processExamFile(file, teacherData);
-      case 'calendar':
-        return await processCalendarFile(file, teacherData);
-      case 'teachers':
-        return await processTeacherFile(file, teacherData);
-      default:
-        throw new Error('Unknown file type');
+  // Download/view file from Supabase Storage
+  const handleDownload = async (upload) => {
+    try {
+      const { data, error } = await supabase.storage
+        .from(upload.storage_bucket)
+        .createSignedUrl(upload.file_path, 60 * 10); // 10 min
+      if (error) {
+        Alert.alert('Download Failed', error.message);
+        return;
+      }
+      // Open URL in browser
+      if (Platform.OS === 'web') {
+        window.open(data.signedUrl, '_blank');
+      } else {
+        // Use Linking for mobile
+        import('react-native').then(({ Linking }) => {
+          Linking.openURL(data.signedUrl);
+        });
+      }
+    } catch (e) {
+      Alert.alert('Download Failed', 'Could not download file');
     }
-  };
-
-  const processScheduleFile = async (file, teacherData) => {
-    // Simulate processing a schedule CSV/PDF
-    // In real implementation, you would:
-    // 1. Parse the CSV/PDF file
-    // 2. Validate the data
-    // 3. Insert into lesson_schedule table
-    console.log('Processing schedule file:', file.name);
-    
-    // Example of what you might insert:
-    // const scheduleData = parsedData.map(row => ({
-    //   day: row.day,
-    //   start_time: row.start_time,
-    //   end_time: row.end_time,
-    //   subject: row.subject,
-    //   grade: row.grade,
-    //   stream: row.stream,
-    //   lesson_order: row.lesson_order,
-    //   tsc_number: row.teacher_tsc || teacherData.tsc_number,
-    //   created_by: teacherData.tsc_number,
-    // }));
-    
-    // const { error } = await supabase
-    //   .from('lesson_schedule')
-    //   .insert(scheduleData);
-    
-    return Promise.resolve();
-  };
-
-  const processExamFile = async (file, teacherData) => {
-    // Process exam timetable file
-    console.log('Processing exam file:', file.name);
-    return Promise.resolve();
-  };
-
-  const processCalendarFile = async (file, teacherData) => {
-    // Process calendar events file
-    console.log('Processing calendar file:', file.name);
-    return Promise.resolve();
-  };
-
-  const processTeacherFile = async (file, teacherData) => {
-    // Process teacher data file
-    console.log('Processing teacher file:', file.name);
-    return Promise.resolve();
   };
 
   const getStatusIcon = (status) => {
@@ -528,7 +521,46 @@ const FileUploadCenter = ({ navigation }) => {
       textAlign: 'center',
       marginTop: 10,
     },
+    tabSwitcher: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      marginTop: 10,
+      marginBottom: 10,
+    },
+    tabButton: {
+      flex: 1,
+      paddingVertical: 10,
+      backgroundColor: 'transparent',
+      borderBottomWidth: 2,
+      borderBottomColor: 'transparent',
+      alignItems: 'center',
+    },
+    tabButtonActive: {
+      borderBottomColor: '#3b82f6',
+      backgroundColor: 'rgba(59,130,246,0.07)',
+    },
+    tabButtonText: {
+      fontSize: 16,
+      color: '#64748b',
+      fontWeight: '600',
+    },
+    tabButtonTextActive: {
+      color: '#3b82f6',
+    },
+    addButton: {
+      marginLeft: 10,
+      padding: 6,
+      borderRadius: 9999,
+      backgroundColor: 'transparent',
+      alignSelf: 'center',
+    },
   });
+
+  const handleAddFileButton = () => {
+    setSelectedFile(null);
+    setFileDescription('');
+    setShowModal(true);
+  };
 
   return (
     <View style={styles.container}>
@@ -541,146 +573,214 @@ const FileUploadCenter = ({ navigation }) => {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>File Upload Center</Text>
       </View>
-
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Upload Types Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Upload Files</Text>
-          <View style={styles.uploadGrid}>
-            {uploadTypes.map((type) => (
-              <TouchableOpacity
-                key={type.id}
-                style={styles.uploadTypeCard}
-                onPress={() => handleFileUpload(type.id)}
-                disabled={uploading}
-              >
-                <View style={[styles.uploadTypeIcon, { backgroundColor: type.color + '20' }]}>
-                  <Icon name={type.icon} size={24} color={type.color} />
-                </View>
-                <Text style={styles.uploadTypeTitle}>{type.title}</Text>
-                <Text style={styles.uploadTypeDescription}>{type.description}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+      <View style={styles.content}>
+        <View style={styles.tabSwitcher}>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === 'upload' && styles.tabButtonActive]}
+            onPress={() => setTab('upload')}
+          >
+            <Text style={[styles.tabButtonText, tab === 'upload' && styles.tabButtonTextActive]}>
+              Upload
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, tab === 'view' && styles.tabButtonActive]}
+            onPress={() => setTab('view')}
+          >
+            <Text style={[styles.tabButtonText, tab === 'view' && styles.tabButtonTextActive]}>
+              View Uploads
+            </Text>
+          </TouchableOpacity>
         </View>
-
-        {/* Upload History Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recent Uploads</Text>
-          {uploads.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Icon name="file-upload" size={80} color={isDarkMode ? '#374151' : '#9ca3af'} />
-              <Text style={styles.emptyStateText}>
-                No uploads yet.{'\n'}Upload your first file to get started.
-              </Text>
-            </View>
-          ) : (
-            uploads.map((upload) => (
-              <View key={upload.id} style={styles.uploadHistoryItem}>
-                <View style={styles.uploadHeader}>
-                  <Text style={styles.uploadFileName}>{upload.name}</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(upload.status) }]}>
-                    <Icon name={getStatusIcon(upload.status)} size={12} color="#ffffff" />
-                    <Text style={styles.statusText}>{upload.status.toUpperCase()}</Text>
-                  </View>
+        {tab === 'upload' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Upload New File</Text>
+            {/* Remove uploadTypes grid */}
+            <TouchableOpacity
+              style={[styles.modalButton, { backgroundColor: '#3b82f6', marginBottom: 10 }]}
+              onPress={handleFileUpload}
+            >
+              <Text style={[styles.modalButtonText, { color: '#fff' }]}>Choose File</Text>
+            </TouchableOpacity>
+            {/* Show preview of selected file */}
+            {selectedFile && (
+              <View style={styles.fileInfo}>
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Name:</Text>
+                  <Text style={styles.fileInfoValue}>{selectedFile.name}</Text>
                 </View>
-                <View style={styles.uploadDetails}>
-                  <Text style={styles.uploadMeta}>
-                    {upload.size} • {formatDate(upload.uploadDate)}
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Type:</Text>
+                  <Text style={styles.fileInfoValue}>{selectedFile.mimeType}</Text>
+                </View>
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Size:</Text>
+                  <Text style={styles.fileInfoValue}>
+                    {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
                   </Text>
-                  {upload.recordsProcessed && (
-                    <Text style={styles.recordsCount}>
-                      {upload.recordsProcessed} records processed
-                    </Text>
-                  )}
                 </View>
               </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
-
-      {/* Upload Confirmation Modal */}
-      <Modal
-        visible={showModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Confirm Upload</Text>
+            )}
+            <Text style={styles.sectionTitle}>Description (optional)</Text>
+            <TextInput
+              style={{
+                height: 60,
+                borderColor: isDarkMode ? '#333' : '#ccc',
+                borderWidth: 1,
+                borderRadius: 8,
+                padding: 10,
+                backgroundColor: isDarkMode ? '#181A20' : '#f8fafc',
+                color: isDarkMode ? '#ffffff' : '#1e293b',
+                marginBottom: 15,
+              }}
+              placeholder="Enter a brief description of the file"
+              placeholderTextColor={isDarkMode ? '#94a3b8' : '#64748b'}
+              value={fileDescription}
+              onChangeText={setFileDescription}
+            />
+            <View style={styles.modalActions}>
               <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => setShowModal(false)}
+                style={[styles.modalButton, { backgroundColor: isDarkMode ? '#3b82f6' : '#2563eb' }]}
+                onPress={confirmUpload}
+                disabled={!selectedFile}
               >
-                <Icon name="close" size={24} color={isDarkMode ? '#ffffff' : '#1e293b'} />
+                <Text style={styles.modalButtonText}>
+                  {uploading ? 'Uploading...' : 'Confirm Upload'}
+                </Text>
               </TouchableOpacity>
             </View>
-
-            {selectedFile && (
-              <>
-                <View style={styles.fileInfo}>
-                  <View style={styles.fileInfoRow}>
-                    <Text style={styles.fileInfoLabel}>File Name:</Text>
-                    <Text style={styles.fileInfoValue}>{selectedFile.name}</Text>
-                  </View>
-                  <View style={styles.fileInfoRow}>
-                    <Text style={styles.fileInfoLabel}>File Size:</Text>
-                    <Text style={styles.fileInfoValue}>
-                      {(selectedFile.size / 1024).toFixed(1)} KB
+          </View>
+        )}
+        {tab === 'view' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>My Uploads</Text>
+            {loading ? (
+              <ActivityIndicator size="large" color={isDarkMode ? '#60a5fa' : '#3b82f6'} />
+            ) : (
+              <ScrollView>
+                {uploads.length === 0 ? (
+                  <View style={styles.emptyState}>
+                    <Icon name="cloud-upload" size={48} color={isDarkMode ? '#94a3b8' : '#64748b'} />
+                    <Text style={styles.emptyStateText}>
+                      No uploads found. Tap "Upload" to add new files.
                     </Text>
                   </View>
-                  <View style={styles.fileInfoRow}>
-                    <Text style={styles.fileInfoLabel}>Upload Type:</Text>
-                    <Text style={styles.fileInfoValue}>
-                      {uploadTypes.find(t => t.id === selectedFile.uploadType)?.title}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.uploadInstructions}>
-                  <Text style={styles.instructionsTitle}>Upload Instructions:</Text>
-                  <Text style={styles.instructionsText}>
-                    • Ensure your file follows the required format{'\n'}
-                    • CSV files should have proper headers{'\n'}
-                    • PDF files will be processed automatically{'\n'}
-                    • You'll receive a notification when processing is complete
-                  </Text>
-                </View>
-
-                <View style={styles.modalActions}>
-                  <TouchableOpacity
-                    style={[styles.modalButton, { backgroundColor: isDarkMode ? '#374151' : '#e5e7eb' }]}
-                    onPress={() => setShowModal(false)}
-                  >
-                    <Text style={[styles.modalButtonText, { color: isDarkMode ? '#ffffff' : '#1e293b' }]}>
-                      Cancel
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.modalButton, { backgroundColor: '#3b82f6' }]}
-                    onPress={confirmUpload}
-                  >
-                    <Text style={[styles.modalButtonText, { color: '#ffffff' }]}>
-                      Upload File
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
+                ) : (
+                  uploads.map(upload => (
+                    <View key={upload.id} style={styles.uploadHistoryItem}>
+                      <View style={styles.uploadHeader}>
+                        <Text style={styles.uploadFileName}>{upload.name}</Text>
+                        <View style={styles.statusBadge}>
+                          <Icon
+                            name={getStatusIcon(upload.status)}
+                            size={16}
+                            color={getStatusColor(upload.status)}
+                          />
+                          <Text style={styles.statusText}>{upload.status}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.uploadDetails}>
+                        <Text style={styles.uploadMeta}>
+                          {formatDate(upload.uploaded_at)} • {(upload.size / (1024 * 1024)).toFixed(2)} MB
+                        </Text>
+                        <TouchableOpacity onPress={() => handleDownload(upload)}>
+                          <Icon name="download" size={18} color={isDarkMode ? '#60a5fa' : '#3b82f6'} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
             )}
           </View>
-        </View>
-      </Modal>
-
-      {/* Loading Overlay */}
+        )}
+      </View>
+      {showModal && (
+        <Modal
+          transparent
+          animationType="slide"
+          visible={showModal}
+          onRequestClose={() => setShowModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Upload File</Text>
+                <TouchableOpacity
+                  style={styles.closeButton}
+                  onPress={() => setShowModal(false)}
+                >
+                  <Icon name="close" size={24} color={isDarkMode ? '#ffffff' : '#1e293b'} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.fileInfo}>
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Name:</Text>
+                  <Text style={styles.fileInfoValue}>{selectedFile?.name || '-'}</Text>
+                </View>
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Type:</Text>
+                  <Text style={styles.fileInfoValue}>{selectedFile?.mimeType || '-'}</Text>
+                </View>
+                <View style={styles.fileInfoRow}>
+                  <Text style={styles.fileInfoLabel}>File Size:</Text>
+                  <Text style={styles.fileInfoValue}>
+                    {selectedFile ? (selectedFile.size / (1024 * 1024)).toFixed(2) + ' MB' : '-'}
+                  </Text>
+                </View>
+              </View>
+              {/* Button to pick file from device (not gallery) */}
+              <TouchableOpacity
+                style={[styles.modalButton, { backgroundColor: '#3b82f6', marginBottom: 10 }]}
+                onPress={handleFileUpload}
+              >
+                <Text style={[styles.modalButtonText, { color: '#fff' }]}>Choose File</Text>
+              </TouchableOpacity>
+              <Text style={styles.sectionTitle}>Description (optional)</Text>
+              <TextInput
+                style={{
+                  height: 60,
+                  borderColor: isDarkMode ? '#333' : '#ccc',
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  padding: 10,
+                  backgroundColor: isDarkMode ? '#181A20' : '#f8fafc',
+                  color: isDarkMode ? '#ffffff' : '#1e293b',
+                  marginBottom: 15,
+                }}
+                placeholder="Enter a brief description of the file"
+                placeholderTextColor={isDarkMode ? '#94a3b8' : '#64748b'}
+                value={fileDescription}
+                onChangeText={setFileDescription}
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: isDarkMode ? '#3b82f6' : '#2563eb' }]}
+                  onPress={confirmUpload}
+                >
+                  <Text style={styles.modalButtonText}>
+                    {uploading ? 'Uploading...' : 'Confirm Upload'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: 'transparent' }]}
+                  onPress={() => setShowModal(false)}
+                >
+                  <Text style={[styles.modalButtonText, { color: isDarkMode ? '#60a5fa' : '#1e40af' }]}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
       {uploading && (
         <View style={styles.loadingOverlay}>
           <View style={styles.loadingContent}>
-            <ActivityIndicator size="large" color="#3b82f6" />
+            <ActivityIndicator size="large" color={isDarkMode ? '#60a5fa' : '#3b82f6'} />
             <Text style={styles.loadingText}>
-              Uploading and processing file...{'\n'}Please wait
+              {`Uploading ${selectedFile?.name}...\nPlease wait.`}
             </Text>
           </View>
         </View>
