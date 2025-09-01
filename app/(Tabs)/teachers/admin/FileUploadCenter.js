@@ -46,16 +46,19 @@ const FileUploadCenter = ({ navigation }) => {
         setLoading(false);
         return;
       }
+      // Get user's school_id
+      const school_id = user.user_metadata?.school_id;
       // Join file_uploads with file_upload_processing for status
       const { data, error } = await supabase
         .from('file_uploads')
         .select(`
-          id, name, upload_type, size, uploaded_at, file_path, storage_bucket, original_filename, mime_type,
+          id, name, upload_type, size, uploaded_at, file_path, storage_bucket, original_filename, mime_type, school_id,
           file_upload_processing: file_upload_processing (
             status, records_processed, total_records, error_message
           )
         `)
         .eq('uploaded_by', user.id)
+        .eq('school_id', school_id)
         .order('uploaded_at', { ascending: false });
       if (!error && data) {
         setUploads(data.map(u => ({
@@ -160,7 +163,8 @@ const FileUploadCenter = ({ navigation }) => {
         setUploading(false);
         return;
       }
-
+      // Get user's school_id
+      const school_id = user.user_metadata?.school_id;
       // Ensure fileUri is not null or undefined
       const fileUri = selectedFile.uri || selectedFile.fileCopyUri;
       if (!fileUri) {
@@ -186,7 +190,7 @@ const FileUploadCenter = ({ navigation }) => {
         setUploading(false);
         return;
       }
-      // Insert into file_uploads (add description)
+      // Insert into file_uploads (add description and school_id)
       const { data: uploadData, error: insertError } = await supabase
         .from('file_uploads')
         .insert([{
@@ -198,6 +202,7 @@ const FileUploadCenter = ({ navigation }) => {
           original_filename: selectedFile.name,
           mime_type: selectedFile.mimeType,
           description: fileDescription,
+          school_id: school_id,
         }])
         .select()
         .single();
@@ -206,13 +211,14 @@ const FileUploadCenter = ({ navigation }) => {
         setUploading(false);
         return;
       }
-      // Insert into file_upload_processing
+      // Insert into file_upload_processing (add school_id)
       await supabase
         .from('file_upload_processing')
         .insert([{
           file_upload_id: uploadData.id,
           status: 'pending',
           processed_by: user.id,
+          school_id: school_id,
         }]);
       Alert.alert(
         'Upload Successful',

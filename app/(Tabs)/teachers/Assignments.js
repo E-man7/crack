@@ -94,9 +94,8 @@ const AssignmentsScreen = () => {
     const fetchData = async () => {
       try {
         if (!currentUser) return;
-        
         setLoading(true);
-        
+
         // Fetch assignments created by the current user
         const { data: assignmentsData, error: assignmentsError } = await supabase
           .from('assignments')
@@ -262,6 +261,19 @@ const AssignmentsScreen = () => {
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user;
 
+      // Fetch teacher's TSC number and school_id
+      let tscNumber = user?.user_metadata?.tsc_number;
+      let teacherSchoolId = null;
+      if (tscNumber) {
+        const { data: teacherData, error: teacherError } = await supabase
+          .from('teachers')
+          .select('school_id')
+          .eq('tsc_number', tscNumber)
+          .maybeSingle();
+        if (teacherError) throw teacherError;
+        teacherSchoolId = teacherData?.school_id || null;
+      }
+
       const { data: assignmentData, error: assignmentError } = await supabase
         .from('assignments')
         .insert([{
@@ -275,7 +287,8 @@ const AssignmentsScreen = () => {
           submission_type: newAssignment.submissionType,
           subjects: selectedSubjects.length > 0 ? selectedSubjects : null,
           class: selectedClass,
-          created_by: user?.id
+          created_by: user?.id,
+          school_id: teacherSchoolId // <-- set school_id field
         }])
         .select()
         .single();

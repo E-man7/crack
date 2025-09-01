@@ -152,19 +152,22 @@ const Calendar = () => {
       
       console.log('Database connection OK, total calendars:', connectionTest.count);
       
-      // Fetch all calendars first for debugging
-      const { data: allCalendars, error: allError } = await supabase
-        .from('school_calendar')
-        .select('*')
-        .order('created_at', { ascending: false });
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
 
-      console.log('All calendars in database:', allCalendars);
-      console.log('All calendars error:', allError);
+      // Add check for school_id
+      if (!school_id) {
+        Alert.alert('Error', 'Your school ID is missing. Please log in again.');
+        setCalendars([]);
+        return;
+      }
 
-      // Now fetch the filtered data
+      // Only fetch calendars for the current user's school_id
       const { data, error } = await supabase
         .from('school_calendar')
         .select('*')
+        .eq('school_id', school_id)
         .order('created_at', { ascending: false });
 
       console.log('Fetched calendars:', data);
@@ -186,11 +189,21 @@ const Calendar = () => {
 
   const fetchEvents = async (calendarId) => {
     try {
-      // Use event_start_date for ordering and display
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
+      if (!school_id) {
+        Alert.alert('Error', 'Your school ID is missing. Please log in again.');
+        setEvents([]);
+        return;
+      }
+
+      // Only fetch events for the current user's school_id and selected calendar
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', calendarId)
+        .eq('school_id', school_id)
         .order('event_start_date', { ascending: true });
 
       if (error) throw error;
@@ -203,10 +216,21 @@ const Calendar = () => {
 
   const fetchExams = async (calendarId) => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
+      if (!school_id) {
+        Alert.alert('Error', 'Your school ID is missing. Please log in again.');
+        setExams([]);
+        return;
+      }
+
+      // Only fetch exams for the current user's school_id and selected calendar
       const { data, error } = await supabase
-        .from('term_exams')
+        .from('exam_events')
         .select('*')
-        .eq('school_calendar_id', calendarId)
+        .eq('calendar_id', calendarId)
+        .eq('school_id', school_id)
         .order('exam_start_date', { ascending: true });
 
       if (error) throw error;
@@ -278,18 +302,17 @@ const Calendar = () => {
         return;
       }
 
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
       const calendarData = {
-        term_name: calendarForm.term_name.trim(),
+        ...calendarForm,
         opening_date: calendarForm.opening_date.toISOString().split('T')[0],
         closing_date: calendarForm.closing_date.toISOString().split('T')[0],
         midterm_break_start: calendarForm.midterm_break_start ? calendarForm.midterm_break_start.toISOString().split('T')[0] : null,
         midterm_break_end: calendarForm.midterm_break_end ? calendarForm.midterm_break_end.toISOString().split('T')[0] : null,
-        academic_year: calendarForm.academic_year.trim(),
-        term_color: calendarForm.term_color,
-        midterm_color: calendarForm.midterm_color,
-        status: calendarForm.status || 'active', // Ensure status defaults to 'active'
-        description: calendarForm.description?.trim() || null,
-        created_by: tscNumber
+        school_id: school_id,
       };
 
       console.log('Submitting calendar data:', calendarData);
@@ -350,10 +373,15 @@ const Calendar = () => {
         return;
       }
 
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
       const eventData = {
         ...eventForm,
         event_date: eventForm.event_date.toISOString().split('T')[0],
-        school_calendar_id: selectedCalendar.id
+        school_calendar_id: selectedCalendar.id,
+        school_id: school_id,
       };
 
       const { data, error } = await supabase
@@ -379,11 +407,16 @@ const Calendar = () => {
         return;
       }
 
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
       const examData = {
         ...examForm,
         exam_start_date: examForm.exam_start_date.toISOString().split('T')[0],
         exam_end_date: examForm.exam_end_date.toISOString().split('T')[0],
-        school_calendar_id: selectedCalendar.id
+        school_calendar_id: selectedCalendar.id,
+        school_id: school_id,
       };
 
       const { data, error } = await supabase

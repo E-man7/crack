@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import supabase from './supabase';
 import tw from 'twrnc';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
 
 const SignUp = () => {
   const [selectedSchool, setSelectedSchool] = useState('');
@@ -16,6 +17,7 @@ const SignUp = () => {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState(0);
+  const [schools, setSchools] = useState([]);
   const navigation = useNavigation();
 
   // Calculate password strength
@@ -29,15 +31,39 @@ const SignUp = () => {
     setPasswordStrength(strength);
   }, [password]);
 
+  useEffect(() => {
+    // Fetch schools from Supabase
+    const fetchSchools = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('schools')
+          .select('school_name, id');
+        if (error) throw error;
+        // Sort schools alphabetically by school_name
+        const sortedSchools = (data || []).sort((a, b) =>
+          a.school_name.localeCompare(b.school_name)
+        );
+        setSchools(sortedSchools);
+      } catch (err) {
+        console.error('Failed to fetch schools:', err);
+      }
+    };
+    fetchSchools();
+  }, []);
+
   // Validate Admission Number for Parents
   const validateAdmNo = async (adm_no) => {
     const { data, error } = await supabase.from('students').select('adm_no').eq('adm_no', adm_no);
     return !error && data.length > 0;
   };
 
-  // Validate TSC Number for Teachers
-  const validateTscNumber = async (tsc_number) => {
-    const { data, error } = await supabase.from('teachers').select('tsc_number').eq('tsc_number', tsc_number);
+  // Validate TSC Number for Teachers (now checks for school_id too)
+  const validateTscNumber = async (tsc_number, school_id) => {
+    const { data, error } = await supabase
+      .from('teachers')
+      .select('tsc_number')
+      .eq('tsc_number', tsc_number)
+      .eq('school_id', school_id);
     return !error && data.length > 0;
   };
 
@@ -63,13 +89,26 @@ const SignUp = () => {
     setIsSubmitting(true);
 
     try {
-      // Validate TSC Number / Admission Number
-      if (selectedRole === 'teacher' && !(await validateTscNumber(tsc_number))) {
-        Alert.alert('Error', 'Invalid TSC Number');
+      // Find the selected school object
+      const schoolObj = schools.find(s => s.school_name === selectedSchool);
+      if (!schoolObj) {
+        Alert.alert('Error', 'Selected school not found.');
+        setIsSubmitting(false);
         return;
+      }
+
+      // Validate TSC Number / Admission Number
+      if (selectedRole === 'teacher') {
+        const valid = await validateTscNumber(tsc_number, schoolObj.id);
+        if (!valid) {
+          Alert.alert('Error', 'Invalid TSC Number for the selected school');
+          setIsSubmitting(false);
+          return;
+        }
       }
       if (selectedRole === 'parent' && !(await validateAdmNo(adm_no))) {
         Alert.alert('Error', 'Invalid Admission Number');
+        setIsSubmitting(false);
         return;
       }
 
@@ -89,18 +128,40 @@ const SignUp = () => {
 
       if (error) {
         Alert.alert('Error', error.message);
+        setIsSubmitting(false);
         return;
       }
 
       if (!user || !user.user) {
         Alert.alert('Error', 'Sign up failed. Please try again.');
+        setIsSubmitting(false);
         return;
+      }
+
+      let userId = user.user.id;
+
+      // For teachers, update the teacher's uuid_id to match the new auth.users.id
+      if (selectedRole === 'teacher') {
+        const { error: updateTeacherError } = await supabase
+          .from('teachers')
+          .update({ uuid_id: userId })
+          .eq('tsc_number', tsc_number)
+          .eq('school_id', schoolObj.id);
+        if (updateTeacherError) {
+          console.error('Failed to link teacher record:', updateTeacherError);
+          Alert.alert(
+            'Error',
+            `Failed to link teacher record. Please ensure the TSC Number and School are correct, and try again.`
+          );
+          setIsSubmitting(false);
+          return;
+        }
       }
 
       // Insert user details into `users` table
       const { error: insertError } = await supabase.from('users').insert([
         {
-          id: user.user.id,
+          id: userId,
           email,
           role: selectedRole,
           school: selectedSchool,
@@ -112,6 +173,7 @@ const SignUp = () => {
       if (insertError) {
         console.error('Error inserting user data:', insertError);
         Alert.alert('Error', 'Failed to save user data. Try again.');
+        setIsSubmitting(false);
         return;
       }
 
@@ -142,7 +204,7 @@ const SignUp = () => {
         style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
       >
         <Image
-          source={{ uri:'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
+          source={{ uri:'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/lg2.png' }}
           style={[
             styles.logo,
             Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }
@@ -216,8 +278,9 @@ const SignUp = () => {
             }}
           >
             <option value="">Select School</option>
-            <option value="school_a">School A</option>
-            <option value="school_b">School B</option>
+            {schools.map((school, idx) => (
+              <option key={idx} value={school.school_name}>{school.school_name}</option>
+            ))}
           </select>
         ) : (
           <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
@@ -231,8 +294,9 @@ const SignUp = () => {
               testID="school-select"
             >
               <Picker.Item label="Select School" value="" />
-              <Picker.Item label="School A" value="school_a" />
-              <Picker.Item label="School B" value="school_b" />
+              {schools.map((school, idx) => (
+                <Picker.Item key={idx} label={school.school_name} value={school.school_name} />
+              ))}
             </Picker>
           </View>
         )}
@@ -398,8 +462,12 @@ const SignUp = () => {
             onChangeText={setPassword}
             placeholderTextColor="#9ca3af"
           />
-          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)}>
-            <Text style={tw`text-blue-600 font-bold px-5 text-base`}>{passwordVisible ? 'Hide' : 'Show'}</Text>
+          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+            <Ionicons
+              name={passwordVisible ? 'eye-off' : 'eye'}
+              size={22}
+              color="#2563eb"
+            />
           </TouchableOpacity>
         </View>
 
@@ -452,8 +520,8 @@ const SignUp = () => {
 
 const styles = StyleSheet.create({
   logo: {
-    width: 350,         
-    height: 350,          
+    width: 250,         
+    height: 250,          
     marginBottom: 24,
     marginTop: 40,
   },

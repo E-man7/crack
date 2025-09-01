@@ -9,7 +9,8 @@ import * as FileSystem from 'expo-file-system';
 import { Modal, FlatList } from 'react-native';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import profileUpload from '../../profileUpload';
-import { Svg, Polyline, Circle } from 'react-native-svg';
+import { Svg, Polyline, Circle, Path } from 'react-native-svg';
+import { Animated } from 'react-native';
 
 const Home = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
@@ -29,19 +30,69 @@ const Home = ({ navigation }) => {
 
   // --- PerformanceChart ---
   const PerformanceChart = ({ data, chartWidth, chartHeight }) => {
-    const barWidth = (chartWidth - 50) / data.labels.length;
+    const [animatedValues] = useState(
+      data.datasets[0].data.map(() => new Animated.Value(0))
+    );
+    const [animated, setAnimated] = useState(false); // track if animated
     const maxValue = Math.max(...data.datasets[0].data, 100);
     const isRTL = I18nManager.isRTL;
 
+    const barWidth = (chartWidth - 50) / data.labels.length;
+
     // Helper to get x position for LTR/RTL
     const getX = (index, offset = 0) => {
-      if (isRTL) {
-        return (data.labels.length - 1 - index) * barWidth + offset;
-      }
-      return index * barWidth + offset;
+      return isRTL
+        ? (data.labels.length - 1 - index) * barWidth + offset
+        : index * barWidth + offset;
     };
 
-    // Inline renderGridLines function
+    // Animate bars only once when component is mounted
+    useEffect(() => {
+      if (!animated) {
+        animatedValues.forEach((value, index) => {
+          const barHeight = (data.datasets[0].data[index] / maxValue) * (chartHeight - 45);
+          Animated.timing(value, {
+            toValue: barHeight,
+            duration: 350,
+            delay: index * 30,
+            useNativeDriver: false,
+          }).start();
+        });
+        setAnimated(true);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [animated]);
+
+    // Calculate bar tops and line points
+    const barTops = data.datasets[0].data.map((value, index) => {
+      const barHeight = (value / maxValue) * (chartHeight - 45);
+      // Place x at the center of the bar (middle at the top)
+      const x = getX(index, barWidth * 0.5 + 25); // 25 is y-axis margin
+      const y = chartHeight - 40 - barHeight;
+      return { x, y, value, barHeight };
+    });
+
+    // Generate smooth Bézier curve path
+    const generateSmoothPath = (points) => {
+      let path = '';
+      points.forEach((p, i) => {
+        if (i === 0) {
+          path += `M ${p.x} ${p.y}`;
+        } else {
+          const prev = points[i - 1];
+          const cp1x = prev.x + (p.x - prev.x) / 2;
+          const cp1y = prev.y;
+          const cp2x = p.x - (p.x - prev.x) / 2;
+          const cp2y = p.y;
+          path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p.x} ${p.y}`;
+        }
+      });
+      return path;
+    };
+
+    const smoothPath = generateSmoothPath(barTops);
+
+    // Grid lines: 0, 25, 50, 75, 100
     const renderGridLines = () => {
       return [0, 25, 50, 75, 100].map((value, index) => (
         <View
@@ -51,40 +102,37 @@ const Home = ({ navigation }) => {
             {
               top: ((100 - value) / 100) * (chartHeight - 40),
               width: chartWidth - 10,
-            }
+            },
           ]}
         />
       ));
     };
 
-    // Calculate bar heights and line points so that the line and dots are at the top center of each bar
-    const barTops = data.datasets[0].data.map((value, index) => {
-      const barHeight = (value / maxValue) * (chartHeight - 45);
-      const x = getX(index, barWidth * 0.5 + 25); // center of bar, 25px left margin for y-axis
-      const y = chartHeight - 40 - barHeight;
-      return { x, y, value, barHeight };
-    });
-
-    const polylinePoints = barTops.map(p => `${p.x},${p.y}`).join(' ');
-
     return (
-      <View style={[styles.chartContainer, { width: chartWidth, height: chartHeight }]}>
-        <View style={styles.graphPaper}>
-          {renderGridLines()}
-        </View>
+      <View
+        style={[styles.chartContainer, { width: chartWidth, height: chartHeight }]}
+        accessibilityLabel="Performance chart showing scores across subjects"
+        accessibilityRole="image"
+      >
+        {/* Background grid */}
+        <View style={styles.graphPaper}>{renderGridLines()}</View>
+
+        {/* Y-axis labels */}
         <View style={styles.yAxis}>
           {[0, 25, 50, 75, 100].map((value) => (
             <Text
               key={`y-label-${value}`}
               style={[
                 styles.yAxisLabel,
-                { top: ((100 - value) / 100) * (chartHeight - 40) }
+                { top: ((100 - value) / 100) * (chartHeight - 40) },
               ]}
             >
               {value}%
             </Text>
           ))}
         </View>
+
+        {/* Bars */}
         <View style={styles.barsContainer}>
           {barTops.map((bar, index) => {
             const barLeft = getX(index, barWidth * 0.2);
@@ -94,37 +142,44 @@ const Home = ({ navigation }) => {
                 style={[
                   styles.barContainer,
                   isRTL
-                    ? { right: barLeft, height: bar.barHeight, width: barWidth * 0.6 }
-                    : { left: barLeft, height: bar.barHeight, width: barWidth * 0.6 }
+                    ? { right: barLeft, width: barWidth * 0.6 }
+                    : { left: barLeft, width: barWidth * 0.6 },
                 ]}
               >
-                <LinearGradient
-                  colors={['#0A71F2', '#2196F3']}
-                  style={[styles.barMain, { height: bar.barHeight }]}
-                  start={{ x: 55, y: 0 }}
-                  end={{ x: 0, y: 5 }}
+                <Animated.View
+                  style={[
+                    styles.barMain,
+                    { height: animatedValues[index] },
+                  ]}
                 >
-                  <View style={styles.barTopLight} />
-                </LinearGradient>
-                {/* Percentage label at top center of bar, above the dot */}
+                  <LinearGradient
+                    colors={['#0A71F2', '#054AA0']}
+                    style={StyleSheet.absoluteFill}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 0, y: 1 }}
+                  >
+                    <View style={styles.barTopLight} />
+                  </LinearGradient>
+                </Animated.View>
+
+                {/* Score label above bar */}
                 <Text
                   style={{
                     position: 'absolute',
-                    top: -22,
+                    top: -32, // was -22, move up by 10px
                     left: '50%',
                     transform: [{ translateX: -18 }],
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: 'bold',
                     color: '#FF6347',
-                    backgroundColor: 'rgba(255,255,255,0.92)',
-                    borderRadius: 8,
+                    backgroundColor: 'rgba(255,255,255,0.9)',
+                    borderRadius: 6,
                     paddingHorizontal: 6,
-                    paddingVertical: 1,
+                    paddingVertical: 2,
                     zIndex: 10,
-                    elevation: 10,
-                    overflow: 'hidden',
-                    textAlign: 'center',
+                    elevation: 5,
                     minWidth: 36,
+                    textAlign: 'center',
                   }}
                 >
                   {bar.value}%
@@ -133,47 +188,57 @@ const Home = ({ navigation }) => {
             );
           })}
         </View>
+
+        {/* Labels */}
         <View style={styles.labelsContainer}>
           {data.labels.map((label, index) => {
-            const labelLeft = getX(index, barWidth * 0.5 - 25);
+            // Move subject labels a bit to the right (+10px)
+            const labelLeft = getX(index, barWidth * 0.5 - 25) + 10;
             return (
               <Text
                 key={`label-${index}`}
                 style={[
                   styles.subjectLabel,
-                  isRTL
-                    ? { right: labelLeft }
-                    : { left: labelLeft }
+                  isRTL ? { right: labelLeft } : { left: labelLeft },
                 ]}
                 numberOfLines={2}
+                ellipsizeMode="tail"
               >
                 {label}
               </Text>
             );
           })}
         </View>
+
+        {/* Smooth line + dots overlay */}
         <Svg
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5 }}
-          width={chartWidth}
-          height={chartHeight}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: -14, // shift line chart 8px to the left
+            width: chartWidth,
+            height: chartHeight,
+            zIndex: 5,
+            overflow: 'visible',
+          }}
         >
-          {/* Polyline for the line */}
-          <Polyline
-            points={polylinePoints}
+          <Path
+            d={smoothPath}
             fill="none"
             stroke="#FF6347"
-            strokeWidth="2.5"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          {/* Circles for data points at the top center of each bar */}
           {barTops.map((p, idx) => (
             <Circle
               key={`circle-${idx}`}
               cx={p.x}
               cy={p.y}
-              r="9"
-              fill="#fff" // changed from "#FF6347" to white
+              r="7"
+              fill="#fff"
               stroke="#FF6347"
-              strokeWidth="2"
+              strokeWidth="2.5"
             />
           ))}
         </Svg>
@@ -186,11 +251,16 @@ const Home = ({ navigation }) => {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
 
+      // Defensive: check user and user_metadata
+      if (!user || !user.user_metadata || !user.user_metadata.adm_no) {
+        throw new Error('User metadata missing or malformed');
+      }
+
       const { data: studentData, error: studentError } = await supabase
         .from('students')
         .select('*')
         .eq('adm_no', user.user_metadata.adm_no)
-        .maybeSingle();
+        .single(); // adm_no is unique, expect exactly one row
 
       if (studentError) throw studentError;
       if (!studentData) throw new Error('No student data found');
@@ -215,7 +285,7 @@ const Home = ({ navigation }) => {
         .from('fees')
         .select('*')
         .eq('adm_no', user.user_metadata.adm_no)
-        .maybeSingle();
+        .maybeSingle(); // <-- use maybeSingle() for fees
 
       if (feeError) throw feeError;
 
@@ -235,7 +305,8 @@ const Home = ({ navigation }) => {
       });
       setAttendance(attendanceData?.[0] || null);
     } catch (error) {
-      console.error('Error fetching user data:', error);
+      console.error('Error fetching user data:', error?.message || error);
+      setUserData(null); // Ensure UI shows error
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -246,6 +317,11 @@ const Home = ({ navigation }) => {
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
+
+      // Defensive: check user and user_metadata
+      if (!user || !user.user_metadata || !user.user_metadata.adm_no) {
+        throw new Error('User metadata missing or malformed');
+      }
 
       const { data: scoresData, error: scoresError } = await supabase
         .from('scores')
@@ -271,7 +347,9 @@ const Home = ({ navigation }) => {
       setSubjects(subjectsData);
       setScoresData(mappedScores);
     } catch (error) {
-      console.error('Error fetching scores and subjects:', error);
+      console.error('Error fetching scores and subjects:', error?.message || error);
+      setSubjects([]); // Ensure UI shows error
+      setScoresData([]);
     }
   };
 
@@ -541,7 +619,7 @@ const Home = ({ navigation }) => {
   const performanceWebMaxWidth = 1100;
   const performanceWebPaddingLeft = 40;
   const performanceWebPaddingRight = 40; // match left for symmetry
-  const performanceWebInnerPadding = 30 * 2; // padding inside .performanceCard (left+right)
+  const performanceWebInnerPadding = 30 * 2; // padding inside .performanceCard (reduced to 30)
   const performanceWebChartWidth = Math.max(
     320,
     Math.min(
@@ -706,7 +784,14 @@ const Home = ({ navigation }) => {
                   paddingRight: 0,
                   boxSizing: 'border-box'
                 }
-              : { width: cardWidth, alignSelf: 'center', minWidth: minCardWidth, maxWidth: maxCardWidth }
+              : { 
+                  width: cardWidth, 
+                  alignSelf: 'center', 
+                  minWidth: minCardWidth, 
+                  maxWidth: maxCardWidth,
+                  // Add padding for small screens to avoid overflow
+                  paddingHorizontal: 0,
+                }
           ]}>
             <View style={[
               styles.feeContainer,
@@ -720,7 +805,14 @@ const Home = ({ navigation }) => {
                     boxSizing: 'border-box',
                     display: 'flex',
                   }
-                : {},
+                : {
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'stretch',
+                    width: '100%',
+                    flexWrap: 'wrap',
+                    gap: 12, // add gap between cards for app
+                  },
               { paddingLeft: 15 }
             ]}>
               <View style={styles.feeCard}>
@@ -749,7 +841,11 @@ const Home = ({ navigation }) => {
                     boxSizing: 'border-box',
                     display: 'flex',
                   }
-                : null
+                : {
+                    alignItems: 'center',
+                    width: '100%',
+                    marginTop: 10,
+                  }
             ]}>
               <ProgressChart
                 data={{
@@ -759,7 +855,7 @@ const Home = ({ navigation }) => {
                     outstandingFees / Math.max(1, totalFees)
                   ],
                 }}
-                width={Platform.OS === 'web' ? Math.min(width * 0.7 - 40, 860) : width - 40}
+                width={Platform.OS === 'web' ? Math.min(width * 0.7 - 40, 860) : Math.max(cardWidth - 40, 220)}
                 height={180}
                 strokeWidth={20}
                 radius={40}
@@ -1113,20 +1209,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     paddingTop: 10,
     paddingRight: 10,
     paddingBottom: 30,
-    marginBottom: 10,
     paddingLeft: 10,
-    ...(Platform.OS === 'web'
-      ? {
-          alignSelf: 'flex-start',
-          width: '100%',
-          maxWidth: 900,
-          minWidth: 320,
-          boxSizing: 'border-box',
-          paddingLeft: 10,
-          paddingRight: 10, // match left padding for symmetry
-          marginLeft: 0
-        }
-      : {}),
   },
   graphPaper: {
     position: 'absolute',
@@ -1161,14 +1244,13 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     height: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
-    overflow: 'hidden', // prevent bars from overflowing
+    overflow: 'hidden',
   },
   barContainer: {
     position: 'absolute',
     bottom: 0,
   },
   barMain: {
-    position: 'absolute',
     width: '100%',
     borderRadius: 4,
     overflow: 'hidden',
@@ -1179,21 +1261,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     left: 0,
     right: 0,
     height: 10,
-    backgroundColor: isDarkMode ? 'rgba(9,132,227,0.12)' : 'rgba(75, 67, 67, 0.3)',
-  },
-  barShadow: {
-    position: 'absolute',
-    width: '200%',
-    borderRadius: 4,
-    opacity: 0.5,
-  },
-  barValue: {
-    position: 'absolute',
-    fontSize: 10,
-    width: '100%',
-    textAlign: 'center',
-    fontWeight: 'bold',
-    color: isDarkMode ? '#0984e3' : '#037f8c',
+    backgroundColor: 'rgba(255,255,255,0.3)',
   },
   labelsContainer: {
     position: 'relative',
@@ -1202,16 +1270,13 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   subjectLabel: {
     position: 'absolute',
-    fontSize: Platform.OS === 'web' ? 12 : 10,
-    width: Platform.OS === 'web' ? 80 : 100,
+    fontSize: 10,
+    width: 80,
     textAlign: 'center',
     bottom: 20,
-    marginLeft: Platform.OS === 'web' ? -25 : -35,
+    marginLeft: -30,
     color: isDarkMode ? '#BBB' : '#333',
-    // Prevent overflow on web
-    ...(Platform.OS === 'web'
-      ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-      : {}),
+    lineHeight: 14,
   },
   lineGraph: {
     position: 'absolute',
@@ -1278,7 +1343,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     paddingLeft: 0,
     width: '100%',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 10, // add gap for better separation
   },
   feeCard: {
     backgroundColor: isDarkMode ? '#181A20' : '#F5F5F5',
@@ -1295,18 +1360,14 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     maxWidth: 220,
     marginHorizontal: 4,
     marginBottom: 8,
-  },
-  feeTitle: {
-    fontSize: 14,
-    color: isDarkMode ? '#BBB' : '#666666',
-    marginBottom: 5,
-    textAlign: 'center',
-  },
-  feeValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: isDarkMode ? '#0984e3' : '#037f8c',
-    textAlign: 'center',
+    // For app: ensure cards wrap and don't overflow
+    ...(Platform.OS !== 'web'
+      ? {
+          minWidth: 100,
+          maxWidth: 180,
+          flexBasis: '30%',
+        }
+      : {}),
   },
   pieContainer: {
     alignItems: 'center',

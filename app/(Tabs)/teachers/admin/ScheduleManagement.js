@@ -54,12 +54,16 @@ const ScheduleManagement = ({ navigation }) => {
 
   const loadSchedules = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('lesson_schedule')
         .select(`
           *,
           teachers:tsc_number (name, tsc_number)
         `)
+        .eq('school_id', school_id)
         .order('day')
         .order('lesson_order');
 
@@ -107,9 +111,9 @@ const ScheduleManagement = ({ navigation }) => {
         Alert.alert('Error', 'User not authenticated');
         return;
       }
-
       // Get teacher's TSC number from user metadata
       const tscNumber = user.user_metadata?.tsc_number;
+      const school_id = user.user_metadata?.school_id;
       if (!tscNumber) {
         Alert.alert('Error', 'TSC number not found in user profile');
         return;
@@ -120,7 +124,7 @@ const ScheduleManagement = ({ navigation }) => {
         start_time: formatTimeForDB(formData.start_time),
         end_time: formatTimeForDB(formData.end_time),
         created_by: tscNumber,
-        school_id: 'default', // You can modify this based on your school system
+        school_id: school_id, // Use user's school_id
       };
 
       let result;

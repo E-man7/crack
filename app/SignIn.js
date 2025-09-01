@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, Platform, Image, ActivityIndicator, StyleSheet } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
@@ -6,6 +6,7 @@ import tw from 'twrnc';
 import supabase from './supabase';
 import * as Device from 'expo-device';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
 
 const SignIn = () => {
   const [selectedSchool, setSelectedSchool] = useState('');
@@ -15,7 +16,27 @@ const SignIn = () => {
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [schools, setSchools] = useState([]);
   const navigation = useNavigation();
+
+  useEffect(() => {
+    const fetchSchools = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('schools')
+          .select('school_name');
+        if (error) throw error;
+        // Sort schools alphabetically by school_name
+        const sortedSchools = (data || []).sort((a, b) =>
+          a.school_name.localeCompare(b.school_name)
+        );
+        setSchools(sortedSchools);
+      } catch (err) {
+        console.error('Failed to fetch schools:', err);
+      }
+    };
+    fetchSchools();
+  }, []);
 
   const trackDeviceAndSession = async (userId, refreshToken) => {
     try {
@@ -105,23 +126,70 @@ const SignIn = () => {
     setIsSubmitting(true);
 
     try {
-      const identifierField = selectedRole === 'parent' ? 'adm_no' : 'tsc_number';
-      const identifierValue = selectedRole === 'parent' ? adm_no : tsc_number;
+      let userData, userError, email;
 
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('id, email')
-        .eq(identifierField, identifierValue)
-        .eq('school', selectedSchool)
-        .eq('role', selectedRole)
-        .maybeSingle();
+      if (selectedRole === 'teacher') {
+        // 1. Find the school by name to get its id
+        const { data: schoolData, error: schoolError } = await supabase
+          .from('schools')
+          .select('id')
+          .eq('school_name', selectedSchool)
+          .maybeSingle();
 
-      if (userError) throw userError;
-      if (!userData) {
-        Alert.alert('Error', 'Invalid credentials. Check your details and try again.');
-        return;
+        if (schoolError && schoolError.code !== 'PGRST116') throw schoolError;
+        if (!schoolData) {
+          Alert.alert('Error', 'Selected school not found.');
+          return;
+        }
+
+        // 2. Find the teacher by tsc_number and school_id
+        const { data: teacherData, error: teacherError } = await supabase
+          .from('teachers')
+          .select('uuid_id')
+          .eq('tsc_number', tsc_number)
+          .eq('school_id', schoolData.id)
+          .maybeSingle();
+
+        if (teacherError && teacherError.code !== 'PGRST116') throw teacherError;
+        if (!teacherData) {
+          Alert.alert('Error', 'Invalid credentials. Check your details and try again.');
+          return;
+        }
+
+        // 3. Find the user by uuid_id to get the email
+        const { data: userRow, error: userRowError } = await supabase
+          .from('users')
+          .select('id, email')
+          .eq('id', teacherData.uuid_id)
+          .maybeSingle();
+
+        if (userRowError && userRowError.code !== 'PGRST116') throw userRowError;
+        if (!userRow) {
+          Alert.alert('Error', 'User account not found for this teacher.');
+          return;
+        }
+
+        userData = userRow;
+      } else {
+        // Parent logic (as before)
+        const { data: parentData, error: parentError } = await supabase
+          .from('users')
+          .select('id, email')
+          .eq('adm_no', adm_no)
+          .eq('school', selectedSchool)
+          .eq('role', selectedRole)
+          .maybeSingle();
+
+        if (parentError && parentError.code !== 'PGRST116') throw parentError;
+        if (!parentData) {
+          Alert.alert('Error', 'Invalid credentials. Check your details and try again.');
+          return;
+        }
+
+        userData = parentData;
       }
 
+      // Sign in with email/password
       const { data: authData, error: signInError } = await supabase.auth.signInWithPassword({
         email: userData.email,
         password,
@@ -170,7 +238,7 @@ const SignIn = () => {
         style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
       >
         <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/lg2.png' }}
           style={[
             styles.logo,
             Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }
@@ -246,8 +314,9 @@ const SignIn = () => {
             }}
           >
             <option value="">Select School</option>
-            <option value="school_a">School A</option>
-            <option value="school_b">School B</option>
+            {schools.map((school, idx) => (
+              <option key={idx} value={school.school_name}>{school.school_name}</option>
+            ))}
           </select>
         ) : (
           <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
@@ -261,8 +330,9 @@ const SignIn = () => {
               testID="school-select"
             >
               <Picker.Item label="Select School" value="" />
-              <Picker.Item label="School A" value="school_a" />
-              <Picker.Item label="School B" value="school_b" />
+              {schools.map((school, idx) => (
+                <Picker.Item key={idx} label={school.school_name} value={school.school_name} />
+              ))}
             </Picker>
           </View>
         )}
@@ -401,8 +471,12 @@ const SignIn = () => {
             onChangeText={setPassword}
             placeholderTextColor="#9ca3af"
           />
-          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)}>
-            <Text style={tw`text-blue-600 font-bold px-5 text-base`}>{passwordVisible ? 'Hide' : 'Show'}</Text>
+          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+            <Ionicons
+              name={passwordVisible ? 'eye-off' : 'eye'}
+              size={22}
+              color="#2563eb"
+            />
           </TouchableOpacity>
         </View>
 
@@ -457,8 +531,8 @@ const SignIn = () => {
 
 const styles = StyleSheet.create({
   logo: {
-    width: 350,         
-    height: 350,          
+    width: 250,         
+    height: 250,          
     marginBottom: 24,
     marginTop: 40,
   },

@@ -7,6 +7,7 @@ import {
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
 
 const { width: windowWidth } = Dimensions.get('window');
 
@@ -26,14 +27,20 @@ const NotificationsScreen = () => {
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [schoolId, setSchoolId] = useState(null);
 
   const { isDarkMode } = useTheme();
 
   useEffect(() => {
-    fetchCurrentUser();
-    fetchClasses();
-    fetchTeacherClass();
-    fetchNotifications();
+    const init = async () => {
+      const id = await getCurrentUserSchoolId();
+      setSchoolId(id);
+      fetchCurrentUser();
+      fetchClasses(id);
+      fetchTeacherClass(id);
+      fetchNotifications();
+    };
+    init();
   }, []);
 
   const fetchCurrentUser = async () => {
@@ -45,39 +52,44 @@ const NotificationsScreen = () => {
     }
   };
 
-  const fetchTeacherClass = async () => {
+  // Update fetchTeacherClass to accept schoolId and filter by it
+  const fetchTeacherClass = async (schoolIdParam) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
       const { data, error } = await supabase
         .from('teachers')
-        .select('class_teacher, tsc_number')
+        .select('class_teacher, tsc_number, school_id')
         .eq('tsc_number', user.user_metadata?.tsc_number)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
-      if (data?.class_teacher) {
+      // Only set if teacher is in this school
+      if (data && data.class_teacher && (!schoolIdParam || data.school_id === schoolIdParam)) {
         setTeacherClass(data.class_teacher);
         setSelectedClass(data.class_teacher);
-        fetchStudentsByClass(data.class_teacher);
+        fetchStudentsByClass(data.class_teacher, schoolIdParam);
       }
     } catch (error) {
       console.error('Error fetching teacher class:', error);
     }
   };
 
-  const fetchClasses = async () => {
+  // Update fetchClasses to accept schoolId and filter by it
+  const fetchClasses = async (schoolIdParam) => {
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('students')
-        .select('class')
+        .select('class, school_id')
         .neq('class', null);
 
       if (error) throw error;
 
-      const uniqueClasses = [...new Set(data.map(item => item.class))];
+      // Use filterBySchoolId utility
+      const filtered = schoolIdParam ? filterBySchoolId(data, schoolIdParam) : data;
+      const uniqueClasses = [...new Set(filtered.map(item => item.class))];
       
       if (teacherClass) {
         const teacherClassIndex = uniqueClasses.indexOf(teacherClass);
@@ -95,15 +107,18 @@ const NotificationsScreen = () => {
     }
   };
 
-  const fetchStudentsByClass = async (classId) => {
+  // Update fetchStudentsByClass to accept schoolId and filter by it
+  const fetchStudentsByClass = async (classId, schoolIdParam) => {
     try {
       const { data, error } = await supabase
         .from('students')
-        .select('id, name, adm_no')
+        .select('id, name, adm_no, school_id')
         .eq('class', classId);
 
       if (error) throw error;
-      setStudents(data || []);
+      // Always filter students by schoolId using filterBySchoolId
+      const filtered = schoolIdParam || schoolId ? filterBySchoolId(data, schoolIdParam || schoolId) : data;
+      setStudents(filtered || []);
     } catch (error) {
       console.error('Error fetching students:', error);
     }
@@ -112,57 +127,81 @@ const NotificationsScreen = () => {
   const fetchNotifications = async () => {
     setLoading(true);
     try {
-      const { data: notificationsData, error } = await supabase
+      // Always filter by school_id first
+      let schoolFilter = schoolId;
+      if (!schoolFilter && currentUser?.user_metadata?.tsc_number) {
+        const { data: teacherData, error: teacherError } = await supabase
+          .from('teachers')
+          .select('school_id')
+          .eq('tsc_number', currentUser.user_metadata.tsc_number)
+          .maybeSingle();
+        if (!teacherError && teacherData?.school_id) {
+          schoolFilter = teacherData.school_id;
+        }
+      }
+
+      let query = supabase
         .from('notifications')
         .select('*')
         .order('created_at', { ascending: false });
-  
+
+      if (schoolFilter) {
+        query = query.eq('school_id', schoolFilter);
+      }
+
+      const { data: notificationsData, error } = await query;
       if (error) throw error;
-  
-      // If user is not a teacher, show only general notifications
+
+      // Filter notifications by school_id match FIRST
+      let filteredNotifications = (notificationsData || []).filter(
+        n => n.school_id === schoolFilter
+      );
+
+      // Only show notifications created by this teacher (if teacherClass and currentUser are set)
+      if (currentUser?.user_metadata?.tsc_number) {
+        filteredNotifications = filteredNotifications.filter(
+          n => n.created_by === currentUser.user_metadata.tsc_number
+        );
+      }
+
       if (!teacherClass) {
-        const filteredNotifications = notificationsData.filter(n => 
-          n.recipient_type === 'all' || 
+        filteredNotifications = filteredNotifications.filter(n =>
+          n.recipient_type === 'all' ||
           (n.recipient_type === 'class_teacher' && n.recipient_id === null)
         );
         setNotifications(filteredNotifications);
         return;
       }
-  
-      const filteredNotifications = [];
-      
-      for (const notification of notificationsData) {
+
+      const finalNotifications = [];
+      for (const notification of filteredNotifications) {
         if (notification.recipient_type === 'all') {
-          filteredNotifications.push(notification);
+          finalNotifications.push(notification);
           continue;
         }
-  
-        if (notification.recipient_type === 'class' && 
+        if (notification.recipient_type === 'class' &&
             notification.recipient_id === teacherClass) {
-          filteredNotifications.push(notification);
+          finalNotifications.push(notification);
           continue;
         }
-  
-        if (notification.recipient_type === 'class_teacher' && 
+        if (notification.recipient_type === 'class_teacher' &&
             (notification.recipient_id === teacherClass || notification.recipient_id === null)) {
-          filteredNotifications.push(notification);
+          finalNotifications.push(notification);
           continue;
         }
-  
         if (notification.recipient_type === 'student') {
           const { data: studentData, error: studentError } = await supabase
             .from('students')
             .select('class')
             .eq('adm_no', notification.recipient_id)
             .single();
-  
           if (!studentError && studentData && studentData.class === teacherClass) {
-            filteredNotifications.push(notification);
+            finalNotifications.push(notification);
           }
         }
       }
-  
-      setNotifications(filteredNotifications);
+
+      setNotifications(finalNotifications);
       showToast('Notifications updated');
     } catch (error) {
       console.error('Error fetching notifications:', error.message);
@@ -217,7 +256,17 @@ const NotificationsScreen = () => {
       if (!tscNumber) {
         throw new Error('Unable to verify your identity');
       }
-  
+
+      // Fetch teacher's school_id using TSC number
+      let teacherSchoolId = null;
+      const { data: teacherData, error: teacherError } = await supabase
+        .from('teachers')
+        .select('school_id')
+        .eq('tsc_number', tscNumber)
+        .maybeSingle();
+      if (teacherError) throw teacherError;
+      teacherSchoolId = teacherData?.school_id || null;
+
       const { data, error } = await supabase
         .from('notifications')
         .insert([{
@@ -226,6 +275,8 @@ const NotificationsScreen = () => {
           recipient_type: recipientType,
           recipient_id: recipientType === 'all' ? null : finalRecipientId,
           created_at: new Date().toISOString(),
+          created_by: tscNumber, // <-- set created_by field
+          school_id: teacherSchoolId // <-- set school_id field
         }]);
   
       if (error) throw error;

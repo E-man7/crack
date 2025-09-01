@@ -46,11 +46,15 @@ const AnnouncementManagement = ({ navigation }) => {
 
   const loadAnnouncements = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       // 1. Fetch announcements from notifications table
       const { data, error } = await supabase
         .from('notifications')
         .select('*')
         .eq('notification_type', 'announcement')
+        .eq('school_id', school_id)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -96,9 +100,9 @@ const AnnouncementManagement = ({ navigation }) => {
         Alert.alert('Error', 'User not authenticated');
         return;
       }
-
       // Get teacher's TSC number using robust TSC/UUID fallback logic
       const tscNumber = user.user_metadata?.tsc_number;
+      const school_id = user.user_metadata?.school_id;
       let teacherData;
 
       if (tscNumber) {
@@ -131,6 +135,7 @@ const AnnouncementManagement = ({ navigation }) => {
         ...formData,
         sender_id: teacherData.tsc_number,
         notification_type: 'announcement', // Always set type
+        school_id: school_id,
       };
 
       let result;

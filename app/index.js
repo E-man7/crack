@@ -83,7 +83,7 @@ export default function App() {
     >
       <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
         <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/lg2.png' }}
           style={styles.logo}
         />
       </Animated.View>
@@ -114,8 +114,8 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   logo: {
-    width: 350,         
-    height: 350,          
+    width: 250,         
+    height: 250,          
     marginBottom: 24,
     marginTop: 40,
   },

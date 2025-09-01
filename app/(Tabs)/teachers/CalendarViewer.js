@@ -56,44 +56,62 @@ const CalendarViewer = () => {
     try {
       setLoading(true);
       setConnectionError(null);
-      console.log('Fetching calendars...');
-      
-      // First, let's try to get all calendars to debug
+
+      // 1. Get current user
+      const { data: { user } } = await supabase.auth.getUser();
+      let school_id = null;
+
+      // 2. Determine user type and fetch school_id
+      if (user?.user_metadata?.tsc_number) {
+        // Teacher
+        const { data: teacher, error } = await supabase
+          .from('teachers')
+          .select('school_id')
+          .eq('tsc_number', user.user_metadata.tsc_number)
+          .maybeSingle();
+        if (error || !teacher) throw new Error('Could not fetch teacher school_id');
+        school_id = teacher.school_id;
+      } else if (user?.user_metadata?.adm_no) {
+        // Student
+        const { data: student, error } = await supabase
+          .from('students')
+          .select('school_id')
+          .eq('adm_no', user.user_metadata.adm_no)
+          .maybeSingle();
+        if (error || !student) throw new Error('Could not fetch student school_id');
+        school_id = student.school_id;
+      }
+
+      if (!school_id) {
+        setConnectionError('Your school ID is missing. Please log in again.');
+        setCalendars([]);
+        return;
+      }
+
+      // 3. Fetch calendars for this school_id
       const { data: allData, error: allError } = await supabase
         .from('school_calendar')
         .select('*')
+        .eq('school_id', school_id)
         .order('created_at', { ascending: false });
 
-      console.log('All calendars in database:', allData);
-      console.log('Database error (if any):', allError);
-
       if (allError) {
-        console.error('Supabase error:', allError);
         setConnectionError(allError.message);
         throw allError;
       }
 
-      // Filter for display - be more inclusive with status handling
-      const filteredData = allData?.filter(calendar => {
+      // 4. Filter for status
+      const filteredData = (allData || []).filter(calendar => {
         const status = calendar.status?.toLowerCase();
-        return status === 'active' || status === 'draft' || !status; // Include null/undefined status as well
-      }) || [];
-
-      console.log('Filtered calendars:', filteredData);
-      console.log('Original count:', allData?.length, 'Filtered count:', filteredData.length);
+        return status === 'active' || status === 'draft' || !status;
+      });
 
       setCalendars(filteredData);
-      
-      // Auto-select the first calendar if available
-      if (filteredData && filteredData.length > 0) {
-        console.log('Auto-selecting calendar:', filteredData[0]);
+
+      if (filteredData.length > 0) {
         handleSelectCalendar(filteredData[0]);
-      } else {
-        console.log('No calendars found to auto-select');
       }
     } catch (error) {
-      console.error('Error fetching calendars:', error);
-      console.error('Error details:', error.message, error.details, error.hint);
       setConnectionError(error.message || 'Failed to fetch calendars');
     } finally {
       setLoading(false);
@@ -103,10 +121,20 @@ const CalendarViewer = () => {
   const fetchEvents = async (calendarId) => {
     try {
       // Use event_start_date for ordering and display
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
+      if (!school_id) {
+        setEvents([]);
+        return;
+      }
+      
+      // Only fetch events for the current user's school_id and selected calendar
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', calendarId)
+        .eq('school_id', school_id)
         .order('event_start_date', { ascending: true });
 
       if (error) throw error;
@@ -119,10 +147,20 @@ const CalendarViewer = () => {
   const fetchExams = async (calendarId) => {
     try {
       // Use exam_events table and correct columns
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
+      if (!school_id) {
+        setExams([]);
+        return;
+      }
+      
+      // Only fetch exams for the current user's school_id and selected calendar
       const { data, error } = await supabase
         .from('exam_events')
         .select('*')
         .eq('calendar_id', calendarId)
+        .eq('school_id', school_id)
         .order('start_date', { ascending: true });
 
       if (error) throw error;

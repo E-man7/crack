@@ -13,6 +13,7 @@ import { Linking } from 'react-native';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { FaWhatsapp, FaPhone, FaEnvelope } from "react-icons/fa6";
+import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
 
 const { width: screenWidth } = Dimensions.get('window');
 const cardMaxWidth = Math.min(screenWidth * 0.98, 600);
@@ -48,6 +49,7 @@ const ClassesTab = () => {
   const [attendanceFilter, setAttendanceFilter] = useState('today');
   const [schoolTerms, setSchoolTerms] = useState([]);
   const [selectedSchoolTerm, setSelectedSchoolTerm] = useState(null);
+  const [schoolId, setSchoolId] = useState(null);
   const { isDarkMode } = useTheme();
 
   
@@ -661,9 +663,15 @@ const ClassesTab = () => {
   });
 
   useEffect(() => {
-    fetchClasses();
-    fetchTeacherClass();
-    fetchSchoolTerms();
+    // Fetch schoolId first, then fetch classes, teacher class, and school terms
+    const init = async () => {
+      const id = await getCurrentUserSchoolId();
+      setSchoolId(id);
+      fetchClasses(id);
+      fetchTeacherClass(id);
+      fetchSchoolTerms();
+    };
+    init();
   }, []);
 
   const fetchSchoolTerms = async () => {
@@ -694,39 +702,44 @@ const ClassesTab = () => {
     }
   };
 
-  const fetchTeacherClass = async () => {
+  // Update fetchTeacherClass to accept schoolId and filter by it
+  const fetchTeacherClass = async (schoolIdParam) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
       const { data, error } = await supabase
         .from('teachers')
-        .select('class_teacher')
+        .select('class_teacher, school_id')
         .eq('tsc_number', user.user_metadata?.tsc_number)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
-      if (data.class_teacher) {
+      // Only set if teacher is in this school
+      if (data && data.class_teacher && (!schoolIdParam || data.school_id === schoolIdParam)) {
         setTeacherClass(data.class_teacher);
         setSelectedClass(data.class_teacher);
-        fetchStudentsByClass(data.class_teacher);
+        fetchStudentsByClass(data.class_teacher, schoolIdParam);
       }
     } catch (error) {
       console.error('Error fetching teacher class:', error);
     }
   };
 
-  const fetchClasses = async () => {
+  // Update fetchClasses to accept schoolId and filter by it
+  const fetchClasses = async (schoolIdParam) => {
     setIsLoading(true);
     try {
       const { data, error } = await supabase
         .from('students')
-        .select('class')
+        .select('class, school_id')
         .neq('class', null);
 
       if (error) throw error;
 
-      const uniqueClasses = [...new Set(data.map(item => item.class))];
+      // Use filterBySchoolId utility
+      const filtered = schoolIdParam ? filterBySchoolId(data, schoolIdParam) : data;
+      const uniqueClasses = [...new Set(filtered.map(item => item.class))];
       
       if (teacherClass) {
         const teacherClassIndex = uniqueClasses.indexOf(teacherClass);
@@ -744,18 +757,20 @@ const ClassesTab = () => {
     }
   };
 
-  const fetchStudentsByClass = async (className) => {
+  // Update fetchStudentsByClass to accept schoolId and filter by it
+  const fetchStudentsByClass = async (className, schoolIdParam) => {
     setIsLoading(true);
     try {
       const { data, error } = await supabase
         .from('students')
         .select('*')
-        .eq('class', className)
-        .order('name', { ascending: true });
+        .eq('class', className);
 
       if (error) throw error;
 
-      const randomizedStudents = [...data].sort(() => Math.random() - 0.5);
+      // Always filter students by schoolId using filterBySchoolId
+      const filtered = schoolIdParam || schoolId ? filterBySchoolId(data, schoolIdParam || schoolId) : data;
+      const randomizedStudents = [...filtered].sort(() => Math.random() - 0.5);
       setStudents(randomizedStudents);
 
       const initialRecords = {};
@@ -830,16 +845,19 @@ const ClassesTab = () => {
       const endDateStr = endDate.toISOString().split('T')[0];
   
       // Fetch attendance data within the date range
-      const { data: attendanceData } = await supabase
+      const { data: attendanceDataRaw } = await supabase
         .from('attendance')
         .select('*')
         .eq('adm_no', admNo)
         .gte('date', startDateStr)
         .lte('date', endDateStr)
         .order('date', { ascending: false });
-  
+
+      // Filter attendance by schoolId if present
+      const attendanceData = schoolId ? filterBySchoolId(attendanceDataRaw, schoolId) : attendanceDataRaw;
+
       // Fetch scores data with subject names (no term filter since it's not in the schema)
-      const { data: scoresData, error: scoresError } = await supabase
+      const { data: scoresDataRaw, error: scoresError } = await supabase
         .from('scores')
         .select(`
           *,
@@ -848,22 +866,29 @@ const ClassesTab = () => {
         .eq('adm_no', admNo);
 
       if (scoresError) throw scoresError;
-  
+
+      // Filter scores by schoolId if present
+      const scoresData = schoolId ? filterBySchoolId(scoresDataRaw, schoolId) : scoresDataRaw;
+
       // Fetch reports data with term filter (using period column)
-      const { data: reportsData } = await supabase
+      const { data: reportsDataRaw } = await supabase
         .from('reports')
         .select('*')
         .eq('adm_no', admNo)
         .eq('period', selectedTerm);
-  
+
+      // Filter reports by schoolId if present
+      const reportsData = schoolId ? filterBySchoolId(reportsDataRaw, schoolId) : reportsDataRaw;
+
       // Only fetch fees if the teacher is the class teacher
       let feesData = [];
       if (teacherClass === selectedClass) {
-        const { data: fees } = await supabase
+        const { data: feesRaw } = await supabase
           .from('fees')
           .select('*')
           .eq('adm_no', admNo);
-        feesData = fees || [];
+        // Filter fees by schoolId if present
+        feesData = schoolId ? filterBySchoolId(feesRaw, schoolId) : feesRaw || [];
       }
   
       // Fetch user to get user_id using adm_no

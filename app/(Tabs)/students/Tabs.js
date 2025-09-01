@@ -11,10 +11,10 @@ import Fee from './Fee';
 import Others from './Others';
 import Notifications from './Notifications';
 import TripMonitorScreen from './TripMonitorScreen';
-import Profile from '../../Profile'; // Adjust path if needed
+import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
-import CalendarViewer from '../teachers/CalendarViewer'; // <-- Add this import
+import CalendarViewer from '../teachers/CalendarViewer';
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -32,13 +32,20 @@ const tabRoutes = [
 const TabNavigator = ({ navigation }) => {
   const { isDarkMode, toggleTheme } = useTheme();
 
-  // Hamburger menu state and animation
   const [modalVisible, setModalVisible] = useState(false);
   const [showHamburger, setShowHamburger] = useState(true);
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const hamburgerTimerRef = useRef(null);
 
+  const [currentTab, setCurrentTab] = useState('Home');
+
   useEffect(() => {
+    if (currentTab === 'Home') {
+      setShowHamburger(true);
+      fadeAnim.setValue(1);
+      if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
+      return;
+    }
     if (showHamburger && !modalVisible) {
       fadeAnim.setValue(1);
       if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
@@ -57,9 +64,15 @@ const TabNavigator = ({ navigation }) => {
     return () => {
       if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
     };
-  }, [showHamburger, fadeAnim, modalVisible]);
+  }, [showHamburger, fadeAnim, modalVisible, currentTab]);
 
-  const handleTabPress = () => {
+  const handleTabPress = (e) => {
+    if (navigation && navigation.getState) {
+      const navState = navigation.getState();
+      const tabIndex = navState?.routes?.[0]?.state?.index ?? 0;
+      const tabName = tabRoutes[tabIndex]?.name || 'Home';
+      setCurrentTab(tabName);
+    }
     setShowHamburger(true);
     closeModal();
   };
@@ -76,10 +89,7 @@ const TabNavigator = ({ navigation }) => {
     setShowHamburger(true);
   };
 
-  // --- WEB SIDEBAR LAYOUT ---
   const [webTabIndex, setWebTabIndex] = useState(0);
-
-  // Add: student profile image state for web sidebar
   const [profileImage, setProfileImage] = useState(null);
 
   useEffect(() => {
@@ -95,9 +105,7 @@ const TabNavigator = ({ navigation }) => {
               .maybeSingle();
             if (student?.profile_image) setProfileImage(student.profile_image);
           }
-        } catch (e) {
-          // ignore
-        }
+        } catch (e) {}
       })();
     }
   }, []);
@@ -113,7 +121,6 @@ const TabNavigator = ({ navigation }) => {
   if (Platform.OS === 'web') {
     return (
       <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
-        {/* Sidebar */}
         <View style={{
           width: 220,
           backgroundColor: isDarkMode ? '#23262F' : '#fff',
@@ -125,7 +132,6 @@ const TabNavigator = ({ navigation }) => {
           top: 0,
           display: 'flex',
         }}>
-          {/* User Info/Profile Icon */}
           <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee', alignItems: 'center' }}>
             {profileImage ? (
               <TouchableOpacity onPress={() => setWebTabIndex(-1)}>
@@ -161,9 +167,7 @@ const TabNavigator = ({ navigation }) => {
               </TouchableOpacity>
             </View>
           </View>
-          {/* Tabs */}
           {tabRoutes.map((route, idx) => {
-            // Render all tabs except Others (skip Others for now)
             if (route.name === 'Others') return null;
             const isFocused = webTabIndex === idx;
             return (
@@ -195,7 +199,6 @@ const TabNavigator = ({ navigation }) => {
               </TouchableOpacity>
             );
           })}
-          {/* Calendar tab for web (placed before Others) */}
           <TouchableOpacity
             onPress={() => setWebTabIndex(-2)}
             style={{
@@ -221,7 +224,6 @@ const TabNavigator = ({ navigation }) => {
               Calendar
             </Text>
           </TouchableOpacity>
-          {/* Others tab (render after Calendar) */}
           {tabRoutes.map((route, idx) => {
             if (route.name !== 'Others') return null;
             const isFocused = webTabIndex === idx;
@@ -254,7 +256,6 @@ const TabNavigator = ({ navigation }) => {
               </TouchableOpacity>
             );
           })}
-          {/* Theme Toggle */}
           <TouchableOpacity
             onPress={toggleTheme}
             style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
@@ -264,7 +265,6 @@ const TabNavigator = ({ navigation }) => {
               {isDarkMode ? 'Light Mode' : 'Dark Mode'}
             </Text>
           </TouchableOpacity>
-          {/* Sign Out */}
           <TouchableOpacity
             onPress={handleWebSignOut}
             style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
@@ -273,7 +273,6 @@ const TabNavigator = ({ navigation }) => {
             <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Sign Out</Text>
           </TouchableOpacity>
         </View>
-        {/* Main Content */}
         <View
           style={{
             flex: 1,
@@ -298,7 +297,6 @@ const TabNavigator = ({ navigation }) => {
     );
   }
 
-  // Hamburger and modal styles
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
@@ -384,7 +382,6 @@ const TabNavigator = ({ navigation }) => {
     },
   });
 
-  // Student info for modal header
   const [studentInfo, setStudentInfo] = useState(null);
   useEffect(() => {
     (async () => {
@@ -398,11 +395,14 @@ const TabNavigator = ({ navigation }) => {
             .maybeSingle();
           setStudentInfo(student);
         }
-      } catch (e) {
-        // ignore
-      }
+      } catch (e) {}
     })();
   }, []);
+
+  const shouldShowHamburger = true;
+  const hamburgerStyle = currentTab === 'Home'
+    ? [styles.hamburger, { opacity: 1 }]
+    : [styles.hamburger, { opacity: fadeAnim }];
 
   return (
     <>
@@ -410,16 +410,14 @@ const TabNavigator = ({ navigation }) => {
         barStyle={isDarkMode ? 'light-content' : 'dark-content'}
         backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
       />
-      {/* Hamburger Icon with fade animation */}
-      {showHamburger && (
-        <Animated.View style={[styles.hamburger, { opacity: fadeAnim }]}>
+      {shouldShowHamburger && (
+        <Animated.View style={hamburgerStyle}>
           <TouchableOpacity onPress={openModal}>
             <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />
           </TouchableOpacity>
         </Animated.View>
       )}
 
-      {/* Modal for actions */}
       <Modal
         visible={modalVisible}
         transparent
@@ -428,7 +426,6 @@ const TabNavigator = ({ navigation }) => {
       >
         <TouchableOpacity style={styles.modalOverlay} onPress={closeModal} activeOpacity={1}>
           <View style={styles.modalContent}>
-            {/* User Info Header */}
             <View style={styles.modalHeader}>
               <View style={styles.userInfo}>
                 {studentInfo?.profile_image ? (
@@ -457,7 +454,6 @@ const TabNavigator = ({ navigation }) => {
                 <Text style={styles.userRole}>Student</Text>
               </View>
             </View>
-            {/* Menu Items */}
             <View style={styles.menuSection}>
               <TouchableOpacity
                 style={styles.menuItem}
@@ -550,7 +546,13 @@ const TabNavigator = ({ navigation }) => {
           headerShown: false,
         })}
         screenListeners={{
-          tabPress: handleTabPress,
+          tabPress: (e) => {
+            const tabName = e.target
+              ? tabRoutes.find(r => e.target.includes(r.name))?.name
+              : undefined;
+            setCurrentTab(tabName || 'Home');
+            handleTabPress(e);
+          },
         }}
       >
         <Tab.Screen name="Home" component={Home} />
@@ -597,17 +599,11 @@ const Tabs = ({ navigation }) => {
           },
         }}
       />
-      {/* Add CalendarViewer to the stack */}
       <Stack.Screen
         name="CalendarViewer"
         component={CalendarViewer}
         options={{
-          title: 'Calendar',
-          headerTitleAlign: 'center',
-          headerBackTitle: 'Back',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
+          headerShown: false,
         }}
       />
     </Stack.Navigator>

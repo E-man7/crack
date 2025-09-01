@@ -42,6 +42,7 @@ const MainTabs = ({ navigation }) => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [webTabIndex, setWebTabIndex] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState(null);
+  const [currentTab, setCurrentTab] = useState('Home'); // Track the current tab name
   const hamburgerTimerRef = useRef(null);
   const chatIconTimerRef = useRef(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -119,6 +120,13 @@ const MainTabs = ({ navigation }) => {
 
   // Hamburger icon timeout effect
   useEffect(() => {
+    // Always show hamburger on Dashboard (Home) tab
+    if (currentTab === 'Home') {
+      setShowHamburger(true);
+      fadeAnim.setValue(1);
+      clearTimeout(hamburgerTimerRef.current);
+      return;
+    }
     if (showHamburger && !modalVisible) {
       fadeAnim.setValue(1);
       clearTimeout(hamburgerTimerRef.current);
@@ -131,7 +139,7 @@ const MainTabs = ({ navigation }) => {
       }, 3000);
     }
     return () => clearTimeout(hamburgerTimerRef.current);
-  }, [showHamburger, modalVisible]);
+  }, [showHamburger, modalVisible, currentTab]); // <-- add currentTab
 
   // Chat icon timeout effect
   useEffect(() => {
@@ -445,8 +453,8 @@ const MainTabs = ({ navigation }) => {
       />
 
       {/* Floating Hamburger Menu */}
-      {showHamburger && (
-        <Animated.View style={[styles.hamburger, { opacity: fadeAnim }]}>
+      {(showHamburger || currentTab === 'Home') && (
+        <Animated.View style={[styles.hamburger, { opacity: currentTab === 'Home' ? 1 : fadeAnim }]}>
           <TouchableOpacity onPress={() => setModalVisible(true)}>
             <Icon name="menu" size={28} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </TouchableOpacity>
@@ -653,7 +661,16 @@ const MainTabs = ({ navigation }) => {
           tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
         })}
         screenListeners={{
-          tabPress: handleTabPress,
+          tabPress: (e) => {
+            handleTabPress();
+            setCurrentTab(e.target?.split('-')[0] || e.route?.name || 'Home');
+          },
+          state: (e) => {
+            // Update currentTab on navigation state change
+            const tabIndex = e.data?.state?.index ?? 0;
+            const tabRoute = e.data?.state?.routes?.[tabIndex]?.name;
+            if (tabRoute) setCurrentTab(tabRoute);
+          }
         }}
       >
         <Tab.Screen name="Home" component={Dashboard} />

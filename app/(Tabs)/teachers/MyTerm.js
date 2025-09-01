@@ -21,10 +21,14 @@ export default function MyTerm({ navigation }) {
   const loadSchoolTerms = async () => {
     try {
       setLoading(true);
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('school_calendar')
         .select('id, term_name, academic_year, opening_date, closing_date, term_color, status')
         .eq('status', 'active')
+        .eq('school_id', school_id)
         .order('opening_date', { ascending: false });
 
       if (error) {
@@ -451,18 +455,22 @@ const SimpleCalendar = ({ isDarkMode, selectedTerm }) => {
 
     try {
       console.log('Loading events for term:', selectedTerm.id);
-      
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       // Load term events
       const { data: termEventsData, error: termError } = await supabase
         .from('term_events')
         .select('*')
-        .eq('school_calendar_id', selectedTerm.id);
+        .eq('school_calendar_id', selectedTerm.id)
+        .eq('school_id', school_id);
 
       // Load exam events
       const { data: examEventsData, error: examError } = await supabase
         .from('term_exams')
         .select('*')
-        .eq('school_calendar_id', selectedTerm.id);
+        .eq('school_calendar_id', selectedTerm.id)
+        .eq('school_id', school_id);
 
       if (termError) {
         console.error('Error loading term events:', termError);

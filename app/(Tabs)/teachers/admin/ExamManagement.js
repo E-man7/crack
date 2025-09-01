@@ -66,6 +66,9 @@ const ExamManagement = ({ navigation }) => {
 
   const loadExamEvents = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('exam_events')
         .select(`
@@ -73,6 +76,7 @@ const ExamManagement = ({ navigation }) => {
           school_calendar (term_name, academic_year),
           teachers:created_by (name, tsc_number)
         `)
+        .eq('school_id', school_id)
         .order('start_date', { ascending: true });
 
       if (error) {
@@ -98,10 +102,14 @@ const ExamManagement = ({ navigation }) => {
 
   const loadCalendars = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('school_calendar')
         .select('id, term_name, academic_year')
         .eq('status', 'active')
+        .eq('school_id', school_id)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -132,9 +140,9 @@ const ExamManagement = ({ navigation }) => {
         Alert.alert('Error', 'User not authenticated');
         return;
       }
-
       // Get teacher's TSC number using robust TSC/UUID fallback logic
       const tscNumber = user.user_metadata?.tsc_number;
+      const school_id = user.user_metadata?.school_id;
       let teacherData;
 
       if (tscNumber) {
@@ -172,6 +180,7 @@ const ExamManagement = ({ navigation }) => {
         subjects: JSON.stringify(formData.subjects),
         grade_levels: JSON.stringify(formData.grade_levels),
         created_by: teacherData.tsc_number,
+        school_id: school_id,
       };
 
       let result;

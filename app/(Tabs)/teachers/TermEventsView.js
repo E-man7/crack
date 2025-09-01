@@ -118,11 +118,16 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
     try {
       setLoading(true);
 
-      // Use event_start_date for ordering
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
+
+      // Use event_start_date for ordering and filter by school_id
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
         .eq('school_calendar_id', selectedTerm.id)
+        .eq('school_id', school_id)
         .order('event_start_date', { ascending: true });
 
       if (error) {

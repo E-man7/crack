@@ -71,10 +71,14 @@ const TermEventsManagement = ({ navigation }) => {
 
   const loadEvents = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       // Use event_start_date for ordering
       const { data, error } = await supabase
         .from('term_events')
         .select('*')
+        .eq('school_id', school_id)
         .order('event_start_date', { ascending: true });
 
       if (error) throw error;
@@ -87,9 +91,13 @@ const TermEventsManagement = ({ navigation }) => {
 
   const loadSchoolCalendars = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('school_calendar')
         .select('id, term_name, opening_date, closing_date')
+        .eq('school_id', school_id)
         .order('opening_date', { ascending: false });
 
       if (error) throw error;
@@ -147,7 +155,9 @@ const TermEventsManagement = ({ navigation }) => {
     }
     try {
       setSaving(true);
-
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const eventData = {
         event_name: eventName.trim(),
         event_description: eventDescription.trim() || null,
@@ -156,7 +166,7 @@ const TermEventsManagement = ({ navigation }) => {
         event_color: eventColor,
         school_calendar_id: selectedCalendarId,
         event_type: eventType,
-        // removed updated_at, as it does not exist in the schema
+        school_id: school_id,
       };
 
       let result;

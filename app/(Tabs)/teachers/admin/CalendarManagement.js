@@ -45,9 +45,13 @@ const CalendarManagement = ({ navigation }) => {
 
   const loadCalendars = async () => {
     try {
+      // Get current user's school_id
+      const { data: { user } } = await supabase.auth.getUser();
+      const school_id = user?.user_metadata?.school_id;
       const { data, error } = await supabase
         .from('school_calendar')
         .select('*')
+        .eq('school_id', school_id)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -74,6 +78,7 @@ const CalendarManagement = ({ navigation }) => {
 
       // Get teacher's TSC number using robust TSC/UUID fallback logic
       const tscNumber = user.user_metadata?.tsc_number;
+      const school_id = user.user_metadata?.school_id;
       let teacherData;
 
       if (tscNumber) {
@@ -111,6 +116,7 @@ const CalendarManagement = ({ navigation }) => {
         midterm_break_start: formData.midterm_break_start.toISOString().split('T')[0],
         midterm_break_end: formData.midterm_break_end.toISOString().split('T')[0],
         created_by: teacherData.tsc_number,
+        school_id: school_id,
       };
 
       let result;

@@ -9,10 +9,10 @@ import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 // Payment provider color mapping
 const PAYMENT_PROVIDER_COLORS = {
   // Kenyan Banks
-  'EQUITY': '#00AAE4',
-  'KCB': '#D21034',
-  'CO-OPERATIVE BANK': '#004A83',
-  'COOP': '#004A83',
+  'EQUITY': '#AD500F',
+  'KCB': '#003D4C',
+  'CO-OPERATIVE BANK': '#1F4931',
+  'COOP': '#1F4931',
   'STANDARD CHARTERED': '#0033A0',
   'BARCLAYS': '#00AEEF',
   'NCBA': '#E31937',
@@ -33,10 +33,6 @@ const PAYMENT_PROVIDER_COLORS = {
   'PAYPAL': '#003087',
   'VISA': '#1A1F71',
   'MASTERCARD': '#EB001B',
-  
-  // Defaults
-  'DEFAULT_BANK': '#d2691e',
-  'DEFAULT_MOBILE': '#4caf50'
 };
 
 const getStyles = (isDarkMode) => StyleSheet.create({
@@ -466,16 +462,16 @@ const Fee = () => {
       
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw new Error('Authentication failed: ' + authError.message);
-  
+
       const { data: studentData, error: studentError } = await supabase
         .from('students')
         .select('*')
         .eq('adm_no', user.user_metadata.adm_no)
-        .maybeSingle();
-  
+        .single(); // <-- use .single() for students
+
       if (studentError) throw new Error('Student data fetch failed: ' + studentError.message);
       if (!studentData) throw new Error('No student records found');
-  
+
       let schoolData = null;
       if (studentData.school_id) {
         const { data: school, error: schoolError } = await supabase
@@ -483,11 +479,11 @@ const Fee = () => {
           .select('fee_policy, contact_info')
           .eq('id', studentData.school_id)
           .maybeSingle();
-  
+
         if (schoolError) console.error('School data fetch error:', schoolError.message);
         schoolData = school;
       }
-  
+
       setSchoolId(studentData.school_id || null); // Add this line
       setSchoolInfo(schoolData || null);
       return studentData;
@@ -513,7 +509,12 @@ const Fee = () => {
         .maybeSingle();
 
       if (fetchError) throw new Error('Fee data fetch failed: ' + fetchError.message);
-      if (!data) throw new Error('No fee records found for this student');
+
+      if (!data) {
+        setFeeData(null);
+        setError('No fee records found for this student. Please contact the school office for assistance.');
+        return;
+      }
 
       setFeeData(data);
     } catch (err) {
@@ -551,10 +552,16 @@ const Fee = () => {
 
       // Add bank accounts with brand-specific colors
       bankAccounts?.forEach(account => {
-        const bankName = account.bank_name.toUpperCase().trim();
-        const brandColor = PAYMENT_PROVIDER_COLORS[bankName] || 
-                          PAYMENT_PROVIDER_COLORS.DEFAULT_BANK;
-        
+        // Normalize for matching: remove "bank", trim, and compare lower case
+        let bankName = account.bank_name?.replace(/bank/i, '').trim().toLowerCase();
+        // Try to find a color key that matches, ignoring case and "bank"
+        const colorKey = Object.keys(PAYMENT_PROVIDER_COLORS).find(
+          k => k.replace(/bank/i, '').trim().toLowerCase() === bankName
+        );
+        const brandColor = colorKey
+          ? PAYMENT_PROVIDER_COLORS[colorKey]
+          : '#0984e3';
+
         options.push({
           id: `bank_${account.id}`,
           type: 'bank',
@@ -572,10 +579,15 @@ const Fee = () => {
 
       // Add mobile payments with brand-specific colors
       mobilePayments?.forEach(payment => {
-        const providerName = payment.provider.toUpperCase().trim();
-        const brandColor = PAYMENT_PROVIDER_COLORS[providerName] || 
-                          PAYMENT_PROVIDER_COLORS.DEFAULT_MOBILE;
-        
+        // Normalize for matching: trim and lower case
+        let providerName = payment.provider?.trim().toLowerCase();
+        const colorKey = Object.keys(PAYMENT_PROVIDER_COLORS).find(
+          k => k.trim().toLowerCase() === providerName
+        );
+        const brandColor = colorKey
+          ? PAYMENT_PROVIDER_COLORS[colorKey]
+          : '#00A95C';
+
         options.push({
           id: `mobile_${payment.id}`,
           type: 'mobile',
