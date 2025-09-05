@@ -36,16 +36,13 @@ const tabRoutes = [
 
 const MainTabs = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
-  const [showHamburger, setShowHamburger] = useState(true);
   const [showChatIcon, setShowChatIcon] = useState(true);
   const [userInfo, setUserInfo] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [webTabIndex, setWebTabIndex] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [currentTab, setCurrentTab] = useState('Home'); // Track the current tab name
-  const hamburgerTimerRef = useRef(null);
   const chatIconTimerRef = useRef(null);
-  const fadeAnim = useRef(new Animated.Value(1)).current;
   const chatIconFadeAnim = useRef(new Animated.Value(1)).current;
 
   const { isDarkMode, toggleTheme } = useTheme();
@@ -118,29 +115,6 @@ const MainTabs = ({ navigation }) => {
     }
   };
 
-  // Hamburger icon timeout effect
-  useEffect(() => {
-    // Always show hamburger on Dashboard (Home) tab
-    if (currentTab === 'Home') {
-      setShowHamburger(true);
-      fadeAnim.setValue(1);
-      clearTimeout(hamburgerTimerRef.current);
-      return;
-    }
-    if (showHamburger && !modalVisible) {
-      fadeAnim.setValue(1);
-      clearTimeout(hamburgerTimerRef.current);
-      hamburgerTimerRef.current = setTimeout(() => {
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }).start(() => setShowHamburger(false));
-      }, 3000);
-    }
-    return () => clearTimeout(hamburgerTimerRef.current);
-  }, [showHamburger, modalVisible, currentTab]); // <-- add currentTab
-
   // Chat icon timeout effect
   useEffect(() => {
     if (showChatIcon) {
@@ -158,7 +132,6 @@ const MainTabs = ({ navigation }) => {
   }, [showChatIcon]);
 
   const handleTabPress = () => {
-    setShowHamburger(true);
     setShowChatIcon(true);
     setModalVisible(false);
   };
@@ -452,13 +425,13 @@ const MainTabs = ({ navigation }) => {
         backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
       />
 
-      {/* Floating Hamburger Menu */}
-      {(showHamburger || currentTab === 'Home') && (
-        <Animated.View style={[styles.hamburger, { opacity: currentTab === 'Home' ? 1 : fadeAnim }]}>
+      {/* Floating Hamburger Menu - ONLY show on Dashboard (Home) tab, NO animation */}
+      {currentTab === 'Home' && (
+        <View style={styles.hamburger}>
           <TouchableOpacity onPress={() => setModalVisible(true)}>
             <Icon name="menu" size={28} color={isDarkMode ? "#0984e3" : "#037f8c"} />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       )}
 
       {/* Floating Chat Icon */}

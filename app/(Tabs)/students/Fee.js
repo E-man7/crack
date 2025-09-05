@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking, StatusBar } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import supabase from '../../supabase';
@@ -87,6 +87,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     paddingHorizontal: '5%',
     paddingTop: 20,
     paddingBottom: 15,
+    marginBottom: 24, // Add gap below header
     backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     width: '100%',
     minWidth: 0,
@@ -441,6 +442,12 @@ const Fee = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); // <-- This line is required
 
+  // Set StatusBar to match header color
+  useEffect(() => {
+    StatusBar.setBarStyle('light-content');
+    StatusBar.setBackgroundColor(isDarkMode ? '#0984e3' : '#037f8c');
+  }, [isDarkMode]);
+
   const [feeData, setFeeData] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -732,183 +739,185 @@ const Fee = () => {
   const paymentProgress = totalFees > 0 ? (paidFees / totalFees) * 100 : 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.headerContainer}>
-        <Text style={styles.headerText}>Fee Management</Text>
-        <Text style={styles.subHeaderText}>Admission No: {feeData?.adm_no || 'N/A'}</Text>
-      </View>
+    <>
+      {/* StatusBar is set via useEffect above */}
+      <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+        <View style={styles.headerContainer}>
+          <Text style={styles.headerText}>Fee Management</Text>
+          <Text style={styles.subHeaderText}>Admission No: {feeData?.adm_no || 'N/A'}</Text>
+        </View>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Fee Summary</Text>
-        
-        <View style={styles.progressContainer}>
-          <View style={[styles.progressBar, {width: `${paymentProgress}%`}]} />
-        </View>
-        
-        <View style={styles.progressTextContainer}>
-          <Text style={styles.progressText}>Paid: {paidFees.toLocaleString()} Ksh</Text>
-          <Text style={styles.progressText}>Total: {totalFees.toLocaleString()} Ksh</Text>
-        </View>
-        
-        <View style={styles.summaryRow}>
-          <Icon 
-            name={outstandingFees > 0 ? 'alert-circle' : 'check-circle'} 
-            size={20} 
-            color={outstandingFees > 0 ? '#e74c3c' : '#27ae60'} 
-          />
-          <Text style={[
-            styles.outstandingText,
-            {color: outstandingFees > 0 ? '#e74c3c' : '#27ae60'}
-          ]}>
-            {outstandingFees > 0 ? 
-              `Outstanding: ${outstandingFees.toLocaleString()} Ksh` : 
-              'All fees paid'}
-          </Text>
-        </View>
-        
-        <View style={styles.summaryRow}>
-          <Icon name="calendar-clock" size={20} color="#037f8c" />
-          <Text style={styles.dueDateText}>
-            Due Date: {feeData?.due_date || 'N/A'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Payment Options</Text>
-        
-        {loading && paymentOptions.length === 0 ? (
-          <ActivityIndicator size="small" color="#037f8c" />
-        ) : paymentOptions.length > 0 ? (
-          paymentOptions.map((option) => (
-            <React.Fragment key={option.id}>
-              <TouchableOpacity
-                style={[
-                  styles.paymentOption,
-                  {backgroundColor: option.color},
-                  selectedPaymentOption === option.id && styles.selectedOption
-                ]}
-                onPress={() => handlePaymentOptionClick(option.id)}
-              >
-                <View style={styles.paymentOptionLeft}>
-                {option.type === 'mobile' && option.name.includes('M-PESA') && (
-                  <Image 
-                    source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/M-PESA_LOGO-01.svg/1200px-M-PESA_LOGO-01.svg.png' }}
-                    style={styles.providerLogo}
-                  />
-                )}
-                {option.type === 'bank' && option.name.includes('Equity') && (
-                  <Image 
-                    source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Equity_Bank_%28Kenya%29_Logo.svg/1200px-Equity_Bank_%28Kenya%29_Logo.svg.png' }}
-                    style={styles.providerLogo}
-                  />
-                )}
-                {!option.name.includes('M-PESA') && !option.name.includes('Equity') && (
-                  <Icon 
-                    name={option.icon} 
-                    size={24} 
-                    color="#fff" 
-                    style={styles.paymentIcon} 
-                  />
-                )}
-                  <Text style={styles.paymentText}>{option.name}</Text>
-                </View>
-                <View style={styles.paymentOptionRight}>
-                  {option.is_primary && (
-                    <View style={styles.primaryBadge}>
-                      <Text style={styles.primaryBadgeText}>PRIMARY</Text>
-                    </View>
-                  )}
-                  <Icon 
-                    name={selectedPaymentOption === option.id ? 'chevron-up' : 'chevron-down'} 
-                    size={24} 
-                    color="#fff" 
-                  />
-                </View>
-              </TouchableOpacity>
-              
-              {selectedPaymentOption === option.id && (
-                <View style={styles.paymentDetails}>
-                  {option.details.map((detail, i) => (
-                    <View key={i} style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>{detail.label}:</Text>
-                      <Text style={styles.detailValue}>{detail.value}</Text>
-                      <TouchableOpacity 
-                        onPress={() => copyToClipboard([detail])}
-                        style={styles.copyIcon}
-                      >
-                        <Icon name="content-copy" size={16} color="#3498db" />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                  <TouchableOpacity 
-                    style={styles.copyButton}
-                    onPress={() => copyToClipboard(option.details)}
-                  >
-                    <Text style={styles.copyText}>Copy All Details</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </React.Fragment>
-          ))
-        ) : (
-          <View style={styles.noPaymentOptions}>
-            <Icon name="alert-circle-outline" size={30} color="#7f8c8d" />
-            <Text style={styles.noPaymentOptionsText}>No payment options available</Text>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Fee Summary</Text>
+          
+          <View style={styles.progressContainer}>
+            <View style={[styles.progressBar, {width: `${paymentProgress}%`}]} />
           </View>
-        )}
-      </View>
-
-      <TouchableOpacity
-        style={styles.dropdown}
-        onPress={() => toggleSection('transactionHistory')}
-      >
-        <View style={styles.dropdownHeader}>
-          <Icon name="history" size={20} color="#2c3e50" />
-          <Text style={styles.dropdownText}>Transaction History</Text>
-          <Icon 
-            name={expandedSections.transactionHistory ? 'chevron-up' : 'chevron-down'} 
-            size={20} 
-            color="#555" 
-          />
+          
+          <View style={styles.progressTextContainer}>
+            <Text style={styles.progressText}>Paid: {paidFees.toLocaleString()} Ksh</Text>
+            <Text style={styles.progressText}>Total: {totalFees.toLocaleString()} Ksh</Text>
+          </View>
+          
+          <View style={styles.summaryRow}>
+            <Icon 
+              name={outstandingFees > 0 ? 'alert-circle' : 'check-circle'} 
+              size={20} 
+              color={outstandingFees > 0 ? '#e74c3c' : '#27ae60'} 
+            />
+            <Text style={[
+              styles.outstandingText,
+              {color: outstandingFees > 0 ? '#e74c3c' : '#27ae60'}
+            ]}>
+              {outstandingFees > 0 ? 
+                `Outstanding: ${outstandingFees.toLocaleString()} Ksh` : 
+                'All fees paid'}
+            </Text>
+          </View>
+          
+          <View style={styles.summaryRow}>
+            <Icon name="calendar-clock" size={20} color="#037f8c" />
+            <Text style={styles.dueDateText}>
+              Due Date: {feeData?.due_date || 'N/A'}
+            </Text>
+          </View>
         </View>
-      </TouchableOpacity>
 
-      {expandedSections.transactionHistory && (
-        <View style={styles.dropdownContent}>
-          {loading ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Payment Options</Text>
+          
+          {loading && paymentOptions.length === 0 ? (
             <ActivityIndicator size="small" color="#037f8c" />
-          ) : transactions.length > 0 ? (
-            transactions.map((txn) => (
-              <View key={txn.id} style={styles.transactionItem}>
-                <View style={styles.transactionHeader}>
-                  <Text style={styles.transactionRef}>{txn.reference}</Text>
-                  <Text style={styles.transactionAmount}>
-                    +{txn.amount?.toLocaleString() || '0'} Ksh
-                  </Text>
-                </View>
-                <View style={styles.transactionFooter}>
-                  <Text style={styles.transactionDate}>
-                    {txn.date ? new Date(txn.date).toLocaleDateString() : 'N/A'}
-                  </Text>
-                  <View style={styles.transactionMethod}>
-                    <Icon 
-                      name={txn.method === 'mpesa' ? 'cellphone' : 'bank'} 
-                      size={14} 
-                      color="#7f8c8d" 
+          ) : paymentOptions.length > 0 ? (
+            paymentOptions.map((option) => (
+              <React.Fragment key={option.id}>
+                <TouchableOpacity
+                  style={[
+                    styles.paymentOption,
+                    {backgroundColor: option.color},
+                    selectedPaymentOption === option.id && styles.selectedOption
+                  ]}
+                  onPress={() => handlePaymentOptionClick(option.id)}
+                >
+                  <View style={styles.paymentOptionLeft}>
+                  {option.type === 'mobile' && option.name.includes('M-PESA') && (
+                    <Image 
+                      source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/M-PESA_LOGO-01.svg/1200px-M-PESA_LOGO-01.svg.png' }}
+                      style={styles.providerLogo}
                     />
-                    <Text style={styles.transactionMethodText}>
-                      {txn.method?.toUpperCase() || 'UNKNOWN'}
-                    </Text>
+                  )}
+                  {option.type === 'bank' && option.name.includes('Equity') && (
+                    <Image 
+                      source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Equity_Bank_%28Kenya%29_Logo.svg/1200px-Equity_Bank_%28Kenya%29_Logo.svg.png' }}
+                      style={styles.providerLogo}
+                    />
+                  )}
+                  {!option.name.includes('M-PESA') && !option.name.includes('Equity') && (
+                    <Icon 
+                      name={option.icon} 
+                      size={24} 
+                      color="#fff" 
+                      style={styles.paymentIcon} 
+                    />
+                  )}
+                    <Text style={styles.paymentText}>{option.name}</Text>
                   </View>
-                </View>
-              </View>
+                  <View style={styles.paymentOptionRight}>
+                    {option.is_primary && (
+                      <View style={styles.primaryBadge}>
+                        <Text style={styles.primaryBadgeText}>PRIMARY</Text>
+                      </View>
+                    )}
+                    <Icon 
+                      name={selectedPaymentOption === option.id ? 'chevron-up' : 'chevron-down'} 
+                      size={24} 
+                      color="#fff" 
+                    />
+                  </View>
+                </TouchableOpacity>
+                
+                {selectedPaymentOption === option.id && (
+                  <View style={styles.paymentDetails}>
+                    {option.details.map((detail, i) => (
+                      <View key={i} style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>{detail.label}:</Text>
+                        <Text style={styles.detailValue}>{detail.value}</Text>
+                        <TouchableOpacity 
+                          onPress={() => copyToClipboard([detail])}
+                          style={styles.copyIcon}
+                        >
+                          <Icon name="content-copy" size={16} color="#3498db" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                    <TouchableOpacity 
+                      style={styles.copyButton}
+                      onPress={() => copyToClipboard(option.details)}
+                    >
+                      <Text style={styles.copyText}>Copy All Details</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </React.Fragment>
             ))
           ) : (
-            <Text style={styles.noDataText}>No transactions found</Text>
+            <View style={styles.noPaymentOptions}>
+              <Icon name="alert-circle-outline" size={30} color="#7f8c8d" />
+              <Text style={styles.noPaymentOptionsText}>No payment options available</Text>
+            </View>
           )}
         </View>
-      )}
+
+        <TouchableOpacity
+          style={styles.dropdown}
+          onPress={() => toggleSection('transactionHistory')}
+        >
+          <View style={styles.dropdownHeader}>
+            <Icon name="history" size={20} color="#2c3e50" />
+            <Text style={styles.dropdownText}>Transaction History</Text>
+            <Icon 
+              name={expandedSections.transactionHistory ? 'chevron-up' : 'chevron-down'} 
+              size={20} 
+              color="#555" 
+            />
+          </View>
+        </TouchableOpacity>
+
+        {expandedSections.transactionHistory && (
+          <View style={styles.dropdownContent}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#037f8c" />
+            ) : transactions.length > 0 ? (
+              transactions.map((txn) => (
+                <View key={txn.id} style={styles.transactionItem}>
+                  <View style={styles.transactionHeader}>
+                    <Text style={styles.transactionRef}>{txn.reference}</Text>
+                    <Text style={styles.transactionAmount}>
+                      +{txn.amount?.toLocaleString() || '0'} Ksh
+                    </Text>
+                  </View>
+                  <View style={styles.transactionFooter}>
+                    <Text style={styles.transactionDate}>
+                      {txn.date ? new Date(txn.date).toLocaleDateString() : 'N/A'}
+                    </Text>
+                    <View style={styles.transactionMethod}>
+                      <Icon 
+                        name={txn.method === 'mpesa' ? 'cellphone' : 'bank'} 
+                        size={14} 
+                        color="#7f8c8d" 
+                      />
+                      <Text style={styles.transactionMethodText}>
+                        {txn.method?.toUpperCase() || 'UNKNOWN'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.noDataText}>No transactions found</Text>
+            )}
+          </View>
+        )}
 
 <TouchableOpacity
   style={styles.dropdown}
@@ -957,8 +966,9 @@ const Fee = () => {
   </View>
 )}
 
-<Toast />
-    </ScrollView>
+      </ScrollView>
+      <Toast />
+    </>
   );
 };
 

@@ -4,7 +4,7 @@ if (typeof structuredClone === 'undefined') {
 }
 import 'react-native-get-random-values';
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox, Linking, Modal, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import AppNavigator from './AppNavigator';
 import { UserProvider } from './context/UserContext';
 import { ThemeProvider } from './ThemeContext'; 
 import * as Font from 'expo-font';
+import { PrivacyPolicyText } from './PrivacyPolicy';
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
 
@@ -23,6 +24,7 @@ export default function App() {
   const [showNavigator, setShowNavigator] = useState(false);
   const progress = useSharedValue(0);
   const [fontsLoaded, setFontsLoaded] = useState(false);
+  const [privacyVisible, setPrivacyVisible] = useState(false); // Modal state
 
   // TODO: Get userId from your auth logic or context
   const userId = null; // Replace with actual user id
@@ -73,6 +75,68 @@ export default function App() {
     )
   ];
 
+  // Helper to render styled privacy policy
+  const renderPrivacyPolicy = () => {
+    // Headings to highlight
+    const headings = [
+      'Introduction',
+      'Information Collected',
+      'How Data is Used',
+      'Third-Party Sharing',
+      'User Rights',
+      'Security Measures',
+      'Children’s Policy',
+      'Contact Information'
+    ];
+    // Regex for email and phone
+    const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    const phoneRegex = /\+\d{9,}/g;
+
+    // Split by lines
+    return PrivacyPolicyText.split('\n').map((line, idx) => {
+      const trimmed = line.trim();
+      if (headings.includes(trimmed)) {
+        return (
+          <Text key={idx} style={[styles.modalHeading, { color: '#1C6EB6' }]}>
+            {trimmed}
+          </Text>
+        );
+      }
+      // Highlight email and phone
+      let parts = [];
+      let lastIdx = 0;
+      let match;
+      let regex = new RegExp(`${emailRegex.source}|${phoneRegex.source}`, 'g');
+      while ((match = regex.exec(line)) !== null) {
+        if (match.index > lastIdx) {
+          parts.push(<Text key={lastIdx}>{line.slice(lastIdx, match.index)}</Text>);
+        }
+        parts.push(
+          <Text key={match.index} style={{ color: '#1C6EB6' }}>
+            {match[0]}
+          </Text>
+        );
+        lastIdx = match.index + match[0].length;
+      }
+      if (lastIdx < line.length) {
+        parts.push(<Text key={lastIdx + 1000}>{line.slice(lastIdx)}</Text>);
+      }
+      if (parts.length > 0) {
+        return (
+          <Text key={idx} style={styles.modalText}>
+            {parts}
+          </Text>
+        );
+      }
+      // Default
+      return (
+        <Text key={idx} style={styles.modalText}>
+          {line}
+        </Text>
+      );
+    });
+  };
+
   return (
     <AnimatedGradient
       colors={gradientColors}
@@ -83,7 +147,7 @@ export default function App() {
     >
       <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
         <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/lg2.png' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={styles.logo}
         />
       </Animated.View>
@@ -102,6 +166,39 @@ export default function App() {
           <Text style={styles.buttonText}>Get Started</Text>
         </TouchableOpacity>
       </Animated.View>
+
+      {/* Privacy Policy Modal */}
+      <Modal
+        visible={privacyVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setPrivacyVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              <Text style={styles.modalTitle}>Privacy Policy</Text>
+              {renderPrivacyPolicy()}
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setPrivacyVisible(false)}
+            >
+              <Text style={styles.closeButtonText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Privacy Policy link at the bottom */}
+      <View style={styles.privacyContainer}>
+        <Text
+          style={styles.privacyText}
+          onPress={() => setPrivacyVisible(true)}
+        >
+          Privacy Policy
+        </Text>
+      </View>
     </AnimatedGradient>
   );
 }
@@ -150,6 +247,64 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     letterSpacing: 0.5,
+  },
+  privacyContainer: {
+    position: 'absolute',
+    bottom: 24,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  privacyText: {
+    color: '#FFFFFF',
+    textDecorationLine: 'underline',
+    fontSize: 14,
+    opacity: 0.8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    width: '90%',
+    maxHeight: '80%',
+    paddingBottom: 12,
+    overflow: 'hidden',
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 12,
+    color: '#1C6EB6',
+    textAlign: 'center',
+  },
+  modalText: {
+    fontSize: 15,
+    color: '#222',
+    lineHeight: 22,
+  },
+  modalHeading: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: 18,
+    marginBottom: 4,
+  },
+  closeButton: {
+    alignSelf: 'center',
+    marginTop: 8,
+    backgroundColor: '#1C6EB6',
+    borderRadius: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+  },
+  closeButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 16,
   },
 });
 

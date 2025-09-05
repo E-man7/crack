@@ -238,7 +238,7 @@ const SignIn = () => {
         style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
       >
         <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/lg2.png' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={[
             styles.logo,
             Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }

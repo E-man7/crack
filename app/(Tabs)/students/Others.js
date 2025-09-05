@@ -118,88 +118,80 @@ const ExtracurricularScreen = () => {
 
   return (
     <ScrollView style={styles.container}>
-      {/* Header with menu icon */}
+      {/* Header styled separately */}
       <View style={styles.headerContainer}>
+        <Text style={styles.headerText}>Extracurricular</Text>
+        <Text style={styles.subHeaderText}>Your Extracurriculars</Text>
+      </View>
+      <View style={styles.contentContainer}>
+        <View style={styles.table}>
+          <View style={styles.row}>
+            <Text style={styles.cell}>Piano</Text>
+            <Text style={styles.cell}>Week 1</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.cell}>Group Lessons</Text>
+            <Text style={styles.cell}></Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.cell}>Chess</Text>
+            <Text style={styles.cell}>Week 2</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.cell}>Beginners level</Text>
+            <Text style={styles.cell}></Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.cell}>Drama</Text>
+            <Text style={styles.cell}>Week 4</Text>
+          </View>
+        </View>
+
+        <View style={styles.imageContainer}>
+          <Image
+            style={styles.image}
+            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/Ai.home.jpeg' }}
+          />
+          <Image
+            style={styles.image}
+            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/C2.jpeg' }}
+          />
+          <Image
+            style={styles.image}
+            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/intro.home.jpeg' }}
+          />
+          <Image
+            style={styles.image}
+            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/Rob.kids.jpg' }}
+          />
+        </View>
+
+        <View style={styles.dropdownContainer}>
+          <Picker
+            selectedValue={selectedActivity}
+            onValueChange={(itemValue) => setSelectedActivity(itemValue)}
+            style={styles.picker}
+          >
+            <Picker.Item label="Select an activity" value="" />
+            <Picker.Item label="Piano" value="Piano" />
+            <Picker.Item label="Chess" value="Chess" />
+            <Picker.Item label="Drama" value="Drama" />
+            <Picker.Item label="Group Lessons" value="Group Lessons" />
+          </Picker>
+        </View>
+
         <TouchableOpacity 
-          onPress={() => navigation.navigate('TripMonitor')}
-          style={styles.menuButton}
+          style={[styles.button, (isLoading || !selectedActivity) && styles.disabledButton]} 
+          onPress={handleEnroll}
+          disabled={isLoading || !selectedActivity}
         >
-          <MaterialIcons name="menu" size={28} color="#000" />
+          {isLoading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.buttonText}>Enroll to a new club</Text>
+          )}
         </TouchableOpacity>
-        <Text style={styles.header}>Extracurricular</Text>
-        <View style={styles.menuButtonPlaceholder} />
       </View>
-
-      <Text style={styles.subHeader}>Your Extracurriculars</Text>
-      
-      <View style={styles.table}>
-        <View style={styles.row}>
-          <Text style={styles.cell}>Piano</Text>
-          <Text style={styles.cell}>Week 1</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.cell}>Group Lessons</Text>
-          <Text style={styles.cell}></Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.cell}>Chess</Text>
-          <Text style={styles.cell}>Week 2</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.cell}>Beginners level</Text>
-          <Text style={styles.cell}></Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.cell}>Drama</Text>
-          <Text style={styles.cell}>Week 4</Text>
-        </View>
-      </View>
-
-      <View style={styles.imageContainer}>
-        <Image
-          style={styles.image}
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/Ai.home.jpeg' }}
-        />
-        <Image
-          style={styles.image}
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/C2.jpeg' }}
-        />
-        <Image
-          style={styles.image}
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/intro.home.jpeg' }}
-        />
-        <Image
-          style={styles.image}
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/Rob.kids.jpg' }}
-        />
-      </View>
-
-      <View style={styles.dropdownContainer}>
-        <Picker
-          selectedValue={selectedActivity}
-          onValueChange={(itemValue) => setSelectedActivity(itemValue)}
-          style={styles.picker}
-        >
-          <Picker.Item label="Select an activity" value="" />
-          <Picker.Item label="Piano" value="Piano" />
-          <Picker.Item label="Chess" value="Chess" />
-          <Picker.Item label="Drama" value="Drama" />
-          <Picker.Item label="Group Lessons" value="Group Lessons" />
-        </Picker>
-      </View>
-
-      <TouchableOpacity 
-        style={[styles.button, (isLoading || !selectedActivity) && styles.disabledButton]} 
-        onPress={handleEnroll}
-        disabled={isLoading || !selectedActivity}
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>Enroll to a new club</Text>
-        )}
-      </TouchableOpacity>
-
       <Toast />
     </ScrollView>
   );
@@ -208,9 +200,6 @@ const ExtracurricularScreen = () => {
 const getStyles = (isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: '4%',
-    paddingTop: 20,
-    paddingBottom: 20,
     backgroundColor: isDarkMode ? '#181A20' : '#fff',
     width: '100%',
     minWidth: 0,
@@ -247,41 +236,41 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     fontSize: 16,
   },
   headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    marginTop: 0,
+    marginBottom: 20, // Add gap below header
+    backgroundColor: '#037f8c',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: isDarkMode ? '#23262F' : '#ccc',
-    paddingBottom: 10,
-    marginBottom: 10,
+    justifyContent: 'center',
     width: '100%',
-    minWidth: 0,
   },
-  menuButton: {
-    padding: 5,
-  },
-  menuButtonPlaceholder: {
-    width: 28,
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: isDarkMode ? '#0984e3' : '#2C3E50',
-    textAlign: 'center',
-    flex: 1,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  subHeader: {
+  headerText: {
     fontSize: 22,
-    fontWeight: '600',
-    marginBottom: 10,
-    color: isDarkMode ? '#FFF' : '#000',
+    fontWeight: '900',
+    color: '#fff',
     flexShrink: 1,
     flexWrap: 'wrap',
-    minWidth: 0,
+    textAlign: 'center',
     width: '100%',
+  },
+  subHeaderText: {
+    fontSize: 14,
+    color: '#fff',
+    textAlign: 'center',
+    marginTop: 5,
+    opacity: 0.9,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    width: '100%',
+  },
+  contentContainer: {
+    paddingHorizontal: '4%',
+    paddingTop: 0,
+    paddingBottom: 20,
+    width: '100%',
+    minWidth: 0,
   },
   table: {
     marginBottom: 20,

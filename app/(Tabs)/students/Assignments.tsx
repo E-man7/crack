@@ -11,7 +11,8 @@ import {
   ScrollView,
   Linking,
   Dimensions,
-  Pressable
+  Pressable,
+  StatusBar
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
@@ -85,7 +86,8 @@ const getStyles = (isDarkMode: boolean) => StyleSheet.create({
     paddingHorizontal: '4%',
     paddingTop: 16,
     paddingBottom: 8,
-    backgroundColor: isDarkMode ? '#23262F' : '#f5f5f5',
+    marginBottom: 24, // Add gap below header
+    backgroundColor: '#037f8c', 
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
@@ -93,7 +95,7 @@ const getStyles = (isDarkMode: boolean) => StyleSheet.create({
   headerText: {
     fontSize: 22,
     fontWeight: '900',
-    color: isDarkMode ? '#0984e3' : '#2C3E50',
+    color: '#fff', // White text for contrast
     flexShrink: 1,
     flexWrap: 'wrap',
     textAlign: 'center',
@@ -113,6 +115,10 @@ const getStyles = (isDarkMode: boolean) => StyleSheet.create({
     minWidth: 0,
     maxWidth: 600,
     alignSelf: 'center',
+    // Add blue tag/line at the beginning
+    borderLeftWidth: 4,
+    borderLeftColor: isDarkMode ? '#0984e3' : '#0984e3',
+    minHeight: 110, // <-- Uniform card height
   },
   assignmentHeader: {
     flexDirection: 'row',
@@ -556,7 +562,11 @@ const AssignmentScreen = () => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerContainer}>
+      <StatusBar
+        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+        backgroundColor={isDarkMode ? '#0984e3' : '#037f8c'}
+      />
+      <View style={[styles.headerContainer, { backgroundColor: isDarkMode ? '#0984e3' : '#037f8c' }]}>
         <Text style={styles.headerText}>Assignments</Text>
       </View>
       

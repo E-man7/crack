@@ -16,7 +16,7 @@ import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
 
 const screenWidth = Dimensions.get('window').width;
-const chartWidth = Math.min(screenWidth - 40, 450); // 40 for padding/margin
+const chartWidth = Math.max(Math.min(screenWidth - 40, 600), 250); // min 250, max 600
 const modalWidth = Math.min(screenWidth * 0.95, 400);
 const profileImageSize = Math.min(90, screenWidth * 0.22);
 const avatarImageSize = Math.min(70, screenWidth * 0.16);
@@ -1181,19 +1181,37 @@ const ProfileScreen = () => {
     if (!teacher?.class_teacher) return null;
 
     // Ensure we have valid data for the chart
-    const safePerformanceData = subjectPerformance || [];
-    const hasValidData = safePerformanceData.length > 0 && safePerformanceData.every(item => 
+    const safePerformanceData = Array.isArray(subjectPerformance) ? subjectPerformance : [];
+    // Only include items with valid period and averageScore
+    const validData = safePerformanceData.filter(item =>
       item && typeof item.period === 'string' && typeof item.averageScore === 'number'
     );
 
-    const chartData = {
-      labels: hasValidData ? safePerformanceData.map(item => item.period) : ['No Data'],
-      datasets: [{
-        data: hasValidData ? safePerformanceData.map(item => item.averageScore) : [0],
-        color: (opacity = 1) => `rgba(128, 128, 128, ${opacity})`,
-        strokeWidth: 2
-      }]
-    };
+    // Sort periods chronologically (assuming period is a string like "Term 1", "Term 2", or a date)
+    const sortedData = [...validData].sort((a, b) => {
+      // Try to parse as date, fallback to string comparison
+      const dateA = Date.parse(a.period);
+      const dateB = Date.parse(b.period);
+      if (!isNaN(dateA) && !isNaN(dateB)) return dateA - dateB;
+      // If "Term X", sort by X
+      const termA = a.period.match(/(\d+)/);
+      const termB = b.period.match(/(\d+)/);
+      if (termA && termB) return Number(termA[1]) - Number(termB[1]);
+      return a.period.localeCompare(b.period);
+    });
+
+    const hasValidData = sortedData.length > 0;
+
+    const chartData = hasValidData
+      ? {
+          labels: sortedData.map(item => item.period),
+          datasets: [{
+            data: sortedData.map(item => item.averageScore),
+            color: (opacity = 1) => `rgba(128, 128, 128, ${opacity})`,
+            strokeWidth: 2
+          }]
+        }
+      : null;
 
     return (
       <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
@@ -1240,57 +1258,58 @@ const ProfileScreen = () => {
   
         {analysisLoading ? (
           <ActivityIndicator size="small" color="#037f8c" />
-        ) : hasValidData ? (
-          <View style={styles.chartContainer}>
-            <LineChart
-              data={chartData}
-              width={chartWidth}
-              height={220}
-              yAxisLabel=""
-              yAxisSuffix="%"
-              chartConfig={{
-                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-                backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
-                backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
-                decimalPlaces: 0,
-                color: (opacity = 1) => isDarkMode 
-                  ? `rgba(255,255,255,${opacity})` 
-                  : `rgba(3, 127, 140, ${opacity})`,
-                labelColor: (opacity = 1) => isDarkMode 
-                  ? `rgba(255,255,255,${opacity})` 
-                  : `rgba(3, 127, 140, ${opacity})`,
-                style: {
-                  borderRadius: 12
-                },
-                propsForDots: {
-                  r: '6',
-                  strokeWidth: '2',
-                  stroke: isDarkMode ? '#FFF' : '#037f8c'
-                },
-                propsForBackgroundLines: {
-                  strokeWidth: 1,
-                  stroke: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(3, 127, 140, 0.2)'
-                }
-              }}
-              bezier
-              style={{
-                marginVertical: 8,
-                borderRadius: 12,
-                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
-              }}
-            />
-            <Text style={[styles.chartNote, isDarkMode && { color: '#FFF' }]}>
-              {selectedSubject === randomSubject ? (
+        ) : hasValidData && chartData ? (
+          <ScrollView
+            horizontal
+            contentContainerStyle={{ minWidth: chartWidth, paddingBottom: 8 }}
+            showsHorizontalScrollIndicator={false}
+          >
+            <View style={styles.chartContainer}>
+              <LineChart
+                data={chartData}
+                width={chartWidth}
+                height={220}
+                yAxisLabel=""
+                yAxisSuffix="%"
+                chartConfig={{
+                  backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
+                  decimalPlaces: 0,
+                  color: (opacity = 1) => isDarkMode 
+                    ? `rgba(255,255,255,${opacity})` 
+                    : `rgba(3, 127, 140, ${opacity})`,
+                  labelColor: (opacity = 1) => isDarkMode 
+                    ? `rgba(255,255,255,${opacity})` 
+                    : `rgba(3, 127, 140, ${opacity})`,
+                  style: {
+                    borderRadius: 12
+                  },
+                  propsForDots: {
+                    r: '6',
+                    strokeWidth: '2',
+                    stroke: isDarkMode ? '#FFF' : '#037f8c'
+                  },
+                  propsForBackgroundLines: {
+                    strokeWidth: 1,
+                    stroke: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(3, 127, 140, 0.2)'
+                  }
+                }}
+                bezier
+                style={{
+                  marginVertical: 8,
+                  borderRadius: 12,
+                  backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
+                }}
+              />
+              <Text style={[styles.chartNote, isDarkMode && { color: '#FFF' }]}>
+                {/* Always show "Average scores for ..." with "Average" bold */}
                 <>
-                  Today's featured subject: <Text style={{fontWeight: 'bold'}}>{selectedSubject}</Text> in {teacher.class_teacher}
+                  <Text style={{ fontWeight: 'bold' }}>Average</Text> scores for <Text style={{ fontWeight: 'bold' }}>{selectedSubject}</Text> in {teacher.class_teacher}
                 </>
-              ) : (
-                <>
-                  Average scores for <Text style={{fontWeight: 'bold'}}>{selectedSubject}</Text> in {teacher.class_teacher}
-                </>
-              )}
-            </Text>
-          </View>
+              </Text>
+            </View>
+          </ScrollView>
         ) : selectedSubject ? (
           <Text style={[styles.value, dynamicStyles.value]}>
             {selectedSubject === randomSubject ? (

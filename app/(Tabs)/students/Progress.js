@@ -303,23 +303,111 @@ const ProgressScreen = () => {
     return <Text style={styles.trendNeutral}>→ 0%</Text>;
   };
 
+  // Helper: Get all terms in correct order
+  const getOrderedTerms = (allPeriods) => {
+    // Example: ['Term 1', 'Term 2', 'Term 3']
+    // If periods are not standard, sort by date or string
+    const unique = Array.from(new Set(allPeriods));
+    return unique.sort((a, b) => {
+      // Try to extract number, fallback to string compare
+      const numA = parseInt(a.replace(/\D/g, ''), 10);
+      const numB = parseInt(b.replace(/\D/g, ''), 10);
+      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+      return a.localeCompare(b);
+    });
+  };
+
+  // Helper: Get trend for a subject up to and including the selected term
+  const getDownloadTrend = async (subject, selectedTerm) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: reportsData } = await supabase
+      .from('reports')
+      .select('period, score')
+      .eq('adm_no', user.user_metadata.adm_no)
+      .eq('report_type', subject)
+      .order('period', { ascending: true });
+
+    if (!reportsData || reportsData.length < 2) return null;
+
+    // Only consider reports up to and including the selected term
+    const allTerms = getOrderedTerms(reportsData.map(r => r.period));
+    const termIdx = allTerms.indexOf(selectedTerm);
+    if (termIdx < 1) return null; // Need at least 2 terms
+
+    // Find the two most recent reports up to selectedTerm
+    const relevantTerms = allTerms.slice(0, termIdx + 1);
+    const filtered = reportsData.filter(r => relevantTerms.includes(r.period));
+    if (filtered.length < 2) return null;
+
+    const lastScore = filtered[filtered.length - 1].score;
+    const prevScore = filtered[filtered.length - 2].score;
+    if (!Number.isFinite(lastScore) || !Number.isFinite(prevScore)) return null;
+    return lastScore - prevScore;
+  };
+
+  // (Optional) Helper: Get target score for a subject and term
+  const getTargetScore = (subject, term, targetScores) => {
+    // If you want to support per-term targets, use: targetScores?.[term]?.[subject]
+    // For now, fallback to global:
+    return targetScores[subject] || 'N/A';
+  };
+
+  // Add a ref to track if export is cancelled
+  const exportCancelledRef = React.useRef(false);
+
   // Handle export
   const handleExport = async (format) => {
     setIsDownloading(true);
+    exportCancelledRef.current = false;
     try {
       // Get the data for the selected download term
       const { data: { user } } = await supabase.auth.getUser();
+      if (exportCancelledRef.current) return setIsDownloading(false);
+
       const { data: downloadReports } = await supabase
         .from('reports')
         .select('*')
         .eq('adm_no', user.user_metadata.adm_no)
-        .ilike('period', selectedDownloadTerm); // <-- case-insensitive
+        .ilike('period', selectedDownloadTerm);
+
+      if (exportCancelledRef.current) return setIsDownloading(false);
 
       const { data: downloadAttendance } = await supabase
         .from('attendance')
         .select('*')
         .eq('adm_no', user.user_metadata.adm_no)
-        .ilike('term', selectedDownloadTerm); // <-- case-insensitive
+        .ilike('term', selectedDownloadTerm);
+
+      if (exportCancelledRef.current) return setIsDownloading(false);
+
+      // Defensive: If no reports, show error and abort
+      if (!downloadReports || downloadReports.length === 0) {
+        Alert.alert('No Data', 'No report data found for the selected term.');
+        setIsDownloading(false);
+        return;
+      }
+
+      // Defensive: If attendance data missing, set attendanceRate to 'N/A'
+      let attendanceRate = 'N/A';
+      if (downloadAttendance?.[0] && Number(downloadAttendance[0].total_days) > 0) {
+        attendanceRate = ((downloadAttendance[0].attendance / downloadAttendance[0].total_days) * 100).toFixed(1) + '%';
+      }
+
+      // Calculate trends for each subject in downloadReports
+      const trendsBySubject = {};
+      for (const report of downloadReports) {
+        if (exportCancelledRef.current) {
+          setIsDownloading(false);
+          Alert.alert('Export Cancelled', 'The export process was cancelled.');
+          return;
+        }
+        trendsBySubject[report.report_type] = await getDownloadTrend(report.report_type, selectedDownloadTerm);
+      }
+
+      // Defensive: Check for malformed report data
+      const safeReports = downloadReports.filter(r =>
+        r && typeof r.report_type === 'string' && Number.isFinite(r.score)
+      );
 
       // Create HTML content for PDF
       const htmlContent = `
@@ -341,8 +429,8 @@ const ProgressScreen = () => {
           <body>
             <h1>Academic Report - ${selectedDownloadTerm}</h1>
             <h2>Student Information</h2>
-            <p><strong>Name:</strong> ${userData?.student?.name}</p>
-            <p><strong>Admission No:</strong> ${userData?.student?.adm_no}</p>
+            <p><strong>Name:</strong> ${userData?.student?.name || 'N/A'}</p>
+            <p><strong>Admission No:</strong> ${userData?.student?.adm_no || 'N/A'}</p>
               
             <h2>Subject Performance</h2>
             <table>
@@ -352,18 +440,18 @@ const ProgressScreen = () => {
                 <th>Target</th>
                 <th>Trend</th>
               </tr>
-              ${downloadReports?.map(report => `
+              ${safeReports.map(report => `
                 <tr>
                   <td>${report.report_type}</td>
                   <td class="${report.score >= 70 ? 'good' : report.score >= 50 ? 'average' : 'poor'}">
                     ${report.score}%
                   </td>
-                  <td>${targetScores[report.report_type] || 'N/A'}</td>
+                  <td>${getTargetScore(report.report_type, selectedDownloadTerm, targetScores)}</td>
                   <td>
-                    ${subjectTrends[report.report_type]?.trend > 0 ? '↑' : 
-                      subjectTrends[report.report_type]?.trend < 0 ? '↓' : '→'}
-                    ${subjectTrends[report.report_type]?.trend ? 
-                      Math.abs(subjectTrends[report.report_type].trend) + '%' : 'N/A'}
+                    ${trendsBySubject[report.report_type] > 0 ? '↑' : 
+                      trendsBySubject[report.report_type] < 0 ? '↓' : '→'}
+                    ${trendsBySubject[report.report_type] !== null && trendsBySubject[report.report_type] !== undefined ? 
+                      Math.abs(trendsBySubject[report.report_type]) + '%' : 'N/A'}
                   </td>
                 </tr>
               `).join('')}
@@ -371,9 +459,9 @@ const ProgressScreen = () => {
             
             ${downloadAttendance?.[0] ? `
               <h2>Attendance</h2>
-              <p>Present: ${downloadAttendance[0].attendance} days</p>
-              <p>Total: ${downloadAttendance[0].total_days} days</p>
-              <p>Rate: ${((downloadAttendance[0].attendance / downloadAttendance[0].total_days) * 100).toFixed(1)}%</p>
+              <p>Present: ${downloadAttendance[0].attendance ?? 'N/A'} days</p>
+              <p>Total: ${downloadAttendance[0].total_days ?? 'N/A'} days</p>
+              <p>Rate: ${attendanceRate}</p>
             ` : ''}
             
             <div class="footer">
@@ -383,65 +471,99 @@ const ProgressScreen = () => {
         </html>
       `;
 
-      if (format === 'pdf') {
-        // Generate and save PDF
-        const { uri } = await Print.printToFileAsync({
-          html: htmlContent,
-          width: 612, // 8.5 inches in points
-          height: 792, // 11 inches in points
-        });
+      if (exportCancelledRef.current) {
+        setIsDownloading(false);
+        Alert.alert('Export Cancelled', 'The export process was cancelled.');
+        return;
+      }
 
-        // Request media library permissions
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status === 'granted') {
-          const asset = await MediaLibrary.createAssetAsync(uri);
-          await MediaLibrary.createAlbumAsync('Reports', asset, false);
-          Alert.alert(
-            'PDF Saved',
-            `The report has been saved to your device's media library.`,
-            [{ text: 'OK', onPress: () => setIsDownloadModalVisible(false) }]
-          );
-        } else {
-          Alert.alert(
-            'PDF Generated',
-            `The report has been generated but couldn't be saved to your gallery.`,
-            [
-              { text: 'View', onPress: () => Sharing.shareAsync(uri) },
-              { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
-            ]
-          );
+      if (format === 'pdf') {
+        try {
+          const { uri } = await Print.printToFileAsync({
+            html: htmlContent,
+            width: 612,
+            height: 792,
+          });
+          if (exportCancelledRef.current) {
+            setIsDownloading(false);
+            Alert.alert('Export Cancelled', 'The export process was cancelled.');
+            return;
+          }
+          const { status } = await MediaLibrary.requestPermissionsAsync();
+          if (status === 'granted') {
+            try {
+              const asset = await MediaLibrary.createAssetAsync(uri);
+              await MediaLibrary.createAlbumAsync('Reports', asset, false);
+              Alert.alert(
+                'PDF Saved',
+                `The report has been saved to your device's media library.`,
+                [{ text: 'OK', onPress: () => setIsDownloadModalVisible(false) }]
+              );
+            } catch (err) {
+              // If saving to media library fails, offer sharing as fallback
+              Alert.alert(
+                'Failed to Save PDF',
+                'Could not save PDF to media library. Would you like to share or open it instead?',
+                [
+                  { text: 'Share', onPress: () => Sharing.shareAsync(uri) },
+                  { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
+                ]
+              );
+            }
+          } else {
+            try {
+              Alert.alert(
+                'PDF Generated',
+                `The report has been generated but couldn't be saved to your gallery.`,
+                [
+                  { text: 'View', onPress: () => Sharing.shareAsync(uri) },
+                  { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
+                ]
+              );
+            } catch (err) {
+              Alert.alert('Error', 'Failed to share PDF.');
+            }
+          }
+        } catch (err) {
+          Alert.alert('Error', 'Failed to generate PDF.');
         }
       } else {
         // Generate CSV
         let csvContent = 'Subject,Score,Target,Trend\n';
-        downloadReports?.forEach(report => {
-          const trend = subjectTrends[report.report_type]?.trend;
+        safeReports.forEach(report => {
+          const trend = trendsBySubject[report.report_type];
           const trendSymbol = trend > 0 ? '↑' : trend < 0 ? '↓' : '→';
-          const trendValue = trend ? `${trendSymbol} ${Math.abs(trend)}%` : 'N/A';
-          
-          csvContent += `${report.report_type},${report.score},${targetScores[report.report_type] || 'N/A'},${trendValue}\n`;
+          const trendValue = trend !== null && trend !== undefined ? `${trendSymbol} ${Math.abs(trend)}%` : 'N/A';
+          csvContent += `${report.report_type},${report.score},${getTargetScore(report.report_type, selectedDownloadTerm, targetScores)},${trendValue}\n`;
         });
 
         if (downloadAttendance?.[0]) {
-          csvContent += `\nAttendance,${downloadAttendance[0].attendance},${downloadAttendance[0].total_days},${((downloadAttendance[0].attendance / downloadAttendance[0].total_days) * 100).toFixed(1)}%`;
+          csvContent += `\nAttendance,${downloadAttendance[0].attendance ?? 'N/A'},${downloadAttendance[0].total_days ?? 'N/A'},${attendanceRate}`;
         }
 
-        const uri = `${FileSystem.documentDirectory}report_${selectedDownloadTerm}.csv`;
-        await FileSystem.writeAsStringAsync(uri, csvContent, {
-          encoding: FileSystem.EncodingType.UTF8,
-        });
-
-        Alert.alert(
-          'CSV Saved',
-          `The report has been saved as CSV.`,
-          [
-            { text: 'Share', onPress: () => Sharing.shareAsync(uri) },
-            { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
-          ]
-        );
+        try {
+          const uri = `${FileSystem.documentDirectory}report_${selectedDownloadTerm}.csv`;
+          await FileSystem.writeAsStringAsync(uri, csvContent, {
+            encoding: FileSystem.EncodingType.UTF8,
+          });
+          if (exportCancelledRef.current) {
+            setIsDownloading(false);
+            Alert.alert('Export Cancelled', 'The export process was cancelled.');
+            return;
+          }
+          Alert.alert(
+            'CSV Saved',
+            `The report has been saved as CSV.`,
+            [
+              { text: 'Share', onPress: () => Sharing.shareAsync(uri) },
+              { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
+            ]
+          );
+        } catch (err) {
+          Alert.alert('Error', 'Failed to generate or save CSV.');
+        }
       }
     } catch (error) {
-      console.error('Error exporting report:', error);
       Alert.alert('Error', `Failed to export ${format.toUpperCase()}`);
     } finally {
       setIsDownloading(false);
@@ -533,16 +655,16 @@ const ProgressScreen = () => {
               selectedValue={selectedDownloadTerm}
               onValueChange={setSelectedDownloadTerm}
               style={styles.picker}
-              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"} // white icon in dark mode
+              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"}
             >
               {terms.map(term => (
-                <Picker.Item 
-                  key={term} 
-                  label={term} 
-                  value={term} 
+                <Picker.Item
+                  key={term}
+                  label={term}
+                  value={term}
                   style={{
-                    color: isDarkMode ? '#FFF' : '#2C3E50', // text color for dropdown items
-                    backgroundColor: isDarkMode ? '#23262F' : '#fff', // background for dropdown items
+                    color: isDarkMode ? '#FFF' : '#2C3E50',
+                    backgroundColor: isDarkMode ? '#23262F' : '#fff',
                   }}
                 />
               ))}
@@ -552,26 +674,40 @@ const ProgressScreen = () => {
             <View style={styles.downloadingContainer}>
               <ActivityIndicator size="large" color="#4A6FA5" />
               <Text style={styles.downloadingText}>Generating report...</Text>
+              <TouchableOpacity
+                style={[styles.exportButton, styles.cancelExportButton, { marginTop: 10 }]}
+                onPress={() => {
+                  exportCancelledRef.current = true;
+                  setIsDownloadModalVisible(false);
+                  setIsDownloading(false);
+                }}
+              >
+                <Text style={styles.exportButtonText}>Cancel</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             <View style={styles.exportButtonsContainer}>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.exportButton, styles.pdfButton]}
                 onPress={() => handleExport('pdf')}
               >
                 <Icon name="picture-as-pdf" size={20} color="#fff" />
                 <Text style={styles.exportButtonText}>Export as PDF</Text>
               </TouchableOpacity>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.exportButton, styles.csvButton]}
                 onPress={() => handleExport('csv')}
               >
                 <Icon name="grid-on" size={20} color="#fff" />
                 <Text style={styles.exportButtonText}>Export as CSV</Text>
               </TouchableOpacity>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.exportButton, styles.cancelExportButton]}
-                onPress={() => setIsDownloadModalVisible(false)}
+                onPress={() => {
+                  exportCancelledRef.current = true;
+                  setIsDownloadModalVisible(false);
+                  setIsDownloading(false);
+                }}
               >
                 <Text style={styles.exportButtonText}>Cancel</Text>
               </TouchableOpacity>
@@ -597,6 +733,9 @@ const ProgressScreen = () => {
   useEffect(() => {
     AsyncStorage.setItem('targetScores', JSON.stringify(targetScores)).catch(() => {});
   }, [targetScores]);
+
+  // Helper to determine if chart needs scrolling
+  const chartNeedsScroll = subjects.length > 6;
 
   if (loading) {
     return (
@@ -664,49 +803,93 @@ const ProgressScreen = () => {
           </View>
           {/* Only render chart if there is at least one valid data point */}
           {chartData && chartData.datasets[0].data.some(v => typeof v === 'number' && isFinite(v) && v !== 0) ? (
-            <LineChart
-              data={chartData}
-              width={
-                Platform.OS === 'web'
-                  ? Math.max(600, Math.min(windowWidth - 2 * 16 - 2 * 20, 900))
-                  : Dimensions.get('window').width - 2 * 16 - 2 * 20
-              }
-              height={220}
-              yAxisLabel=""
-              yAxisSuffix="%"
-              chartConfig={{
-                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-                backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
-                backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
-                decimalPlaces: 0,
-                color: (opacity = 1) =>
-                  isDarkMode
-                    ? `rgba(9, 132, 227, ${opacity})`
-                    : `rgba(74, 111, 165, ${opacity})`,
-                labelColor: (opacity = 1) =>
-                  isDarkMode
-                    ? `rgba(255,255,255,${opacity})`
-                    : `rgba(0,0,0,${opacity})`,
-                style: {
-                  borderRadius: 16,
-                },
-                propsForDots: {
-                  r: 5,
-                  strokeWidth: 2,
-                  stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
-                },
-                propsForLabels: {
-                  fontSize: 10,
-                },
-              }}
-              bezier
-              style={{
-                marginVertical: 4,
-                borderRadius: 12,
-                alignSelf: 'stretch',
-                ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
-              }}
-            />
+            chartNeedsScroll ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <LineChart
+                  data={chartData}
+                  width={Math.max(600, subjects.length * 100)}
+                  height={220}
+                  yAxisLabel=""
+                  yAxisSuffix="%"
+                  chartConfig={{
+                    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                    backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                    backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
+                    decimalPlaces: 0,
+                    color: (opacity = 1) =>
+                      isDarkMode
+                        ? `rgba(9, 132, 227, ${opacity})`
+                        : `rgba(74, 111, 165, ${opacity})`,
+                    labelColor: (opacity = 1) =>
+                      isDarkMode
+                        ? `rgba(255,255,255,${opacity})`
+                        : `rgba(0,0,0,${opacity})`,
+                    style: {
+                      borderRadius: 16,
+                    },
+                    propsForDots: {
+                      r: 5,
+                      strokeWidth: 2,
+                      stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
+                    },
+                    propsForLabels: {
+                      fontSize: 10,
+                    },
+                  }}
+                  bezier
+                  style={{
+                    marginVertical: 4,
+                    borderRadius: 12,
+                    alignSelf: 'stretch',
+                    ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
+                  }}
+                />
+              </ScrollView>
+            ) : (
+              <LineChart
+                data={chartData}
+                width={
+                  Platform.OS === 'web'
+                    ? Math.max(600, Math.min(windowWidth - 2 * 16 - 2 * 20, 900))
+                    : Dimensions.get('window').width - 2 * 16 - 2 * 20
+                }
+                height={220}
+                yAxisLabel=""
+                yAxisSuffix="%"
+                chartConfig={{
+                  backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                  backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
+                  decimalPlaces: 0,
+                  color: (opacity = 1) =>
+                    isDarkMode
+                      ? `rgba(9, 132, 227, ${opacity})`
+                      : `rgba(74, 111, 165, ${opacity})`,
+                  labelColor: (opacity = 1) =>
+                    isDarkMode
+                      ? `rgba(255,255,255,${opacity})`
+                      : `rgba(0,0,0,${opacity})`,
+                  style: {
+                    borderRadius: 16,
+                  },
+                  propsForDots: {
+                    r: 5,
+                    strokeWidth: 2,
+                    stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
+                  },
+                  propsForLabels: {
+                    fontSize: 10,
+                  },
+                }}
+                bezier
+                style={{
+                  marginVertical: 4,
+                  borderRadius: 12,
+                  alignSelf: 'stretch',
+                  ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
+                }}
+              />
+            )
           ) : (
             <View style={styles.noDataContainer}>
               <Icon name="error-outline" size={24} color="#7F8C8D" />
@@ -718,100 +901,96 @@ const ProgressScreen = () => {
         {/* Subjects Card */}
         <View style={[styles.card, { marginBottom: 20 }]}>
           <Text style={styles.cardTitle}>Subject Performance</Text>
-          <View style={{ maxHeight: 600 }}>
-            <ScrollView
-              style={{ flexGrow: 0 }}
-              contentContainerStyle={{ flexGrow: 1 }}
-              nestedScrollEnabled={true}
-            >
-              <View>
-                <View className="tableHeader" style={styles.tableHeader}>
-                  <Text style={[styles.headerCell, { flex: 2, textAlign: 'left' }]}>Subject</Text>
-                  <Text style={[styles.headerCell, { flex: 1 }]}>Score</Text>
-                  <Text style={[styles.headerCell, { flex: 1 }]}>Target</Text>
-                  <Text style={[styles.headerCell, { flex: 1 }]}>Trend</Text>
-                </View>
-                <ScrollView
-                  style={[
-                    styles.tableScroll,
-                    Platform.OS === 'web' ? { maxWidth: 900, minWidth: 600 } : {}
-                  ]}
-                  horizontal={Platform.OS === 'web'}
-                  contentContainerStyle={Platform.OS === 'web' ? { minWidth: 600 } : undefined}
-                  nestedScrollEnabled={true}
-                >
-                  <View style={{ flex: 1 }}>
-                    {subjects.length > 0 ? (
-                      subjects.map((subject, index) => {
-                        const report = reports.find(r => r.report_type === subject);
-                        return (
-                          <TouchableOpacity
-                            key={`${subject}-${index}`}
-                            style={[
-                              styles.tableRow,
-                              index % 2 === 0 ? styles.evenRow : styles.oddRow
-                            ]}
-                            activeOpacity={0.7}
-                            onPress={async () => {
-                              if (subject) {
-                                const analysis = await fetchSubjectAnalysis(subject);
-                                if (analysis) {
-                                  setSelectedSubject(analysis);
-                                  setIsSubjectModalVisible(true);
-                                }
-                              }
-                            }}
-                          >
-                            {/* Subject */}
-                            <View style={{ flex: 2, flexDirection: 'column', justifyContent: 'center' }}>
-                              <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{subject}</Text>
-                              {badges[subject] && (
-                                <Text style={styles.badge}>{badges[subject]}</Text>
-                              )}
-                            </View>
-                            {/* Score */}
-                            <View style={{ flex: 1 }}>
-                              <Text
-                                style={[
-                                  styles.cell,
-                                  {
-                                    textAlign: 'center',
-                                    color: report?.score >= 70
-                                      ? '#28B463'
-                                      : report?.score >= 50
-                                      ? '#F39C12'
-                                      : '#E74C3C',
-                                    fontWeight: '600'
-                                  }
-                                ]}
-                              >
-                                {report ? `${report.score}%` : 'N/A'}
-                              </Text>
-                            </View>
-                            {/* Target */}
-                            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                              <Text style={styles.cell}>
-                                {targetScores[subject] || 'N/A'}
-                              </Text>
-                            </View>
-                            {/* Trend */}
-                            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                              {getTrendIndicator(subject)}
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })
-                    ) : (
-                      <View style={styles.noDataContainer}>
-                        <Icon name="error-outline" size={24} color="#7F8C8D" />
-                        <Text style={styles.noDataText}>No data available for {selectedTerm}</Text>
-                      </View>
-                    )}
-                  </View>
-                </ScrollView>
+          <ScrollView
+            style={{ maxHeight: 600 }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            nestedScrollEnabled={true}
+          >
+            <View>
+              <View className="tableHeader" style={styles.tableHeader}>
+                <Text style={[styles.headerCell, { flex: 2, textAlign: 'left' }]}>Subject</Text>
+                <Text style={[styles.headerCell, { flex: 1 }]}>Score</Text>
+                <Text style={[styles.headerCell, { flex: 1 }]}>Target</Text>
+                <Text style={[styles.headerCell, { flex: 1 }]}>Trend</Text>
               </View>
-            </ScrollView>
-          </View>
+              {subjects.length > 0 ? (
+                (showAllSubjects ? subjects : subjects.slice(0, 5)).map((subject, index) => {
+                  const report = reports.find(r => r.report_type === subject);
+                  return (
+                    <View
+                      key={`${subject}-${index}`}
+                      style={[
+                        styles.tableRow,
+                        index % 2 === 0 ? styles.evenRow : styles.oddRow
+                      ]}
+                    >
+                      {/* Subject */}
+                      <View style={{ flex: 2, flexDirection: 'column', justifyContent: 'center' }}>
+                        <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{subject}</Text>
+                        {badges[subject] && (
+                          <Text style={styles.badge}>{badges[subject]}</Text>
+                        )}
+                      </View>
+                      {/* Score */}
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.cell,
+                            {
+                              textAlign: 'center',
+                              color: report?.score >= 70
+                                ? '#28B463'
+                                : report?.score >= 50
+                                ? '#F39C12'
+                                : '#E74C3C',
+                              fontWeight: '600'
+                            }
+                          ]}
+                        >
+                          {report ? `${report.score}%` : 'N/A'}
+                        </Text>
+                      </View>
+                      {/* Target */}
+                      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={styles.cell}>
+                          {targetScores[subject] || 'N/A'}
+                        </Text>
+                      </View>
+                      {/* Trend */}
+                      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                        {getTrendIndicator(subject)}
+                      </View>
+                    </View>
+                  );
+                })
+              ) : (
+                <View style={styles.noDataContainer}>
+                  <Icon name="error-outline" size={24} color="#7F8C8D" />
+                  <Text style={styles.noDataText}>No data available for {selectedTerm}</Text>
+                </View>
+              )}
+            </View>
+          </ScrollView>
+          {subjects.length > 5 && (
+            <View style={{ alignItems: 'center', marginTop: 12 }}>
+              <TouchableOpacity
+                style={{
+                  paddingHorizontal: 24,
+                  paddingVertical: 10,
+                  backgroundColor: '#4A6FA5',
+                  borderRadius: 20,
+                  minWidth: 120,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={() => setShowAllSubjects(prev => !prev)}
+              >
+                <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>
+                  {showAllSubjects ? 'View Less' : 'View All'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {/* Attendance Card */}

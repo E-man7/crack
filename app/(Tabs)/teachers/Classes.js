@@ -52,6 +52,9 @@ const ClassesTab = () => {
   const [schoolId, setSchoolId] = useState(null);
   const { isDarkMode } = useTheme();
 
+  // Add a collapsed state for the student list when a student is selected
+  const [studentsCollapsed, setStudentsCollapsed] = useState(false);
+
   
   const styles = StyleSheet.create({
     container: {
@@ -190,28 +193,30 @@ const ClassesTab = () => {
     searchContainer: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isDarkMode ? '#181A20' : '#e3f2fd', // darker in dark mode, lighter blue in light
-      borderRadius: 10,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      marginBottom: 16,
+      backgroundColor: isDarkMode ? '#181A20' : '#e3f2fd',
+      borderRadius: 8, // reduced from 10
+      paddingHorizontal: 10, // reduced from 16
+      paddingVertical: 6, // reduced from 10
+      marginBottom: 12, // reduced from 16
       borderWidth: 2,
       borderColor: isDarkMode ? '#0984e3' : '#0984e3',
-      elevation: 3,
+      elevation: 2, // reduced from 3
       shadowColor: '#0984e3',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.18,
-      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 1 }, // reduced
+      shadowOpacity: 0.12, // reduced
+      shadowRadius: 3, // reduced
+      minHeight: 36, // ensure smaller height
+      maxHeight: 40,
     },
     searchIcon: {
-      marginRight: 10,
+      marginRight: 6, // reduced from 10
       color: '#0984e3',
     },
     searchInput: {
       flex: 1,
-      height: 40,
+      height: 32, // reduced from 40
       color: isDarkMode ? '#FFF' : '#212529',
-      fontSize: 17,
+      fontSize: 15, // reduced from 17
       fontWeight: '500',
       backgroundColor: 'transparent',
       paddingLeft: 0,
@@ -220,11 +225,11 @@ const ClassesTab = () => {
       paddingBottom: 8,
     },
     studentItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flexDirection: 'column', // changed from 'row'
+      alignItems: 'flex-start', // changed from 'center'
       backgroundColor: isDarkMode ? '#23262F' : '#f1f3f5', // lighter in light mode
       borderRadius: 8,
-      padding: 12,
+      padding: 10, // reduced from 12
       marginBottom: 8,
       borderWidth: 2, // thicker border
       borderColor: isDarkMode ? '#343a40' : '#0984e3', // blue border in light mode
@@ -233,6 +238,8 @@ const ClassesTab = () => {
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.05,
       shadowRadius: 2,
+      minHeight: 38, // ensure compactness
+      justifyContent: 'center',
     },
     selectedItem: {
       backgroundColor: '#0984e3', // strong blue
@@ -757,7 +764,7 @@ const ClassesTab = () => {
     }
   };
 
-  // Update fetchStudentsByClass to accept schoolId and filter by it
+  // Remove fetchStudentDetails from fetchStudentsByClass
   const fetchStudentsByClass = async (className, schoolIdParam) => {
     setIsLoading(true);
     try {
@@ -768,24 +775,24 @@ const ClassesTab = () => {
 
       if (error) throw error;
 
-      // Always filter students by schoolId using filterBySchoolId
       const filtered = schoolIdParam || schoolId ? filterBySchoolId(data, schoolIdParam || schoolId) : data;
-      const randomizedStudents = [...filtered].sort(() => Math.random() - 0.5);
-      setStudents(randomizedStudents);
+      // Use first student, not random
+      setStudents(filtered);
 
       const initialRecords = {};
       const initialReasons = {};
-      randomizedStudents.forEach(student => {
+      filtered.forEach(student => {
         initialRecords[student.adm_no] = 'present';
         initialReasons[student.adm_no] = '';
       });
       setAttendanceRecords(initialRecords);
       setAbsentReasons(initialReasons);
 
-      if (randomizedStudents.length > 0) {
-        const randomIndex = Math.floor(Math.random() * randomizedStudents.length);
-        setSelectedStudent(randomizedStudents[randomIndex]);
-        fetchStudentDetails(randomizedStudents[randomIndex].adm_no);
+      if (filtered.length > 0) {
+        setSelectedStudent(filtered[0]);
+        // REMOVE: fetchStudentDetails(filtered[0].adm_no);
+      } else {
+        setSelectedStudent(null);
       }
     } catch (error) {
       console.error('Error fetching students:', error);
@@ -794,13 +801,20 @@ const ClassesTab = () => {
     }
   };
 
+  // Add useEffect to fetch student details when selectedStudent changes
+  React.useEffect(() => {
+    if (selectedStudent && selectedStudent.adm_no) {
+      fetchStudentDetails(selectedStudent.adm_no);
+    }
+  }, [selectedStudent, selectedTerm, attendanceFilter, selectedSchoolTerm]);
+
   const fetchStudentDetails = async (admNo) => {
     setIsLoading(true);
     try {
       const now = new Date();
       let startDate = new Date();
       let endDate = new Date();
-      
+
       // Use school term dates if available, otherwise use filter dates
       if (selectedSchoolTerm && attendanceFilter === 'term') {
         startDate = new Date(selectedSchoolTerm.opening_date);
@@ -821,98 +835,89 @@ const ClassesTab = () => {
             endDate = now;
         }
       }
-  
-      const fetchSubjectNames = async (subjectIds) => {
-        if (!subjectIds || subjectIds.length === 0) return {};
-        
-        const { data, error } = await supabase
-          .from('subjects')
-          .select('id, subject_name')
-          .in('id', subjectIds);
-      
-        if (error) {
-          console.error('Error fetching subjects:', error);
-          return {};
-        }
-      
-        return data.reduce((acc, subject) => {
-          acc[subject.id] = subject.subject_name;
-          return acc;
-        }, {});
-      };
-      
+
       const startDateStr = startDate.toISOString().split('T')[0];
       const endDateStr = endDate.toISOString().split('T')[0];
-  
-      // Fetch attendance data within the date range
-      const { data: attendanceDataRaw } = await supabase
-        .from('attendance')
-        .select('*')
-        .eq('adm_no', admNo)
-        .gte('date', startDateStr)
-        .lte('date', endDateStr)
-        .order('date', { ascending: false });
 
-      // Filter attendance by schoolId if present
-      const attendanceData = schoolId ? filterBySchoolId(attendanceDataRaw, schoolId) : attendanceDataRaw;
+      // Attendance
+      let attendanceData = [];
+      {
+        const { data: attendanceDataRaw, error } = await supabase
+          .from('attendance')
+          .select('*')
+          .eq('adm_no', admNo)
+          .gte('date', startDateStr)
+          .lte('date', endDateStr)
+          .order('date', { ascending: false });
+        if (error) {
+          console.error('Attendance fetch error:', error);
+        }
+        attendanceData = attendanceDataRaw || [];
+      }
 
-      // Fetch scores data with subject names (no term filter since it's not in the schema)
-      const { data: scoresDataRaw, error: scoresError } = await supabase
-        .from('scores')
-        .select(`
-          *,
-          subjects:subject_id (subject_name)
-        `)
-        .eq('adm_no', admNo);
+      // Grades (use grades table, join subject)
+      let gradesData = [];
+      {
+        const { data: gradesDataRaw, error: gradesError } = await supabase
+          .from('grades')
+          .select(`
+            *,
+            subjects:subject_id (subject_name)
+          `)
+          .eq('adm_no', admNo)
+          .eq('term', selectedTerm);
+        if (gradesError) {
+          console.error('Grades fetch error:', gradesError);
+        }
+        gradesData = gradesDataRaw || [];
+      }
 
-      if (scoresError) throw scoresError;
+      // Reports
+      let reportsData = [];
+      {
+        const { data: reportsDataRaw, error } = await supabase
+          .from('reports')
+          .select('*')
+          .eq('adm_no', admNo)
+          .eq('period', selectedTerm);
+        if (error) {
+          console.error('Reports fetch error:', error);
+        }
+        reportsData = reportsDataRaw || [];
+      }
 
-      // Filter scores by schoolId if present
-      const scoresData = schoolId ? filterBySchoolId(scoresDataRaw, schoolId) : scoresDataRaw;
-
-      // Fetch reports data with term filter (using period column)
-      const { data: reportsDataRaw } = await supabase
-        .from('reports')
-        .select('*')
-        .eq('adm_no', admNo)
-        .eq('period', selectedTerm);
-
-      // Filter reports by schoolId if present
-      const reportsData = schoolId ? filterBySchoolId(reportsDataRaw, schoolId) : reportsDataRaw;
-
-      // Only fetch fees if the teacher is the class teacher
+      // Fees (use fees table, adm_no as PK)
       let feesData = [];
       if (teacherClass === selectedClass) {
-        const { data: feesRaw } = await supabase
+        const { data: feesRaw, error } = await supabase
           .from('fees')
           .select('*')
           .eq('adm_no', admNo);
-        // Filter fees by schoolId if present
-        feesData = schoolId ? filterBySchoolId(feesRaw, schoolId) : feesRaw || [];
+        if (error) {
+          console.error('Fees fetch error:', error);
+        }
+        feesData = feesRaw || [];
       }
-  
-      // Fetch user to get user_id using adm_no
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('id')
-        .eq('adm_no', admNo)
-        .single();
 
-      // Handle "no rows" error gracefully
-      if (userError && userError.code !== 'PGRST116') throw userError;
-
-      // Fetch emergency contacts from parents table using adm_no
+      // Emergency contacts
       const emergencyContacts = await fetchEmergencyContacts(admNo);
 
       setStudentDetails({
-        attendance: attendanceData || [],
-        scores: scoresData || [],
-        reports: reportsData || [],
+        attendance: attendanceData,
+        scores: gradesData,
+        reports: reportsData,
         fees: feesData,
         emergency_contacts: emergencyContacts
       });
     } catch (error) {
       console.error('Error fetching student details:', error);
+      setStudentDetails({
+        attendance: [],
+        scores: [],
+        reports: [],
+        fees: [],
+        emergency_contacts: []
+      });
     } finally {
       setIsLoading(false);
     }
@@ -951,6 +956,17 @@ const ClassesTab = () => {
   };
 
   const renderAvatar = (student, size = avatarSizeSmall) => {
+    if (!student) {
+      // Fallback to a default avatar if student is undefined/null
+      return (
+        <View style={[
+          styles.studentAvatar, 
+          { width: size, height: size, borderRadius: size / 2, backgroundColor: '#0984e3' }
+        ]}>
+          <MaterialIcons name="person" size={size / 2} color="#fff" />
+        </View>
+      );
+    }
     if (student.profile_image) {
       return (
         <Image 
@@ -1016,8 +1032,9 @@ const ClassesTab = () => {
       // Additional validation for future dates
       const today = new Date();
       today.setHours(23, 59, 59, 999); // Set to end of today
-      
-      if (attendanceDateObj > today) {
+
+      // FIX: Use attendanceDate directly (it's a Date object)
+      if (attendanceDate > today) {
         Alert.alert(
           'Invalid Date', 
           'Attendance cannot be marked for future dates.'
@@ -1029,8 +1046,8 @@ const ClassesTab = () => {
       if (selectedSchoolTerm) {
         const openingDate = new Date(selectedSchoolTerm.opening_date);
         const closingDate = new Date(selectedSchoolTerm.closing_date);
-        
-        if (attendanceDateObj < openingDate || attendanceDateObj > closingDate) {
+
+        if (attendanceDate < openingDate || attendanceDate > closingDate) {
           Alert.alert(
             'Invalid Date', 
             `Attendance can only be marked between ${openingDate.toLocaleDateString()} and ${closingDate.toLocaleDateString()} for ${selectedSchoolTerm.term_name}.`
@@ -1143,7 +1160,7 @@ const ClassesTab = () => {
       onPress={() => {
         setSelectedClass(item);
         fetchStudentsByClass(item);
-        setSelectedStudent(null);
+        // REMOVE: setSelectedStudent(null);
       }}
     >
       <MaterialCommunityIcons 
@@ -1174,7 +1191,7 @@ const ClassesTab = () => {
           style={styles.smallPicker}
           onValueChange={(itemValue) => {
             setAttendanceFilter(itemValue);
-            fetchStudentDetails(selectedStudent.adm_no);
+            if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
           }}
           dropdownIconColor="#0984e3"
         >
@@ -1223,74 +1240,69 @@ const ClassesTab = () => {
     </View>
   );
 
-  const renderReportsSection = () => (
-  <View style={styles.card}>
-    <View style={styles.cardHeader}>
-      <MaterialIcons 
-        name="description" 
-        size={20} 
-        color={isDarkMode ? '#64b5f6' : '#0984e3'}  // Lighter blue in dark mode
-      />
-      <Text style={[styles.cardTitle, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
-        Reports
-      </Text>
-    </View>
-    {studentDetails.reports.length > 0 ? (
-      studentDetails.reports.map((report, index) => (
-        <View key={index} style={styles.reportItem}>
-          <Text style={[styles.reportType, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
-            {report.report_type}
-          </Text>
-          <Text style={[styles.reportContent, { color: isDarkMode ? '#E0E0E0' : '#333333' }]}>
-            {report.content}
-          </Text>
-          <Text style={[styles.reportPeriod, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
-            Term: {report.period}
-          </Text>
-          <Text style={[styles.reportDate, { color: isDarkMode ? '#9E9E9E' : '#888888' }]}>
-            {new Date(report.created_at).toLocaleDateString()}
-          </Text>
-        </View>
-      ))
-    ) : (
-      <Text style={[styles.noDataText, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
-        No reports found
-      </Text>
-    )}
-  </View>
-);
-
   const renderAcademicPerformance = () => (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <MaterialIcons name="assessment" size={20} color="#0984e3" />
         <Text style={styles.cardTitle}>Academic Performance</Text>
       </View>
-      {studentDetails.scores.length > 0 ? (
+      {studentDetails.scores && studentDetails.scores.length > 0 ? (
         <View style={styles.table}>
           <View style={styles.tableHeader}>
             <Text style={styles.tableHeaderText}>Subject</Text>
-            <Text style={styles.tableHeaderText}>Score</Text>
             <Text style={styles.tableHeaderText}>Grade</Text>
           </View>
-          {studentDetails.scores.map((score, index) => {
-            const grade = getGrade(score.score);
-            return (
-              <View key={index} style={styles.tableRow}>
-                <Text style={styles.tableCell}>{score.subjects.subject_name}</Text>
-                <Text style={styles.tableCell}>{score.score}</Text>
-                <View style={[
-                  styles.gradeBadge,
-                  { backgroundColor: getGradeColor(grade) }
-                ]}>
-                  <Text style={styles.gradeText}>{grade}</Text>
-                </View>
+          {studentDetails.scores.map((grade, index) => (
+            <View key={index} style={styles.tableRow}>
+              <Text style={styles.tableCell}>{grade.subjects?.subject_name || ''}</Text>
+              <View style={[
+                styles.gradeBadge,
+                { backgroundColor: getGradeColor(grade.grade) }
+              ]}>
+                <Text style={styles.gradeText}>{grade.grade}</Text>
               </View>
-            );
-          })}
+            </View>
+          ))}
         </View>
       ) : (
         <Text style={styles.noDataText}>No academic records found</Text>
+      )}
+    </View>
+  );
+
+  const renderReportsSection = () => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <MaterialIcons 
+          name="description" 
+          size={20} 
+          color={isDarkMode ? '#64b5f6' : '#0984e3'}
+        />
+        <Text style={[styles.cardTitle, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
+          Reports
+        </Text>
+      </View>
+      {studentDetails.reports && studentDetails.reports.length > 0 ? (
+        studentDetails.reports.map((report, index) => (
+          <View key={index} style={styles.reportItem}>
+            <Text style={[styles.reportType, { color: isDarkMode ? '#FFFFFF' : '#000000' }]}>
+              {report.report_type}
+            </Text>
+            <Text style={[styles.reportContent, { color: isDarkMode ? '#E0E0E0' : '#333333' }]}>
+              {report.content}
+            </Text>
+            <Text style={[styles.reportPeriod, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
+              Term: {report.period}
+            </Text>
+            <Text style={[styles.reportDate, { color: isDarkMode ? '#9E9E9E' : '#888888' }]}>
+              {report.created_at ? new Date(report.created_at).toLocaleDateString() : ''}
+            </Text>
+          </View>
+        ))
+      ) : (
+        <Text style={[styles.noDataText, { color: isDarkMode ? '#BDBDBD' : '#666666' }]}>
+          No reports found
+        </Text>
       )}
     </View>
   );
@@ -1311,20 +1323,34 @@ const ClassesTab = () => {
       ) : (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Available Classes</Text>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={classes}
-            keyExtractor={(item) => item}
-            renderItem={renderClassItem}
-            contentContainerStyle={styles.horizontalList}
-          />
+          {/* Replace FlatList with Picker */}
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={selectedClass}
+              style={styles.picker}
+              onValueChange={(itemValue) => {
+                setSelectedClass(itemValue);
+                fetchStudentsByClass(itemValue);
+                // REMOVE: setSelectedStudent(null);
+              }}
+              dropdownIconColor="#0984e3"
+            >
+              {classes.map((item) => (
+                <Picker.Item
+                  key={item}
+                  label={item}
+                  value={item}
+                  color={teacherClass === item ? '#0984e3' : undefined}
+                />
+              ))}
+            </Picker>
+          </View>
         </View>
       )}
 
       {selectedClass && (
         <View style={styles.section}>
-          <View style={styles.classHeader}>
+          <View className="classHeader" style={styles.classHeader}>
             <Text style={styles.sectionTitle}>Students in {selectedClass}</Text>
             {teacherClass === selectedClass && (
               <View style={styles.attendanceButtonsContainer}>
@@ -1334,13 +1360,6 @@ const ClassesTab = () => {
                 >
                   <MaterialIcons name="event-available" size={20} color="#fff" />
                   <Text style={styles.markAttendanceButtonText}>Mark Attendance</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.markAttendanceButton, { backgroundColor: '#4CAF50' }]}
-                  onPress={downloadAttendanceSheet}
-                >
-                  <MaterialIcons name="file-download" size={20} color="#fff" />
-                  <Text style={styles.markAttendanceButtonText}>Download Sheet</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1355,40 +1374,73 @@ const ClassesTab = () => {
               onChangeText={setSearchQuery}
             />
           </View>
+          {/* Collapse all except selected student when a student is selected */}
           <FlatList
+            style={{ maxHeight: 220 }}
             data={students.filter(student =>
               student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
               student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
             )}
             keyExtractor={(item) => item.adm_no}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={[
-                  styles.studentItem,
-                  selectedStudent?.adm_no === item.adm_no && styles.selectedItem
-                ]}
-                onPress={() => {
-                  setSelectedStudent(item);
-                  fetchStudentDetails(item.adm_no);
-                }}
-              >
-                {renderAvatar(item)}
-                <View style={styles.studentInfo}>
+            renderItem={({ item }) => {
+              // If a student is selected, only show the selected student fully, others collapsed
+              const isSelected = selectedStudent?.adm_no === item.adm_no;
+              const isCollapsed = !!selectedStudent && !isSelected;
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.studentItem,
+                    isSelected && styles.selectedItem,
+                    isCollapsed && {
+                      height: 0,
+                      opacity: 0,
+                      marginBottom: 0,
+                      paddingVertical: 0,
+                      paddingHorizontal: 0,
+                      borderWidth: 0,
+                      overflow: 'hidden'
+                    }
+                  ]}
+                  onPress={() => setSelectedStudent(item)}
+                  disabled={isSelected}
+                >
                   <Text style={styles.studentName}>{item.name}</Text>
                   <Text style={[
                     styles.studentAdmNo,
-                    selectedStudent?.adm_no === item.adm_no && { color: '#fff' } // Force white when selected
+                    isSelected && { color: '#fff' }
                   ]}>
                     {item.adm_no}
                   </Text>
-                </View>
-                <View style={styles.chevronContainer}>
-                  <MaterialIcons name="chevron-right" size={24} color="#888" />
-                </View>
-              </TouchableOpacity>
-            )}
+                </TouchableOpacity>
+              );
+            }}
             contentContainerStyle={styles.listContent}
           />
+          {/* Button to expand all students again */}
+          {selectedStudent && (
+            <TouchableOpacity
+              style={{
+                alignSelf: 'center',
+                marginTop: 4,
+                marginBottom: 8,
+                paddingVertical: 4,
+                paddingHorizontal: 16,
+                borderRadius: 16,
+                backgroundColor: isDarkMode ? '#23262F' : '#e0f2fe',
+                borderWidth: 1,
+                borderColor: isDarkMode ? '#0984e3' : '#037f8c'
+              }}
+              onPress={() => setSelectedStudent(null)}
+            >
+              <Text style={{
+                color: isDarkMode ? '#0984e3' : '#037f8c',
+                fontWeight: 'bold',
+                fontSize: 14
+              }}>
+                Show All Students
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -1459,7 +1511,8 @@ const ClassesTab = () => {
                   style={styles.picker}
                   onValueChange={(itemValue) => {
                     setSelectedTerm(itemValue);
-                    fetchStudentDetails(selectedStudent.adm_no);
+                    // Use selectedStudent.adm_no only
+                    if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
                   }}
                   dropdownIconColor="#0984e3"
                 >
@@ -1790,6 +1843,15 @@ const ClassesTab = () => {
               ) : (
                 <Text style={styles.submitButtonText}>Submit Attendance</Text>
               )}
+            </TouchableOpacity>
+            {/* Moved Download Sheet button here */}
+            <TouchableOpacity
+              style={[styles.submitButton, { backgroundColor: '#4CAF50', marginLeft: 8 }]}
+              onPress={downloadAttendanceSheet}
+              disabled={isMarkingAttendance}
+            >
+              <MaterialIcons name="file-download" size={20} color="#fff" />
+              <Text style={styles.submitButtonText}>Download Sheet</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

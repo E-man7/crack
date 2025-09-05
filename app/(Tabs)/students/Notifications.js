@@ -224,6 +224,14 @@ const NotificationsScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <View style={styles.headerContainer}>
+        <Text style={styles.headerText}>Notifications</Text>
+        {notifications.length > 0 && (
+          <View style={styles.notificationCount}>
+            <Text style={styles.notificationCountText}>{notifications.length}</Text>
+          </View>
+        )}
+      </View>
       <ScrollView 
         style={styles.container}
         refreshControl={
@@ -235,15 +243,6 @@ const NotificationsScreen = () => {
           />
         }
       >
-        <View style={styles.headerContainer}>
-          <Text style={styles.header}>Notifications</Text>
-          {notifications.length > 0 && (
-            <View style={styles.notificationCount}>
-              <Text style={styles.notificationCountText}>{notifications.length}</Text>
-            </View>
-          )}
-        </View>
-
         {notifications.length === 0 ? (
           <View style={styles.emptyState}>
             <MaterialIcons name="notifications-off" size={48} color="#037f8c" />
@@ -388,27 +387,23 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     fontWeight: '600',
   },
   headerContainer: {
-    flexDirection: 'row',
+    paddingHorizontal: 0, // Remove side padding for edge-to-edge header
+    paddingTop: 16,
+    paddingBottom: 8,
+    marginBottom: 24, // Add gap below header
+    backgroundColor: '#037f8c', 
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 24,
-    marginBottom: 16,
-    position: 'relative',
     width: '100%',
-    minWidth: 0,
-    flexWrap: 'wrap',
   },
-  header: {
-    fontSize: 24,
+  headerText: {
+    fontSize: 22,
     fontWeight: '900',
-    color: isDarkMode ? '#0984e3' : '#2C3E50',
-    justifyContent: 'center',
-    alignItems: 'center',
+    color: '#fff', // White text for contrast
     flexShrink: 1,
     flexWrap: 'wrap',
-    minWidth: 0,
-    width: '100%',
     textAlign: 'center',
+    width: '100%', // ensure full width
   },
   notificationCount: {
     backgroundColor: '#0984e3',

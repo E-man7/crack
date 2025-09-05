@@ -34,7 +34,8 @@ const Home = ({ navigation }) => {
       data.datasets[0].data.map(() => new Animated.Value(0))
     );
     const [animated, setAnimated] = useState(false); // track if animated
-    const maxValue = Math.max(...data.datasets[0].data, 100);
+    // Change maxValue to 125 for scaling
+    const maxValue = Math.max(...data.datasets[0].data, 125);
     const isRTL = I18nManager.isRTL;
 
     const barWidth = (chartWidth - 50) / data.labels.length;
@@ -92,15 +93,16 @@ const Home = ({ navigation }) => {
 
     const smoothPath = generateSmoothPath(barTops);
 
-    // Grid lines: 0, 25, 50, 75, 100
+    // Grid lines: 0, 25, 50, 75, 100, 125
+    const gridPercentages = [0, 25, 50, 75, 100, 125];
     const renderGridLines = () => {
-      return [0, 25, 50, 75, 100].map((value, index) => (
+      return gridPercentages.map((value, index) => (
         <View
           key={`grid-${index}`}
           style={[
             styles.gridLine,
             {
-              top: ((100 - value) / 100) * (chartHeight - 40),
+              top: ((125 - value) / 125) * (chartHeight - 40),
               width: chartWidth - 10,
             },
           ]}
@@ -119,17 +121,19 @@ const Home = ({ navigation }) => {
 
         {/* Y-axis labels */}
         <View style={styles.yAxis}>
-          {[0, 25, 50, 75, 100].map((value) => (
-            <Text
-              key={`y-label-${value}`}
-              style={[
-                styles.yAxisLabel,
-                { top: ((100 - value) / 100) * (chartHeight - 40) },
-              ]}
-            >
-              {value}%
-            </Text>
-          ))}
+          {gridPercentages.map((value) =>
+            value === 125 ? null : (
+              <Text
+                key={`y-label-${value}`}
+                style={[
+                  styles.yAxisLabel,
+                  { top: ((125 - value) / 125) * (chartHeight - 40) },
+                ]}
+              >
+                {value}%
+              </Text>
+            )
+          )}
         </View>
 
         {/* Bars */}
@@ -608,6 +612,8 @@ const Home = ({ navigation }) => {
       : {};
 
   // --- Responsive chart width for app (subtract card padding) ---
+  // Increase chart height for app and web
+  const chartHeightApp = 260; // was 220
   const chartHorizontalPadding = 20 * 2; // left + right padding of card (reduced to 20)
   const minCardWidth = 320;
   const maxCardWidth = Math.min(600, width - 20); // fit phone size, max 600 or screen width minus margin
@@ -627,14 +633,19 @@ const Home = ({ navigation }) => {
       performanceWebMaxWidth - performanceWebPaddingLeft - performanceWebPaddingRight - performanceWebInnerPadding
     )
   );
+  const performanceWebChartHeight = 260; // was 220
 
   return (
     <LinearGradient
       colors={isDarkMode ? ['#181A20', '#23262F'] : ['#49AAAE', '#AEF5F8']}
       style={styles.container}
     >
-      <StatusBar backgroundColor={isDarkMode ? "#181A20" : "#037f8c"} barStyle={isDarkMode ? "light-content" : "dark-content"} />
-
+      {/* Set the status bar color to match the theme at the very top */}
+      <StatusBar
+        backgroundColor="#037f8c"
+        barStyle={isDarkMode ? "light-content" : "dark-content"}
+        translucent={false}
+      />
       {/* Static Header Section */}
       <View style={styles.staticHeader}>
         {/* Remove dashboardHeader */}
@@ -682,7 +693,10 @@ const Home = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation.navigate('Attendance')}>
           <View style={styles.attendanceContainer}>
             <View style={styles.attendanceCard}>
-              <Text style={styles.attendanceCardText}>Attendance</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.attendanceCardText}>Attendance</Text>
+                <Icon name="event-available" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
+              </View>
               <Text style={styles.attendancePercentageText}>
                 {calculateAttendancePercentage()}%
               </Text>
@@ -714,19 +728,21 @@ const Home = ({ navigation }) => {
                 styles.performanceCard,
                 { alignItems: 'flex-start', textAlign: 'left', width: '100%', maxWidth: '100%', minWidth: 320, marginHorizontal: 0, padding: 30 }
               ]}>
-                <Text style={[styles.performanceText, { textAlign: 'left', alignSelf: 'flex-start' }]}
-                >
-                  Performance
-                </Text>
-                {subjects.length > 0 && scoresData.length > 0 ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                  <Text style={[styles.performanceText, { textAlign: 'left', alignSelf: 'flex-start', marginRight: 8 }]}
+                  >
+                    Performance
+                  </Text>
+                  <Icon name="insights" size={22} color="#fff" />
+                </View>
+                {/* Make chart horizontally scrollable */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <PerformanceChart
                     data={barData}
                     chartWidth={performanceWebChartWidth}
-                    chartHeight={220}
+                    chartHeight={performanceWebChartHeight}
                   />
-                ) : (
-                  <Text style={styles.errorText}>No performance data available.</Text>
-                )}
+                </ScrollView>
               </View>
             </View>
           </TouchableOpacity>
@@ -750,16 +766,18 @@ const Home = ({ navigation }) => {
               }
             ]}>
               <View style={[styles.performanceCard, { width: '100%', padding: 20 }]}>
-                <Text style={[styles.performanceText, { marginLeft: 0 }]}>Performance</Text>
-                {subjects.length > 0 && scoresData.length > 0 ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                  <Text style={[styles.performanceText, { marginLeft: 0, marginRight: 8 }]}>Performance</Text>
+                  <Icon name="insights" size={22} color="#fff" />
+                </View>
+                {/* Make chart horizontally scrollable */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <PerformanceChart
                     data={barData}
                     chartWidth={chartWidthApp}
-                    chartHeight={220}
+                    chartHeight={chartHeightApp}
                   />
-                ) : (
-                  <Text style={styles.errorText}>No performance data available.</Text>
-                )}
+                </ScrollView>
               </View>
             </View>
           </TouchableOpacity>
@@ -795,25 +813,8 @@ const Home = ({ navigation }) => {
           ]}>
             <View style={[
               styles.feeContainer,
-              Platform.OS === 'web'
-                ? {
-                    width: '100%',
-                    maxWidth: '100%',
-                    minWidth: 320,
-                    alignSelf: 'center',
-                    gap: 24,
-                    boxSizing: 'border-box',
-                    display: 'flex',
-                  }
-                : {
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'stretch',
-                    width: '100%',
-                    flexWrap: 'wrap',
-                    gap: 12, // add gap between cards for app
-                  },
-              { paddingLeft: 15 }
+              // Remove any conditional gap logic from inline style
+              { paddingLeft: 0 }
             ]}>
               <View style={styles.feeCard}>
                 <Text style={styles.feeTitle}>Annual Fee</Text>
@@ -1109,7 +1110,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginHorizontal: '5%',
-    marginVertical: 35,
+    marginVertical: 16, // reduced from 35 to decrease space
     backgroundColor: isDarkMode ? '#23262F' : '#037f8c',
     paddingVertical: 12,
     paddingHorizontal: 24,
@@ -1123,16 +1124,23 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     maxWidth: 400,
     alignSelf: 'center',
   },
-  websiteButtonText: {
-    fontSize: 16,
+  feeTitle: {
+    fontSize: 12, // reduced font size
     fontWeight: 'bold',
-    color: '#FFF',
-    marginRight: 8,
+    color: isDarkMode ? '#FFF' : '#333',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  feeValue: {
+    fontSize: 14, // reduced font size
+    fontWeight: 'bold',
+    color: isDarkMode ? '#FFF' : '#037f8c',
+    textAlign: 'center',
   },
   attendanceContainer: {
     width: '100%',
     paddingHorizontal: '5%',
-    marginVertical: 15,
+    marginVertical: 10, // reduced from 15 to decrease space
   },
   attendanceCard: {
     backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
@@ -1183,7 +1191,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   performanceCard: {
     backgroundColor: isDarkMode ? '#23262F' : '#49AAAE',
-    padding: 30, // <-- left and right padding for performanceCard
+    padding: 30,
     borderRadius: 16,
     alignSelf: 'center',
     shadowColor: '#0984e3',
@@ -1191,6 +1199,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
+    marginHorizontal: 8, // add consistent horizontal spacing
     // width removed, set inline
   },
   performanceText: {
@@ -1335,6 +1344,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     maxWidth: 1100,
     minWidth: 0,
     flexWrap: 'wrap',
+    marginHorizontal: 8, // add consistent horizontal spacing
   },
   feeContainer: {
     flexDirection: 'row',
@@ -1343,7 +1353,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     paddingLeft: 0,
     width: '100%',
     flexWrap: 'wrap',
-    gap: 10, // add gap for better separation
+    gap: 8, // Reduced from 24 (web) or 12 (app) to 8
   },
   feeCard: {
     backgroundColor: isDarkMode ? '#181A20' : '#F5F5F5',
@@ -1355,19 +1365,34 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
-    flex: 1,
-    minWidth: 100,
-    maxWidth: 220,
-    marginHorizontal: 4,
+    minWidth: 120,
+    maxWidth: 120,
+    width: 120,
     marginBottom: 8,
+    flexBasis: 'auto',
+    marginHorizontal: 8, // <-- add horizontal space between fee cards
     // For app: ensure cards wrap and don't overflow
     ...(Platform.OS !== 'web'
       ? {
-          minWidth: 100,
-          maxWidth: 180,
-          flexBasis: '30%',
+          minWidth: 120,
+          maxWidth: 120,
+          width: 120,
+          flexBasis: 'auto',
         }
       : {}),
+  },
+  feeTitle: {
+    fontSize: 15, // reduced font size
+    fontWeight: 'bold',
+    color: isDarkMode ? '#FFF' : '#333',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  feeValue: {
+    fontSize: 16, // reduced font size
+    fontWeight: 'bold',
+    color: isDarkMode ? '#FFF' : '#037f8c',
+    textAlign: 'center',
   },
   pieContainer: {
     alignItems: 'center',
@@ -1423,9 +1448,16 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     maxWidth: 1100,
     minWidth: 0,
     flexWrap: 'wrap',
+    marginHorizontal: 8, // add consistent horizontal spacing
+  },
+  websiteButtonText: {
+    fontSize: 15, // reduced font size
+    fontWeight: 'bold',
+    color: isDarkMode ? '#FFF' : '#FFF',
+    marginRight: 8,
   },
   notificationCardText: {
-    fontSize: 16,
+    fontSize: 15, // reduced font size
     fontWeight: '600',
     color: isDarkMode ? '#FFF' : '#333',
     flexShrink: 1,

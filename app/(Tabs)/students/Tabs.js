@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Animated, Text, Platform, Alert, Image } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,8 +21,8 @@ const Stack = createStackNavigator();
 
 // Tab routes for both mobile and web
 const tabRoutes = [
-  { name: 'Home', component: Home, icon: 'home-outline', iconActive: 'home' },
-  { name: 'Progress', component: Progress, icon: 'trending-up-outline', iconActive: 'trending-up' },
+  { name: 'Home', component: Home, icon: 'view-dashboard-outline', iconActive: 'view-dashboard' },
+  { name: 'Progress', component: Progress, icon: 'chart-line', iconActive: 'chart-line' },
   { name: 'Assignments', component: Assignments, icon: 'book-outline', iconActive: 'book' },
   { name: 'Fee', component: Fee, icon: 'wallet-outline', iconActive: 'wallet' },
   { name: 'Notifications', component: Notifications, icon: 'bell-outline', iconActive: 'bell' },
@@ -33,38 +33,7 @@ const TabNavigator = ({ navigation }) => {
   const { isDarkMode, toggleTheme } = useTheme();
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [showHamburger, setShowHamburger] = useState(true);
-  const fadeAnim = useRef(new Animated.Value(1)).current;
-  const hamburgerTimerRef = useRef(null);
-
-  const [currentTab, setCurrentTab] = useState('Home');
-
-  useEffect(() => {
-    if (currentTab === 'Home') {
-      setShowHamburger(true);
-      fadeAnim.setValue(1);
-      if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
-      return;
-    }
-    if (showHamburger && !modalVisible) {
-      fadeAnim.setValue(1);
-      if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
-      hamburgerTimerRef.current = setTimeout(() => {
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }).start(() => setShowHamburger(false));
-      }, 3000);
-    }
-    if (modalVisible) {
-      if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
-      fadeAnim.setValue(1);
-    }
-    return () => {
-      if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
-    };
-  }, [showHamburger, fadeAnim, modalVisible, currentTab]);
+  const [currentTab, setCurrentTab] = useState('Home'); // Track the current tab
 
   const handleTabPress = (e) => {
     if (navigation && navigation.getState) {
@@ -73,20 +42,15 @@ const TabNavigator = ({ navigation }) => {
       const tabName = tabRoutes[tabIndex]?.name || 'Home';
       setCurrentTab(tabName);
     }
-    setShowHamburger(true);
     closeModal();
   };
 
   const openModal = () => {
     setModalVisible(true);
-    if (hamburgerTimerRef.current) clearTimeout(hamburgerTimerRef.current);
-    fadeAnim.setValue(1);
-    setShowHamburger(true);
   };
 
   const closeModal = () => {
     setModalVisible(false);
-    setShowHamburger(true);
   };
 
   const [webTabIndex, setWebTabIndex] = useState(0);
@@ -285,7 +249,7 @@ const TabNavigator = ({ navigation }) => {
         >
           <StatusBar
             barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-            backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
+            backgroundColor={'#037f8c'}
           />
           {webTabIndex === -1
             ? <Profile navigation={navigation} />
@@ -399,23 +363,19 @@ const TabNavigator = ({ navigation }) => {
     })();
   }, []);
 
-  const shouldShowHamburger = true;
-  const hamburgerStyle = currentTab === 'Home'
-    ? [styles.hamburger, { opacity: 1 }]
-    : [styles.hamburger, { opacity: fadeAnim }];
-
   return (
     <>
       <StatusBar
         barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
+        backgroundColor={'#037f8c'}
       />
-      {shouldShowHamburger && (
-        <Animated.View style={hamburgerStyle}>
+      {/* Hamburger menu always visible on Home tab */}
+      {currentTab === 'Home' && (
+        <View style={styles.hamburger}>
           <TouchableOpacity onPress={openModal}>
             <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       )}
 
       <Modal
@@ -477,6 +437,17 @@ const TabNavigator = ({ navigation }) => {
                 <Icon name="calendar-month" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} style={styles.menuIcon} />
                 <Text style={styles.menuText}>Calendar</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => {
+                  closeModal();
+                  navigation.navigate('TripMonitor');
+                }}
+                activeOpacity={0.7}
+              >
+                <Icon name="map-marker-path" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} style={styles.menuIcon} />
+                <Text style={styles.menuText}>Trip Monitor</Text>
+              </TouchableOpacity>
               <View style={styles.divider} />
               <TouchableOpacity
                 style={styles.menuItem}
@@ -521,14 +492,15 @@ const TabNavigator = ({ navigation }) => {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           tabBarIcon: ({ focused, color, size }) => {
+            // Use MaterialCommunityIcons for all icons for consistency
             let iconName;
-            if (route.name === 'Home') iconName = focused ? 'home' : 'home-outline';
-            if (route.name === 'Progress') iconName = focused ? 'trending-up' : 'trending-up-outline';
+            if (route.name === 'Home') iconName = focused ? 'view-dashboard' : 'view-dashboard-outline';
+            if (route.name === 'Progress') iconName = 'chart-line';
             if (route.name === 'Assignments') iconName = focused ? 'book' : 'book-outline';
             if (route.name === 'Fee') iconName = focused ? 'wallet' : 'wallet-outline';
-            if (route.name === 'Notifications') iconName = focused ? 'notifications' : 'notifications-outline';
-            if (route.name === 'Others') iconName = focused ? 'ellipsis-horizontal' : 'ellipsis-horizontal-outline';
-            return <Ionicons name={iconName} size={size} color={color} />;
+            if (route.name === 'Notifications') iconName = focused ? 'bell' : 'bell-outline';
+            if (route.name === 'Others') iconName = focused ? 'dots-horizontal' : 'dots-horizontal';
+            return <Icon name={iconName} size={size} color={color} />;
           },
           tabBarActiveTintColor: isDarkMode ? '#0984e3' : '#037f8c',
           tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
@@ -547,12 +519,19 @@ const TabNavigator = ({ navigation }) => {
         })}
         screenListeners={{
           tabPress: (e) => {
+            // Update currentTab on tab press
             const tabName = e.target
               ? tabRoutes.find(r => e.target.includes(r.name))?.name
               : undefined;
             setCurrentTab(tabName || 'Home');
             handleTabPress(e);
           },
+          state: (e) => {
+            // Update currentTab on navigation state change (for swipes, etc.)
+            const tabIndex = e.data?.state?.index ?? 0;
+            const tabRoute = tabRoutes[tabIndex]?.name;
+            if (tabRoute) setCurrentTab(tabRoute);
+          }
         }}
       >
         <Tab.Screen name="Home" component={Home} />
@@ -579,12 +558,7 @@ const Tabs = ({ navigation }) => {
         name="TripMonitor" 
         component={TripMonitorScreen} 
         options={{ 
-          title: 'Trip Monitor',
-          headerTitleAlign: 'center',
-          headerBackTitle: 'Back',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
+          headerShown: false, // <-- Hide the stack header for TripMonitor
         }}
       />
       <Stack.Screen
