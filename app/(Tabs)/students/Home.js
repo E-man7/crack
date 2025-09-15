@@ -1348,12 +1348,13 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   feeContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-between', // Distributes space between cards
     marginBottom: 15,
     paddingLeft: 0,
     width: '100%',
-    flexWrap: 'wrap',
-    gap: 8, // Reduced from 24 (web) or 12 (app) to 8
+    flexWrap: 'nowrap', // CRITICAL: Prevent wrapping
+    gap: 8, // Reduced gap for tighter fit (was 4)
+    alignItems: 'flex-start', // Align cards to top
   },
   feeCard: {
     backgroundColor: isDarkMode ? '#181A20' : '#F5F5F5',
@@ -1365,34 +1366,11 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
-    minWidth: 120,
-    maxWidth: 120,
-    width: 120,
+    flex: 1, // Each card takes equal share of available width
+    minWidth: 0, // Allow shrinking below default minimum
+    maxWidth: '100%', // Prevent exceeding container
+    marginHorizontal: 3, // Minimal horizontal margin
     marginBottom: 8,
-    flexBasis: 'auto',
-    marginHorizontal: 8, // <-- add horizontal space between fee cards
-    // For app: ensure cards wrap and don't overflow
-    ...(Platform.OS !== 'web'
-      ? {
-          minWidth: 120,
-          maxWidth: 120,
-          width: 120,
-          flexBasis: 'auto',
-        }
-      : {}),
-  },
-  feeTitle: {
-    fontSize: 15, // reduced font size
-    fontWeight: 'bold',
-    color: isDarkMode ? '#FFF' : '#333',
-    marginBottom: 4,
-    textAlign: 'center',
-  },
-  feeValue: {
-    fontSize: 16, // reduced font size
-    fontWeight: 'bold',
-    color: isDarkMode ? '#FFF' : '#037f8c',
-    textAlign: 'center',
   },
   pieContainer: {
     alignItems: 'center',

@@ -98,8 +98,8 @@ android {
         applicationId 'com.yourcompany.LTrack'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "1.4.3"
+        versionCode 12
+        versionName "1.4.8"
     }
 
     signingConfigs {
@@ -122,11 +122,12 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-    signingConfig signingConfigs.release
-    shrinkResources true
-    minifyEnabled true
-    proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-}
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            // ProGuard is disabled (minifyEnabled=false), but rules file is kept for reference
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
 
     }
 

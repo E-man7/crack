@@ -16,7 +16,6 @@ import {
 import { Picker } from '@react-native-picker/picker';
 import { LineChart } from 'react-native-chart-kit';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { PanGestureHandler } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import supabase from '../../supabase';
 import * as FileSystem from 'expo-file-system';
@@ -29,7 +28,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const ProgressScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); // <-- This line is required
-
   const { width: windowWidth } = useWindowDimensions();
 
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
@@ -47,7 +45,6 @@ const ProgressScreen = () => {
   const [selectedDownloadTerm, setSelectedDownloadTerm] = useState('Term 1');
   const [isDownloading, setIsDownloading] = useState(false);
   const [badges, setBadges] = useState({});
-  const [swipeEnabled, setSwipeEnabled] = useState(true);
   const [selectedSubject, setSelectedSubject] = useState(null); // Add this line
   const [showAllSubjects, setShowAllSubjects] = useState(false);
   const terms = ['Term 1', 'Term 2', 'Term 3'];
@@ -188,8 +185,9 @@ const ProgressScreen = () => {
           {
             data: uniqueSubjects.map(subject => {
               const report = reportsData.find(r => r.report_type === subject);
-              // fallback to 0 if score is not a finite number
-              return Number.isFinite(report?.score) ? report.score : 0;
+              const score = Number.isFinite(report?.score) ? report.score : 0;
+              // Clamp to 0–100 range
+              return Math.max(0, Math.min(100, score));
             }),
             color: (opacity = 1) => `rgba(74, 111, 165, ${opacity})`,
             strokeWidth: 2,
@@ -267,24 +265,6 @@ const ProgressScreen = () => {
     } catch (error) {
       console.error('Error fetching subject analysis:', error);
       return null;
-    }
-  };
-
-  // Handle swipe gestures
-  const onSwipe = ({ nativeEvent }) => {
-    if (!swipeEnabled) return;
-    
-    const { translationX } = nativeEvent;
-    if (translationX < -50) {
-      const currentIndex = terms.indexOf(selectedTerm);
-      if (currentIndex < terms.length - 1) {
-        setSelectedTerm(terms[currentIndex + 1]);
-      }
-    } else if (translationX > 50) {
-      const currentIndex = terms.indexOf(selectedTerm);
-      if (currentIndex > 0) {
-        setSelectedTerm(terms[currentIndex - 1]);
-      }
     }
   };
 
@@ -747,149 +727,165 @@ const ProgressScreen = () => {
   }
 
   return (
-    <PanGestureHandler onGestureEvent={onSwipe}>
-      <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.headerContainer}>
-          <Text style={styles.headerTitle}>Academic Progress</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity 
-              style={styles.iconButton}
-              onPress={() => setIsDownloadModalVisible(true)}
-            >
-              <Icon name="download" size={24} color="#fff" />
-            </TouchableOpacity>
-            {/* Remove the flag icon button for updating scores */}
-            <TouchableOpacity 
-              style={styles.iconButton}
-              onPress={() => setIsTargetModalVisible(true)}
-              accessibilityLabel="Add/Edit Targets"
-            >
-              <Icon name="add" size={28} color="#fff" />
-            </TouchableOpacity>
-          </View>
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.headerContainer}>
+        <Text style={styles.headerTitle}>Academic Progress</Text>
+        <View style={styles.headerActions}>
+          <TouchableOpacity 
+            style={styles.iconButton}
+            onPress={() => setIsDownloadModalVisible(true)}
+          >
+            <Icon name="download" size={24} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.iconButton}
+            onPress={() => setIsTargetModalVisible(true)}
+            accessibilityLabel="Add/Edit Targets"
+          >
+            <Icon name="add" size={28} color="#fff" />
+          </TouchableOpacity>
         </View>
+      </View>
 
-        {/* Term Selector */}
-        <View style={styles.termSelectorContainer}>
-          <Text style={styles.sectionLabel}>Select Term</Text>
-          <View style={styles.pickerWrapper}>
-            <Picker
-              selectedValue={selectedTerm}
-              onValueChange={setSelectedTerm}
-              style={styles.picker}
-              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"} // white icon in dark mode
-            >
-              {terms.map(term => (
-                <Picker.Item 
-                  key={term} 
-                  label={term} 
-                  value={term} 
-                  style={{
-                    color: isDarkMode ? '#FFF' : '#2C3E50', // text color for dropdown items
-                    backgroundColor: isDarkMode ? '#23262F' : '#fff', // background for dropdown items
-                  }}
-                />
-              ))}
-            </Picker>
-          </View>
+      {/* Term Selector */}
+      <View style={styles.termSelectorContainer}>
+        <Text style={styles.sectionLabel}>Select Term</Text>
+        <View style={styles.pickerWrapper}>
+          <Picker
+            selectedValue={selectedTerm}
+            onValueChange={setSelectedTerm}
+            style={styles.picker}
+            dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"}
+          >
+            {terms.map(term => (
+              <Picker.Item 
+                key={term} 
+                label={term} 
+                value={term} 
+                style={{
+                  color: isDarkMode ? '#FFF' : '#2C3E50',
+                  backgroundColor: isDarkMode ? '#23262F' : '#fff',
+                }}
+              />
+            ))}
+          </Picker>
         </View>
+      </View>
 
+      {/* Scrollable Cards Section */}
+      <ScrollView
+        style={{ flex: 1, backgroundColor: isDarkMode ? '#181A20' : '#037f8c' }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }}
+        nestedScrollEnabled={true}
+      >
         {/* Performance Card */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Performance Overview</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={styles.cardTitle}>Performance Overview</Text>
+              <Icon name="insights" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
+            </View>
             <Text style={styles.termBadge}>{selectedTerm}</Text>
           </View>
-          {/* Only render chart if there is at least one valid data point */}
+          {/* Always render chart in a horizontal ScrollView for swiping */}
           {chartData && chartData.datasets[0].data.some(v => typeof v === 'number' && isFinite(v) && v !== 0) ? (
-            chartNeedsScroll ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <LineChart
-                  data={chartData}
-                  width={Math.max(600, subjects.length * 100)}
-                  height={220}
-                  yAxisLabel=""
-                  yAxisSuffix="%"
-                  chartConfig={{
-                    backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-                    backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
-                    backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
-                    decimalPlaces: 0,
-                    color: (opacity = 1) =>
-                      isDarkMode
-                        ? `rgba(9, 132, 227, ${opacity})`
-                        : `rgba(74, 111, 165, ${opacity})`,
-                    labelColor: (opacity = 1) =>
-                      isDarkMode
-                        ? `rgba(255,255,255,${opacity})`
-                        : `rgba(0,0,0,${opacity})`,
-                    style: {
-                      borderRadius: 16,
-                    },
-                    propsForDots: {
-                      r: 5,
-                      strokeWidth: 2,
-                      stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
-                    },
-                    propsForLabels: {
-                      fontSize: 10,
-                    },
-                  }}
-                  bezier
-                  style={{
-                    marginVertical: 4,
-                    borderRadius: 12,
-                    alignSelf: 'stretch',
-                    ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
-                  }}
-                />
-              </ScrollView>
-            ) : (
-              <LineChart
-                data={chartData}
-                width={
-                  Platform.OS === 'web'
-                    ? Math.max(600, Math.min(windowWidth - 2 * 16 - 2 * 20, 900))
-                    : Dimensions.get('window').width - 2 * 16 - 2 * 20
-                }
-                height={220}
-                yAxisLabel=""
-                yAxisSuffix="%"
-                chartConfig={{
-                  backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-                  backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
-                  backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
-                  decimalPlaces: 0,
-                  color: (opacity = 1) =>
-                    isDarkMode
-                      ? `rgba(9, 132, 227, ${opacity})`
-                      : `rgba(74, 111, 165, ${opacity})`,
-                  labelColor: (opacity = 1) =>
-                    isDarkMode
-                      ? `rgba(255,255,255,${opacity})`
-                      : `rgba(0,0,0,${opacity})`,
-                  style: {
-                    borderRadius: 16,
-                  },
-                  propsForDots: {
-                    r: 5,
-                    strokeWidth: 2,
-                    stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
-                  },
-                  propsForLabels: {
-                    fontSize: 10,
-                  },
-                }}
-                bezier
-                style={{
-                  marginVertical: 4,
-                  borderRadius: 12,
-                  alignSelf: 'stretch',
-                  ...(Platform.OS === 'web' ? { minWidth: 600, maxWidth: 900 } : {}),
-                }}
-              />
-            )
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: Math.max(600, subjects.length * 100), paddingBottom: 8 }}>
+              <View style={{ minWidth: Math.max(600, subjects.length * 100) }}>
+                {/* We create a NEW dataset that includes 0 and 100 as anchors */}
+                {(() => {
+                  const originalLabels = chartData.labels || [];
+                  const originalScores = chartData.datasets[0].data || [];
+                  // No anchor points, just use real subjects and scores
+                  return (
+                    <LineChart
+                      data={{
+                        labels: originalLabels,
+                        datasets: [
+                          {
+                            data: originalScores,
+                            color: chartData.datasets[0].color,
+                            strokeWidth: chartData.datasets[0].strokeWidth,
+                          },
+                        ],
+                      }}
+                      width={Math.max(600, subjects.length * 100)}
+                      height={220}
+                      yAxisLabel=""
+                      yAxisSuffix="%"
+                      fromZero={true}
+                      yAxisInterval={25}
+                      segments={4} // 0, 25, 50, 75, 100
+                      chartConfig={{
+                        backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                        backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                        backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
+                        decimalPlaces: 0,
+                        color: (opacity = 1) =>
+                          isDarkMode
+                            ? `rgba(9, 132, 227, ${opacity})`
+                            : `rgba(74, 111, 165, ${opacity})`,
+                        labelColor: (opacity = 1) =>
+                          isDarkMode
+                            ? `rgba(255,255,255,${opacity})`
+                            : `rgba(0,0,0,${opacity})`,
+                        style: {
+                          borderRadius: 16,
+                        },
+                        propsForDots: {
+                          r: 5,
+                          strokeWidth: 2,
+                          stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
+                        },
+                        propsForLabels: {
+                          fontSize: 10,
+                          textAlign: 'center',
+                        },
+                        formatYLabel: (value) => `${value}%`,
+                        horizontalGridLines: {
+                          color: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+                        },
+                        contentInset: { top: 10, bottom: 10 },
+                      }}
+                      bezier
+                      style={{
+                        marginVertical: 4,
+                        borderRadius: 12,
+                        alignSelf: 'stretch',
+                        minWidth: Math.max(600, subjects.length * 100),
+                        maxWidth: 900,
+                      }}
+                      renderDotContent={({ x, y, index, indexData }) => {
+                        const realIndex = index;
+                        if (!subjects[realIndex]) return null;
+                        const report = reports.find(r => r.report_type === subjects[realIndex]);
+                        return (
+                          <Text
+                            key={`dot-label-${realIndex}`}
+                            style={{
+                              position: 'absolute',
+                              left: x - 16,
+                              top: y - 28,
+                              width: 32,
+                              textAlign: 'center',
+                              color: report?.score >= 70 ? '#28B463' : report?.score >= 50 ? '#F39C12' : '#E74C3C',
+                              fontWeight: 'bold',
+                              fontSize: 13,
+                              backgroundColor: 'rgba(255,255,255,0.85)',
+                              borderRadius: 6,
+                              overflow: 'hidden',
+                              paddingHorizontal: 2,
+                            }}
+                          >
+                            {report ? `${report.score}%` : 'N/A'}
+                          </Text>
+                        );
+                      }}
+                    />
+                  );
+                })()}
+              </View>
+            </ScrollView>
           ) : (
             <View style={styles.noDataContainer}>
               <Icon name="error-outline" size={24} color="#7F8C8D" />
@@ -899,8 +895,13 @@ const ProgressScreen = () => {
         </View>
 
         {/* Subjects Card */}
-        <View style={[styles.card, { marginBottom: 20 }]}>
-          <Text style={styles.cardTitle}>Subject Performance</Text>
+        <View style={[styles.card, { marginBottom: 20 }]}> 
+          <View style={styles.cardHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={styles.cardTitle}>Subject Performance</Text>
+              <Icon name="bar-chart" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
+            </View>
+          </View>
           <ScrollView
             style={{ maxHeight: 600 }}
             contentContainerStyle={{ flexGrow: 1 }}
@@ -996,7 +997,12 @@ const ProgressScreen = () => {
         {/* Attendance Card */}
         {attendance && attendance.total_days > 0 ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Attendance Summary</Text>
+            <View style={styles.cardHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.cardTitle}>Attendance Summary</Text>
+                <Icon name="event-available" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
+              </View>
+            </View>
             <View style={styles.attendanceContent}>
               <View style={styles.attendanceStats}>
                 <View style={styles.statItem}>
@@ -1038,8 +1044,8 @@ const ProgressScreen = () => {
         {renderGoalSettingModal()}
         {renderSubjectAnalysisModal()}
         {renderDownloadModal()}
-      </View>
-    </PanGestureHandler>
+      </ScrollView>
+    </View>
   );
 };
 

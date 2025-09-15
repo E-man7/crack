@@ -54,6 +54,7 @@ const ClassesTab = () => {
 
   // Add a collapsed state for the student list when a student is selected
   const [studentsCollapsed, setStudentsCollapsed] = useState(false);
+  const [showStudentListModal, setShowStudentListModal] = useState(false);
 
   
   const styles = StyleSheet.create({
@@ -1181,64 +1182,98 @@ const ClassesTab = () => {
     </TouchableOpacity>
   );
 
-  const renderAttendanceSection = () => (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
-        <Text style={styles.cardTitle}>Attendance</Text>
-        <Picker
-          selectedValue={attendanceFilter}
-          style={styles.smallPicker}
-          onValueChange={(itemValue) => {
-            setAttendanceFilter(itemValue);
-            if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
-          }}
-          dropdownIconColor="#0984e3"
-        >
-          <Picker.Item label="Today" value="today" />
-          <Picker.Item label="Last Week" value="week" />
-          <Picker.Item label="Last Month" value="month" />
-          <Picker.Item label="Last 3 Months" value="threeMonths" />
-          {selectedSchoolTerm && (
-            <Picker.Item 
-              label={`${selectedSchoolTerm.term_name} (Full Term)`} 
-              value="term" 
-            />
-          )}
-        </Picker>
-      </View>
-      {studentDetails.attendance.length > 0 ? (
-        <View style={styles.attendanceTable}>
-          <View style={styles.attendanceTableHeader}>
-            <Text style={styles.attendanceTableHeaderText}>Date</Text>
-            <Text style={styles.attendanceTableHeaderText}>Session</Text>
-            <Text style={styles.attendanceTableHeaderText}>Status</Text>
+  const renderAttendanceSection = () => {
+    // Summary for last month and term
+    let summary = null;
+    if ((attendanceFilter === 'month' || attendanceFilter === 'term') && studentDetails.attendance.length > 0) {
+      const counts = { present: 0, absent: 0, late: 0, excused: 0 };
+      studentDetails.attendance.forEach(att => {
+        if (counts[att.status] !== undefined) counts[att.status]++;
+      });
+      summary = (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginVertical: 12 }}>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#4CAF50', fontWeight: 'bold' }}>Present</Text>
+            <Text style={{ fontSize: 18, fontWeight: 'bold' }}>{counts.present}</Text>
           </View>
-          {studentDetails.attendance.map((att, index) => (
-            <View key={index} style={styles.attendanceTableRow}>
-              <Text style={styles.attendanceTableCell}>
-                {new Date(att.date).toLocaleDateString()}
-              </Text>
-              <Text style={styles.attendanceTableCell}>{att.session}</Text>
-              <View style={[
-                styles.statusBadge,
-                { 
-                  backgroundColor: 
-                    att.status === 'present' ? '#4CAF50' : 
-                    att.status === 'absent' ? '#F44336' :
-                    att.status === 'late' ? '#FFC107' : '#9C27B0'
-                }
-              ]}>
-                <Text style={styles.statusText}>{att.status}</Text>
-              </View>
-            </View>
-          ))}
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#F44336', fontWeight: 'bold' }}>Absent</Text>
+            <Text style={{ fontSize: 18, fontWeight: 'bold' }}>{counts.absent}</Text>
+          </View>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#FFC107', fontWeight: 'bold' }}>Late</Text>
+            <Text style={{ fontSize: 18, fontWeight: 'bold' }}>{counts.late}</Text>
+          </View>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#0984e3', fontWeight: 'bold' }}>Excused</Text>
+            <Text style={{ fontSize: 18, fontWeight: 'bold' }}>{counts.excused}</Text>
+          </View>
         </View>
-      ) : (
-        <Text style={styles.noDataText}>No attendance records found</Text>
-      )}
-    </View>
-  );
+      );
+    }
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
+          <Text style={styles.cardTitle}>Attendance</Text>
+          <Picker
+            selectedValue={attendanceFilter}
+            style={styles.smallPicker}
+            onValueChange={(itemValue) => {
+              setAttendanceFilter(itemValue);
+              if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
+            }}
+            dropdownIconColor="#0984e3"
+          >
+            <Picker.Item label="Today" value="today" />
+            <Picker.Item label="This Week" value="thisWeek" />
+            <Picker.Item label="Last Week" value="lastWeek" />
+            <Picker.Item label="Last Month" value="month" />
+            {selectedSchoolTerm && (
+              <Picker.Item 
+                label={`${selectedSchoolTerm.term_name} (Full Term)`} 
+                value="term" 
+              />
+            )}
+          </Picker>
+        </View>
+        {(attendanceFilter === 'month' || attendanceFilter === 'term') && summary}
+        {(attendanceFilter !== 'month' && attendanceFilter !== 'term') && studentDetails.attendance.length > 0 ? (
+          <View style={styles.attendanceTable}>
+            <View style={styles.attendanceTableHeader}>
+              <Text style={styles.attendanceTableHeaderText}>Date</Text>
+              <Text style={styles.attendanceTableHeaderText}>Session</Text>
+              <Text style={styles.attendanceTableHeaderText}>Status</Text>
+            </View>
+            {studentDetails.attendance.map((att, index) => (
+              <View key={index} style={styles.attendanceTableRow}>
+                <Text style={styles.attendanceTableCell}>
+                  {new Date(att.date).toLocaleDateString()}
+                </Text>
+                <Text style={styles.attendanceTableCell}>{att.session}</Text>
+                <View style={[
+                  styles.statusBadge,
+                  { 
+                    backgroundColor: 
+                      att.status === 'present' ? '#4CAF50' : 
+                      att.status === 'absent' ? '#F44336' :
+                      att.status === 'late' ? '#FFC107' : '#9C27B0'
+                  }
+                ]}>
+                  <Text style={styles.statusText}>{att.status}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (attendanceFilter !== 'month' && attendanceFilter !== 'term') ? (
+          <Text style={styles.noDataText}>No attendance records found</Text>
+        ) : null}
+        {(attendanceFilter === 'month' || attendanceFilter === 'term') && !summary && (
+          <Text style={styles.noDataText}>No attendance records found</Text>
+        )}
+      </View>
+    );
+  };
 
   const renderAcademicPerformance = () => (
     <View style={styles.card}>
@@ -1321,37 +1356,70 @@ const ClassesTab = () => {
           <ActivityIndicator size="large" color="#5D3FD3" />
         </View>
       ) : (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Available Classes</Text>
-          {/* Replace FlatList with Picker */}
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={selectedClass}
-              style={styles.picker}
-              onValueChange={(itemValue) => {
-                setSelectedClass(itemValue);
-                fetchStudentsByClass(itemValue);
-                // REMOVE: setSelectedStudent(null);
-              }}
-              dropdownIconColor="#0984e3"
-            >
-              {classes.map((item) => (
-                <Picker.Item
-                  key={item}
-                  label={item}
-                  value={item}
-                  color={teacherClass === item ? '#0984e3' : undefined}
-                />
-              ))}
-            </Picker>
-          </View>
+        // Only show toggle buttons, no card, no classes list
+        <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 8, marginBottom: 8, gap: 8 }}>
+          <TouchableOpacity
+            style={{
+              backgroundColor: classes.filter(c => c === teacherClass).length > 0 ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
+              borderRadius: 8,
+              paddingHorizontal: 16,
+              paddingVertical: 6,
+              marginRight: 8,
+              borderWidth: 1,
+              borderColor: '#0984e3',
+            }}
+            onPress={() => {
+              if (teacherClass) {
+                setClasses([teacherClass]);
+                setSelectedClass(teacherClass);
+                fetchStudentsByClass(teacherClass);
+              }
+            }}
+          >
+            <Text style={{ color: '#fff', fontWeight: 'bold' }}>My Classes</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{
+              backgroundColor: classes.length > 1 ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
+              borderRadius: 8,
+              paddingHorizontal: 16,
+              paddingVertical: 6,
+              borderWidth: 1,
+              borderColor: '#0984e3',
+            }}
+            onPress={() => {
+              fetchClasses(schoolId);
+            }}
+          >
+            <Text style={{ color: '#fff', fontWeight: 'bold' }}>All Classes</Text>
+          </TouchableOpacity>
         </View>
       )}
 
       {selectedClass && (
         <View style={styles.section}>
           <View className="classHeader" style={styles.classHeader}>
-            <Text style={styles.sectionTitle}>Students in {selectedClass}</Text>
+            {/* Dropdown for class/grade selection */}
+            <View style={{ flex: 1, marginRight: 8, marginBottom: 16 }}>
+              <Picker
+                selectedValue={selectedClass}
+                style={styles.picker}
+                onValueChange={(itemValue) => {
+                  setSelectedClass(itemValue);
+                  fetchStudentsByClass(itemValue);
+                }}
+                dropdownIconColor="#0984e3"
+              >
+                {classes.map((item) => (
+                  <Picker.Item
+                    key={item}
+                    label={`Grade ${item}`}
+                    value={item}
+                    color={teacherClass === item ? '#0984e3' : undefined}
+                  />
+                ))}
+              </Picker>
+            </View>
             {teacherClass === selectedClass && (
               <View style={styles.attendanceButtonsContainer}>
                 <TouchableOpacity
@@ -1368,7 +1436,7 @@ const ClassesTab = () => {
             <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search students..."
+              placeholder="Name/AdmNo"
               placeholderTextColor="#888"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -1416,7 +1484,7 @@ const ClassesTab = () => {
             }}
             contentContainerStyle={styles.listContent}
           />
-          {/* Button to expand all students again */}
+          {/* Button to open modal with all students */}
           {selectedStudent && (
             <TouchableOpacity
               style={{
@@ -1430,7 +1498,7 @@ const ClassesTab = () => {
                 borderWidth: 1,
                 borderColor: isDarkMode ? '#0984e3' : '#037f8c'
               }}
-              onPress={() => setSelectedStudent(null)}
+              onPress={() => setShowStudentListModal(true)}
             >
               <Text style={{
                 color: isDarkMode ? '#0984e3' : '#037f8c',
@@ -1441,6 +1509,50 @@ const ClassesTab = () => {
               </Text>
             </TouchableOpacity>
           )}
+          {/* Modal for all students */}
+          <Modal
+            visible={showStudentListModal}
+            animationType="slide"
+            transparent={false}
+            onRequestClose={() => setShowStudentListModal(false)}
+          >
+            <SafeAreaView style={styles.modalContainer}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>All Students</Text>
+                <TouchableOpacity onPress={() => setShowStudentListModal(false)}>
+                  <MaterialIcons name="close" size={24} color="#0984e3" />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.searchContainer}>
+                <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Name/AdmNo"
+                  placeholderTextColor="#888"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                />
+              </View>
+              <ScrollView style={{ flex: 1 }}>
+                {students.filter(student =>
+                  student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
+                ).map(student => (
+                  <TouchableOpacity
+                    key={student.adm_no}
+                    style={styles.studentItem}
+                    onPress={() => {
+                      setSelectedStudent(student);
+                      setShowStudentListModal(false);
+                    }}
+                  >
+                    <Text style={styles.studentName}>{student.name}</Text>
+                    <Text style={styles.studentAdmNo}>{student.adm_no}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </SafeAreaView>
+          </Modal>
         </View>
       )}
 

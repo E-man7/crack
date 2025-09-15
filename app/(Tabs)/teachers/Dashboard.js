@@ -1063,17 +1063,17 @@ const ProfileScreen = () => {
 
   // Add this helper to render a single lesson item in the new card style
   const renderLessonItem = ({ item }) => (
-    <View style={styles.lessonItem}>
+    <View style={[styles.lessonItem, isDarkMode && { backgroundColor: '#181A20', borderLeftColor: '#0984e3' }]}> 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={styles.lessonDay}>{item.day}</Text>
-        <Text style={styles.lessonSubject}>{item.subject}</Text>
+        <Text style={[styles.lessonDay, isDarkMode && { color: '#FFF' }]}>{item.day}</Text>
+        <Text style={[styles.lessonSubject, isDarkMode && { color: '#FFF' }]}>{item.subject}</Text>
       </View>
-      <Text style={styles.lessonTime}>{item.start_time} - {item.end_time}</Text>
+      <Text style={[styles.lessonTime, isDarkMode && { color: '#FFF' }]}>{item.start_time} - {item.end_time}</Text>
       {item.stream ? (
-        <Text style={styles.lessonStream}>Stream: {item.stream}</Text>
+        <Text style={[styles.lessonStream, isDarkMode && { color: '#FFF' }]}>Stream: {item.stream}</Text>
       ) : null}
       {item.grade ? (
-        <Text style={styles.lessonGrade}>Class: {item.grade}</Text>
+        <Text style={[styles.lessonGrade, isDarkMode && { color: '#FFF' }]}>Class: {item.grade}</Text>
       ) : null}
     </View>
   );
@@ -1091,11 +1091,12 @@ const ProfileScreen = () => {
     const visibleLessons = showAllLessons ? todaysLessons : todaysLessons.slice(0, 4);
 
     return (
-      <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+      <View style={[styles.scheduleSection, dynamicStyles.scheduleSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
         <View style={styles.sectionHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text
-              style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+              style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }, isDarkMode && { color: '#FFF' }]}
+              // Use navigation.navigate for web-friendly back navigation
               onPress={() => navigation.navigate('Home')}
             >
               Lesson Schedule
@@ -1127,7 +1128,7 @@ const ProfileScreen = () => {
         {scheduleLoading ? (
           <ActivityIndicator size="small" color="#037f8c" />
         ) : scheduleError ? (
-          <Text style={[styles.errorText, { color: '#FF6B6B' }]}>Error loading schedule: {scheduleError}</Text>
+          <Text style={[styles.errorText, { color: '#FF6B6B' }, isDarkMode && { color: '#FF6B6B' }]}>Error loading schedule: {scheduleError}</Text>
         ) : todaysLessons.length > 0 ? (
           <>
             <View style={styles.scheduleList}>
@@ -1145,7 +1146,7 @@ const ProfileScreen = () => {
                   paddingVertical: 6,
                   paddingHorizontal: 16,
                   borderRadius: 20,
-                  backgroundColor: isDarkMode ? '#23262F' : '#e0f2fe',
+                  backgroundColor: isDarkMode ? '#181A20' : '#e0f2fe',
                   borderWidth: 1,
                   borderColor: isDarkMode ? '#0984e3' : '#037f8c',
                   flexDirection: 'row',
@@ -1171,7 +1172,7 @@ const ProfileScreen = () => {
             )}
           </>
         ) : (
-          <Text style={[styles.value, dynamicStyles.value]}>No lesson schedule found for today</Text>
+          <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}>No lesson schedule found for today</Text>
         )}
       </View>
     );
@@ -1214,10 +1215,10 @@ const ProfileScreen = () => {
       : null;
 
     return (
-      <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+      <View style={[styles.analysisSection, dynamicStyles.analysisSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' }}>
           <Text
-            style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }]}
+            style={[styles.header, dynamicStyles.header, { borderBottomWidth: 0, marginBottom: 0 }, isDarkMode && { color: '#FFF' }]}
             // Use navigation.navigate for web-friendly back navigation
             onPress={() => navigation.navigate('Home')}
           >
@@ -1233,7 +1234,6 @@ const ProfileScreen = () => {
           marginBottom: 12,
           borderRadius: 1
         }} />
-        
         <View style={styles.subjectPickerContainer}>
           <Text style={[styles.pickerLabel, isDarkMode && { color: '#FFF' }]}>Select Subject:</Text>
           <Picker
@@ -1242,7 +1242,7 @@ const ProfileScreen = () => {
               styles.subjectPicker,
               {
                 color: isDarkMode ? '#FFF' : '#037f8c',
-                backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
+                backgroundColor: isDarkMode ? '#181A20' : '#FFFFFF'
               }
             ]}
             dropdownIconColor={isDarkMode ? '#0984e3' : '#037f8c'}
@@ -1302,7 +1302,7 @@ const ProfileScreen = () => {
                   backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF'
                 }}
               />
-              <Text style={[styles.chartNote, isDarkMode && { color: '#FFF' }]}>
+              <Text style={[styles.chartNote, isDarkMode && { color: '#FFF' }]}> 
                 {/* Always show "Average scores for ..." with "Average" bold */}
                 <>
                   <Text style={{ fontWeight: 'bold' }}>Average</Text> scores for <Text style={{ fontWeight: 'bold' }}>{selectedSubject}</Text> in {teacher.class_teacher}
@@ -1311,7 +1311,7 @@ const ProfileScreen = () => {
             </View>
           </ScrollView>
         ) : selectedSubject ? (
-          <Text style={[styles.value, dynamicStyles.value]}>
+          <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}> 
             {selectedSubject === randomSubject ? (
               `No performance data available for today's featured subject: ${selectedSubject}`
             ) : (
@@ -1319,7 +1319,7 @@ const ProfileScreen = () => {
             )}
           </Text>
         ) : (
-          <Text style={[styles.value, dynamicStyles.value]}>Please select a subject to view performance</Text>
+          <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}>Please select a subject to view performance</Text>
         )}
       </View>
     );
@@ -1367,7 +1367,7 @@ const ProfileScreen = () => {
           </Text>
         </View>
 
-        <View style={[styles.profileSection, dynamicStyles.profileSection]}>  
+        <View style={[styles.profileSection, dynamicStyles.profileSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}>  
           {loading ? (
             <ActivityIndicator size="small" color="#FFF" />
           ) : (
@@ -1394,9 +1394,9 @@ const ProfileScreen = () => {
                 </View>
               </TouchableOpacity>
               <View style={[styles.infoContainer, dynamicStyles.infoContainer]}>
-                <Text style={[styles.label, dynamicStyles.label]}>Name: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.name || 'N/A'}</Text></Text>
-                <Text style={[styles.label, dynamicStyles.label]}>TSC No: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.tsc_number || 'N/A'}</Text></Text>
-                <Text style={[styles.label, dynamicStyles.label]}>Class Teacher: <Text style={[styles.value, dynamicStyles.value]}>{teacher?.class_teacher || 'N/A'}</Text></Text>
+                <Text style={[styles.label, dynamicStyles.label, isDarkMode && { color: '#FFF' }]}>Name: <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.name || 'N/A'}</Text></Text>
+                <Text style={[styles.label, dynamicStyles.label, isDarkMode && { color: '#FFF' }]}>TSC No: <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.tsc_number || 'N/A'}</Text></Text>
+                <Text style={[styles.label, dynamicStyles.label, isDarkMode && { color: '#FFF' }]}>Class Teacher: <Text style={[styles.value, dynamicStyles.value, isDarkMode && { color: '#FFF' }]}>{teacher?.class_teacher || 'N/A'}</Text></Text>
               </View>
             </View>
           )}
@@ -1407,24 +1407,24 @@ const ProfileScreen = () => {
           <ScrollView contentContainerStyle={styles.scrollContent} style={{flex: 1, minHeight: 0}}>
             {userType === 'teacher' && (
               <>
-                <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+                <View style={[styles.scheduleSection, dynamicStyles.scheduleSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
                   {renderScheduleSection()}
                 </View>
-                <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+                <View style={[styles.analysisSection, dynamicStyles.analysisSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
                   {renderSubjectAnalysis()}
                 </View>
               </>
             )}
             {/* Make the announcement card clickable for web */}
             <TouchableOpacity
-              style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}
+              style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}
               onPress={() => navigation.navigate('Notifications')}
               activeOpacity={0.8}
             >
-              <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+              <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle, isDarkMode && { color: '#FFF' }]}> 
                 {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
               </Text>
-              <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+              <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText, isDarkMode && { color: '#FFF' }]}> 
                 {userType === 'teacher' 
                   ? 'Click here to send notifications to students or classes.'
                   : 'Click here to view school announcements.'}
@@ -1438,24 +1438,24 @@ const ProfileScreen = () => {
               <>
                 {userType === 'teacher' && (
                   <>
-                    <View style={[styles.scheduleSection, dynamicStyles.scheduleSection]}>
+                    <View style={[styles.scheduleSection, dynamicStyles.scheduleSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
                       {renderScheduleSection()}
                     </View>
-                    <View style={[styles.analysisSection, dynamicStyles.analysisSection]}>
+                    <View style={[styles.analysisSection, dynamicStyles.analysisSection, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
                       {renderSubjectAnalysis()}
                     </View>
                   </>
                 )}
                 {/* For native, keep as View wrapping TouchableOpacity */}
-                <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer]}>
+                <View style={[styles.announcementCardContainer, dynamicStyles.announcementCardContainer, isDarkMode && { backgroundColor: '#23262F' }, { shadowColor: '#0984e3' }]}> 
                   <TouchableOpacity
                     onPress={() => navigation.navigate('Notifications')}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle]}>
+                    <Text style={[styles.notificationCardTitle, dynamicStyles.notificationCardTitle, isDarkMode && { color: '#FFF' }]}> 
                       {userType === 'teacher' ? 'Make an Announcement' : 'View Announcements'}
                     </Text>
-                    <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText]}>
+                    <Text style={[styles.notificationCardText, dynamicStyles.notificationCardText, isDarkMode && { color: '#FFF' }]}> 
                       {userType === 'teacher' 
                         ? 'Click here to send notifications to students or classes.'
                         : 'Click here to view school announcements.'}
