@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, Platform, Image, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, Platform, Image, ActivityIndicator, StyleSheet, ScrollView, Dimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import tw from 'twrnc';
@@ -19,6 +19,10 @@ const SignIn = () => {
   const [schools, setSchools] = useState([]);
   const navigation = useNavigation();
 
+  const window = Dimensions.get('window');
+  const contentRef = useRef(null); // To measure content height
+  const [contentHeight, setContentHeight] = useState(0);
+
   useEffect(() => {
     const fetchSchools = async () => {
       try {
@@ -36,6 +40,15 @@ const SignIn = () => {
       }
     };
     fetchSchools();
+  }, []);
+
+  // Measure content height after render
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.measure((fx, fy, width, height, px, py) => {
+        setContentHeight(height);
+      });
+    }
   }, []);
 
   const trackDeviceAndSession = async (userId, refreshToken) => {
@@ -219,34 +232,50 @@ const SignIn = () => {
     }
   };
 
+  // Calculate whether we need to center or top-align
+  const shouldCenter = contentHeight < window.height - 80; // Leave some padding
+
   return (
-    <View
-      style={[
-        tw`flex-1 justify-center items-center px-5 bg-gray-900`,
-        Platform.OS === 'web' && { minHeight: '100vh', justifyContent: 'center', alignItems: 'center' }
+    <ScrollView
+      contentContainerStyle={[
+        tw`px-5 bg-gray-900`,
+        Platform.OS === 'web' && {
+          paddingHorizontal: 'auto',
+          flexGrow: 1,
+          minWidth: '100%',
+        },
+        // Removed shouldCenter logic from here to always allow scrolling
       ]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={true}
+      bounces={true}
+      alwaysBounceVertical={true}
     >
       {/* Only show StatusBar on native platforms */}
       {Platform.OS !== 'web' && (
         <StatusBar backgroundColor="black" barStyle="light-content" />
       )}
 
-      {/* Animated Logo */}
+      {/* Animated Logo — remains centered and positioned exactly as before */}
       <Animated.View
         entering={FadeIn.duration(800)}
         exiting={FadeOut}
-        style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
+        style={[
+          tw`items-center`,
+          Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
+        ]}
       >
         <Image
           source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={[
             styles.logo,
-            Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }
+            Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
           ]}
         />
       </Animated.View>
 
-      {/* Title and Subtitle ABOVE the form */}
+      {/* Title and Subtitle — centered, unchanged */}
       <Text
         style={[
           tw`text-4xl font-bold text-white mb-2 text-center`,
@@ -267,13 +296,17 @@ const SignIn = () => {
       {/* Add a little space between subtitle and form */}
       <View style={Platform.OS === 'web' ? { height: 32 } : { height: 26 }} />
 
-      {/* Floating Form Container */}
+      {/* Floating Form Container — smart vertical alignment here */}
       <Animated.View
+        ref={contentRef}
         entering={FadeIn.delay(200).duration(600)}
         style={[
           tw`rounded-2xl`,
           styles.shadow,
           styles.floatingForm,
+          shouldCenter
+            ? { alignSelf: 'center', justifyContent: 'center', marginTop: 'auto', marginBottom: 'auto' }
+            : { alignSelf: 'stretch', marginTop: 0 },
           Platform.OS === 'web'
             ? [
                 styles.glassContainer,
@@ -284,6 +317,7 @@ const SignIn = () => {
                   padding: 28,
                   alignItems: 'center',
                   boxSizing: 'border-box',
+                  alignSelf: 'center',
                 }
               ]
             : [tw`w-full bg-white p-6 mb-4`]
@@ -304,7 +338,7 @@ const SignIn = () => {
             data-cy="school-select"
             placeholder="Select School"
             value={selectedSchool}
-            onChange={e => setSelectedSchool(e.target.value)}
+            onChange={(e) => setSelectedSchool(e.target.value)}
             style={{
               ...styles.glassSelect,
               marginBottom: 16,
@@ -315,7 +349,9 @@ const SignIn = () => {
           >
             <option value="">Select School</option>
             {schools.map((school, idx) => (
-              <option key={idx} value={school.school_name}>{school.school_name}</option>
+              <option key={idx} value={school.school_name}>
+                {school.school_name}
+              </option>
             ))}
           </select>
         ) : (
@@ -351,7 +387,7 @@ const SignIn = () => {
             data-cy="role-select"
             placeholder="Select Role"
             value={selectedRole}
-            onChange={e => setSelectedRole(e.target.value)}
+            onChange={(e) => setSelectedRole(e.target.value)}
             style={{
               ...styles.glassSelect,
               marginBottom: 16,
@@ -471,7 +507,10 @@ const SignIn = () => {
             onChangeText={setPassword}
             placeholderTextColor="#9ca3af"
           />
-          <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <TouchableOpacity
+            onPress={() => setPasswordVisible(!passwordVisible)}
+            style={{ paddingHorizontal: 16, paddingVertical: 8 }}
+          >
             <Ionicons
               name={passwordVisible ? 'eye-off' : 'eye'}
               size={22}
@@ -508,24 +547,31 @@ const SignIn = () => {
             <Text style={[
               tw`text-white text-center text-lg font-bold`,
               Platform.OS === 'web' && { userSelect: 'none' }
-            ]}>Sign In</Text>
+            ]}>
+              Sign In
+            </Text>
           )}
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Sign Up Link (outside the floating container) */}
+      {/* Sign Up Link — still at bottom, fully scrollable */}
       <Text
         style={[
-          tw`text-base text-gray-300`,
-          Platform.OS === 'web' && { marginTop: 18 }
+          tw`text-base text-gray-300 mt-8 text-center`,
+          Platform.OS === 'web' && { marginTop: 18 },
         ]}
       >
         Don't have an account?{' '}
-        <Text onPress={() => navigation.navigate('SignUp')} style={tw`text-blue-400 font-bold`}>
+        <Text
+          onPress={() => navigation.navigate('SignUp')}
+          style={tw`text-blue-400 font-bold`}
+        >
           Sign Up
         </Text>
       </Text>
-    </View>
+      {/* Bottom bar to eliminate white space on small screens */}
+      <View style={{ height: 180, backgroundColor: '#111827', width: '100%' }} />
+    </ScrollView>
   );
 };
 

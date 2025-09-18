@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, ActivityIndicator, Image, StyleSheet, Platform } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, ActivityIndicator, Image, StyleSheet, Platform, ScrollView } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import supabase from './supabase';
@@ -19,6 +19,12 @@ const SignUp = () => {
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [schools, setSchools] = useState([]);
   const navigation = useNavigation();
+
+  // Refs for input fields
+  const tscRef = useRef();
+  const admRef = useRef();
+  const emailRef = useRef();
+  const passwordRef = useRef();
 
   // Calculate password strength
   useEffect(() => {
@@ -187,11 +193,20 @@ const SignUp = () => {
   };
 
   return (
-    <View
-      style={[
-        tw`flex-1 justify-center items-center px-5 bg-gray-900`,
-        Platform.OS === 'web' && { minHeight: '100vh', justifyContent: 'center', alignItems: 'center' }
+    <ScrollView
+      contentContainerStyle={[
+        tw`px-5 bg-gray-900`,
+        Platform.OS === 'web' && {
+          paddingHorizontal: 'auto',
+          flexGrow: 1,
+          minWidth: '100%',
+        },
       ]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={true}
+      bounces={true}
+      alwaysBounceVertical={true}
     >
       {Platform.OS !== 'web' && (
         <StatusBar backgroundColor="black" barStyle="light-content" />
@@ -201,13 +216,16 @@ const SignUp = () => {
       <Animated.View
         entering={FadeIn.duration(800)}
         exiting={FadeOut}
-        style={Platform.OS === 'web' ? { marginBottom: 8, marginTop: 0 } : undefined}
+        style={[
+          tw`items-center`,
+          Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
+        ]}
       >
         <Image
-          source={{ uri:'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
+          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={[
             styles.logo,
-            Platform.OS === 'web' && { width: 180, height: 180, marginTop: 0, marginBottom: 12 }
+            Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
           ]}
         />
       </Animated.View>
@@ -249,6 +267,7 @@ const SignUp = () => {
                   padding: 28,
                   alignItems: 'center',
                   boxSizing: 'border-box',
+                  alignSelf: 'center',
                 }
               ]
             : [tw`w-full bg-white p-6 mb-4`]
@@ -359,6 +378,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="tsc-number-input"
+              ref={tscRef}
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -371,6 +391,9 @@ const SignUp = () => {
               value={tsc_number}
               onChangeText={setTscNumber}
               placeholderTextColor="#9ca3af"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current && emailRef.current.focus()}
+              blurOnSubmit={false}
             />
           </>
         )}
@@ -388,6 +411,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="adm-no-input"
+              ref={admRef}
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -400,6 +424,9 @@ const SignUp = () => {
               value={adm_no}
               onChangeText={setAdmNo}
               placeholderTextColor="#9ca3af"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current && emailRef.current.focus()}
+              blurOnSubmit={false}
             />
           </>
         )}
@@ -415,6 +442,7 @@ const SignUp = () => {
         </Text>
         <TextInput
           data-cy="email-input"
+          ref={emailRef}
           style={[
             tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
             Platform.OS === 'web' && {
@@ -429,6 +457,9 @@ const SignUp = () => {
           value={email}
           onChangeText={setEmail}
           placeholderTextColor="#9ca3af"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current && passwordRef.current.focus()}
+          blurOnSubmit={false}
         />
 
         {/* Password Input */}
@@ -452,6 +483,7 @@ const SignUp = () => {
         >
           <TextInput
             data-cy="password-input"
+            ref={passwordRef}
             style={[
               tw`flex-1 px-5 py-4 text-base text-gray-900`,
               Platform.OS === 'web' && { backgroundColor: 'transparent' }
@@ -461,6 +493,8 @@ const SignUp = () => {
             value={password}
             onChangeText={setPassword}
             placeholderTextColor="#9ca3af"
+            returnKeyType="done"
+            onSubmitEditing={handleSignUp}
           />
           <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
             <Ionicons
@@ -505,8 +539,8 @@ const SignUp = () => {
       {/* Navigate to Sign In (outside the floating container) */}
       <Text
         style={[
-          tw`text-base text-gray-300`,
-          Platform.OS === 'web' && { marginTop: 18 }
+          tw`text-base text-gray-300 mt-8 text-center`,
+          Platform.OS === 'web' && { marginTop: 18 },
         ]}
       >
         Already have an account?{' '}
@@ -514,7 +548,9 @@ const SignUp = () => {
           Sign In
         </Text>
       </Text>
-    </View>
+      {/* Navy blue bar to eliminate white space on small screens */}
+      <View style={{ height: 150, backgroundColor: '#111827', width: '100%' }} />
+    </ScrollView>
   );
 };
 

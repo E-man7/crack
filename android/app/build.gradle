@@ -98,8 +98,8 @@ android {
         applicationId 'com.yourcompany.LTrack'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "1.4.8"
+        versionCode 13
+        versionName "1.4.9"
     }
 
     signingConfigs {
