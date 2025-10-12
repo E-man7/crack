@@ -1452,14 +1452,22 @@ const AssignmentsScreen = () => {
               style={styles.deleteActionButton}
               onPress={() => setIsDeleteModalVisible(!isDeleteModalVisible)}
             >
-              <Icon name="delete" size={24} color="#F44336" />
+              <Icon 
+                name="delete" 
+                size={Platform.OS === 'web' ? 18 : 24} // reduced for web
+                color="#F44336" 
+              />
             </TouchableOpacity>
           )}
           <TouchableOpacity 
             style={styles.addButton}
             onPress={() => setIsAssignmentModalVisible(true)}
           >
-            <Icon name="add" size={24} color="#fff" />
+            <Icon 
+              name="add" 
+              size={Platform.OS === 'web' ? 18 : 24} // reduced for web
+              color="#fff" 
+            />
           </TouchableOpacity>
         </View>
       </View>

@@ -5,7 +5,7 @@ import SignIn from './SignIn';
 import SignUp from './SignUp';
 import TeacherTabs from './(Tabs)/teachers/TeacherTabs';
 import StudentTabs from './(Tabs)/students/Tabs';
-import AdminTabs from './(Tabs)/admin/AdminTabs';
+import TransportTabs from './(Tabs)/Transport/TransportTabs'; // <-- Add this import
 import { useUser } from './context/UserContext';
 import ForgotPassword from './ForgotPassword';
 
@@ -48,7 +48,7 @@ const AppNavigator = () => {
       <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ headerShown: false }} />
       <Stack.Screen name="Home" component={StudentTabs} options={{ headerShown: false }} />
       <Stack.Screen name="TeacherTabs" component={TeacherTabs} options={{ headerShown: false }} />
-      <Stack.Screen name="AdminTabs" component={AdminTabs} options={{ headerShown: false }} />
+      <Stack.Screen name="TransportTabs" component={TransportTabs} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
 };

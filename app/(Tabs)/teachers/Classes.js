@@ -55,6 +55,8 @@ const ClassesTab = () => {
   // Add a collapsed state for the student list when a student is selected
   const [studentsCollapsed, setStudentsCollapsed] = useState(false);
   const [showStudentListModal, setShowStudentListModal] = useState(false);
+  const [myClasses, setMyClasses] = useState([]);
+  const [activeClassMode, setActiveClassMode] = useState('my'); // 'my' or 'all'
 
   
   const styles = StyleSheet.create({
@@ -102,28 +104,30 @@ const ClassesTab = () => {
       backgroundColor: isDarkMode ? 'rgba(24,26,32,0.7)' : 'rgba(255,255,255,0.7)',
     },
     section: {
-      margin: 12,
-      // Change background to match other cards
+      margin: Platform.OS === 'web' ? 20 : 12,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderRadius: 12,
-      padding: 18,
+      padding: Platform.OS === 'web' ? 24 : 18,
       elevation: 12,
-      // Shadow always blue in dark mode, original in light
       shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
-      shadowOffset: { width: 0, height: 8 },
+      shadowOffset: { width: 0, height: Platform.OS === 'web' ? 12 : 8 },
       shadowOpacity: 0.25,
-      shadowRadius: 16,
-      width: '98%',
-      maxWidth: cardMaxWidth,
+      shadowRadius: Platform.OS === 'web' ? 24 : 16,
+      width: Platform.OS === 'web' ? '100%' : '98%',
+      maxWidth: Platform.OS === 'web' ? 800 : cardMaxWidth,
       alignSelf: 'center',
       borderWidth: isDarkMode ? 1.5 : 1,
       borderColor: isDarkMode ? '#2196F3' : '#e9ecef',
+      ...(Platform.OS === 'web' && {
+        boxShadow: '0 8px 16px rgba(9,132,227,0.25)',
+      }),
     },
     classHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 12,
+      marginBottom: Platform.OS === 'web' ? 20 : 12,
+      paddingHorizontal: Platform.OS === 'web' ? 8 : 0,
     },
     attendanceButtonsContainer: {
       flexDirection: 'row',
@@ -335,26 +339,30 @@ const ClassesTab = () => {
     card: {
       backgroundColor: isDarkMode ? '#181A20' : '#ffffff',
       borderRadius: 10,
-      padding: 16,
-      marginBottom: 12,
+      padding: Platform.OS === 'web' ? 24 : 16,
+      marginBottom: Platform.OS === 'web' ? 20 : 12,
       elevation: 12,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
-      width: '98%',
-      maxWidth: cardMaxWidth,
+      width: Platform.OS === 'web' ? '100%' : '98%',
+      maxWidth: Platform.OS === 'web' ? 800 : cardMaxWidth,
       alignSelf: 'center',
       shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
-      shadowOffset: { width: 0, height: 8 },
+      shadowOffset: { width: 0, height: Platform.OS === 'web' ? 12 : 8 },
       shadowOpacity: 0.25,
-      shadowRadius: 16,
+      shadowRadius: Platform.OS === 'web' ? 24 : 16,
+      ...(Platform.OS === 'web' && {
+        boxShadow: '0 8px 16px rgba(9,132,227,0.25)',
+      }),
     },
     cardHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginBottom: 12,
+      marginBottom: Platform.OS === 'web' ? 20 : 12,
+      paddingHorizontal: Platform.OS === 'web' ? 8 : 0,
     },
     cardTitle: {
-      fontSize: 16,
+      fontSize: Platform.OS === 'web' ? 18 : 16,
       fontWeight: '600',
       color: isDarkMode ? '#FFF' : '#212529',
       marginLeft: 8,
@@ -457,32 +465,27 @@ const ClassesTab = () => {
     reportItem: {
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
       borderRadius: 8,
-      padding: 12,
-      marginBottom: 8,
+      padding: Platform.OS === 'web' ? 20 : 12,
+      marginBottom: Platform.OS === 'web' ? 16 : 8,
       borderWidth: 1,
       borderColor: isDarkMode ? '#23262F' : '#e9ecef',
       elevation: 5,
       shadowColor: isDarkMode ? '#0984e3' : '#037f8c',
-      shadowOffset: { width: 0, height: 5 },
+      shadowOffset: { width: 0, height: Platform.OS === 'web' ? 8 : 5 },
       shadowOpacity: 0.18,
-      shadowRadius: 7,
+      shadowRadius: Platform.OS === 'web' ? 12 : 7,
+      ...(Platform.OS === 'web' && {
+        boxShadow: '0 4px 12px rgba(9,132,227,0.12)',
+      }),
     },
     feeItem: {
-      marginBottom: 12,
-    },
-    feeInfo: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: 6,
-    },
-    feeLabel: {
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#495057',
-    },
-    feeAmount: {
-      fontSize: 14,
-      fontWeight: '500',
-      color: isDarkMode ? '#FFF' : '#212529',
+      marginBottom: Platform.OS === 'web' ? 20 : 12,
+      padding: Platform.OS === 'web' ? 16 : 0,
+      borderRadius: Platform.OS === 'web' ? 8 : 0,
+      backgroundColor: Platform.OS === 'web' ? (isDarkMode ? '#23262F' : '#f8f9fa') : 'transparent',
+      ...(Platform.OS === 'web' && {
+        boxShadow: '0 2px 8px rgba(9,132,227,0.08)',
+      }),
     },
     noDataText: {
       textAlign: 'center',
@@ -651,7 +654,9 @@ const ClassesTab = () => {
       borderRadius: 6,
       backgroundColor: '#0984e3',
       alignItems: 'center',
-      elevation: 2,
+      ...(Platform.OS === 'web' && {
+        boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+      }),
     },
     submitButtonText: {
       color: '#ffffff',
@@ -671,13 +676,14 @@ const ClassesTab = () => {
   });
 
   useEffect(() => {
-    // Fetch schoolId first, then fetch classes, teacher class, and school terms
+    // Fetch schoolId first, then fetch classes, teacher class, school terms, and myClasses
     const init = async () => {
       const id = await getCurrentUserSchoolId();
       setSchoolId(id);
       fetchClasses(id);
       fetchTeacherClass(id);
       fetchSchoolTerms();
+      fetchMyClasses(id);
     };
     init();
   }, []);
@@ -762,6 +768,37 @@ const ClassesTab = () => {
       console.error('Error fetching classes:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Fetch classes the current teacher is teaching from timetable table
+  const fetchMyClasses = async (schoolIdParam) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      // Get teacher id
+      const { data: teacher, error: teacherError } = await supabase
+        .from('teachers')
+        .select('id')
+        .eq('tsc_number', user.user_metadata?.tsc_number)
+        .single();
+      if (teacherError || !teacher) return;
+
+      // Get classes from timetable for this teacher
+      const { data: timetable, error: timetableError } = await supabase
+        .from('timetable')
+        .select('class_name, school_id')
+        .eq('teacher_id', teacher.id);
+
+      if (timetableError) return;
+
+      // Filter by school
+      const filtered = schoolIdParam ? timetable.filter(item => item.school_id === schoolIdParam) : timetable;
+      // Unique class names
+      const uniqueClasses = [...new Set(filtered.map(item => item.class_name).filter(Boolean))];
+      setMyClasses(uniqueClasses);
+    } catch (error) {
+      // ignore
     }
   };
 
@@ -957,34 +994,19 @@ const ClassesTab = () => {
   };
 
   const renderAvatar = (student, size = avatarSizeSmall) => {
-    if (!student) {
-      // Fallback to a default avatar if student is undefined/null
-      return (
-        <View style={[
-          styles.studentAvatar, 
-          { width: size, height: size, borderRadius: size / 2, backgroundColor: '#0984e3' }
-        ]}>
-          <MaterialIcons name="person" size={size / 2} color="#fff" />
-        </View>
-      );
-    }
-    if (student.profile_image) {
-      return (
-        <Image 
-          source={{ uri: student.profile_image }} 
-          style={[
-            styles.studentAvatar, 
-            { width: size, height: size, borderRadius: size / 2 }
-          ]} 
-        />
-      );
-    }
+    // Always show a neutral empty person icon, no blue background
     return (
-      <View style={[
-        styles.studentAvatar, 
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: '#0984e3' }
-      ]}>
-        <MaterialIcons name="person" size={size / 2} color="#fff" />
+      <View style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'transparent',
+        borderWidth: 1,
+        borderColor: '#ccc'
+      }}>
+        <MaterialIcons name="person" size={size * 0.7} color="#bbb" />
       </View>
     );
   };
@@ -1356,11 +1378,10 @@ const ClassesTab = () => {
           <ActivityIndicator size="large" color="#5D3FD3" />
         </View>
       ) : (
-        // Only show toggle buttons, no card, no classes list
         <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 8, marginBottom: 8, gap: 8 }}>
           <TouchableOpacity
             style={{
-              backgroundColor: classes.filter(c => c === teacherClass).length > 0 ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
+              backgroundColor: activeClassMode === 'my' ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
               borderRadius: 8,
               paddingHorizontal: 16,
               paddingVertical: 6,
@@ -1369,18 +1390,19 @@ const ClassesTab = () => {
               borderColor: '#0984e3',
             }}
             onPress={() => {
-              if (teacherClass) {
-                setClasses([teacherClass]);
-                setSelectedClass(teacherClass);
-                fetchStudentsByClass(teacherClass);
+              setActiveClassMode('my');
+              setClasses(myClasses);
+              if (myClasses.length > 0) {
+                setSelectedClass(myClasses[0]);
+                fetchStudentsByClass(myClasses[0]);
               }
             }}
           >
-            <Text style={{ color: '#fff', fontWeight: 'bold' }}>My Classes</Text>
+            <Text style={{ color: activeClassMode === 'my' ? '#fff' : '#0984e3', fontWeight: 'bold' }}>My Classes</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={{
-              backgroundColor: classes.length > 1 ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
+              backgroundColor: activeClassMode === 'all' ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
               borderRadius: 8,
               paddingHorizontal: 16,
               paddingVertical: 6,
@@ -1388,10 +1410,11 @@ const ClassesTab = () => {
               borderColor: '#0984e3',
             }}
             onPress={() => {
+              setActiveClassMode('all');
               fetchClasses(schoolId);
             }}
           >
-            <Text style={{ color: '#fff', fontWeight: 'bold' }}>All Classes</Text>
+            <Text style={{ color: activeClassMode === 'all' ? '#fff' : '#0984e3', fontWeight: 'bold' }}>All Classes</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -1951,6 +1974,7 @@ const ClassesTab = () => {
               disabled={isMarkingAttendance}
             >
               {isMarkingAttendance ? (
+
                 <ActivityIndicator color="#fff" />
               ) : (
                 <Text style={styles.submitButtonText}>Submit Attendance</Text>

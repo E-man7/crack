@@ -459,17 +459,18 @@ const NotificationsScreen = () => {
       bottom: Math.max(14, windowWidth * 0.04),
       right: Math.max(14, windowWidth * 0.04),
       backgroundColor: '#007bff',
-      padding: Math.max(12, windowWidth * 0.04),
-      borderRadius: Math.max(24, windowWidth * 0.08),
+      padding: Platform.OS === 'web' ? 10 : Math.max(12, windowWidth * 0.04), // reduced for web
+      borderRadius: Platform.OS === 'web' ? 18 : Math.max(24, windowWidth * 0.08), // reduced for web
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.1,
       shadowRadius: 4,
       elevation: 3,
+      minWidth: Platform.OS === 'web' ? 120 : undefined, // ensure button is not too small
     },
     announcementButtonText: {
       color: '#fff',
-      fontSize: 16,
+      fontSize: Platform.OS === 'web' ? 13 : 16, // reduced for web
     },
     modalOverlay: {
       flex: 1,

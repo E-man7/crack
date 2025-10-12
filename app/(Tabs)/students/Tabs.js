@@ -32,29 +32,22 @@ const tabRoutes = [
 const TabNavigator = ({ navigation }) => {
   const { isDarkMode, toggleTheme } = useTheme();
 
+  // All hooks must be called unconditionally at the top
   const [modalVisible, setModalVisible] = useState(false);
-  const [currentTab, setCurrentTab] = useState('Home'); // Track the current tab
-
-  const handleTabPress = (e) => {
-    if (navigation && navigation.getState) {
-      const navState = navigation.getState();
-      const tabIndex = navState?.routes?.[0]?.state?.index ?? 0;
-      const tabName = tabRoutes[tabIndex]?.name || 'Home';
-      setCurrentTab(tabName);
-    }
-    closeModal();
-  };
-
-  const openModal = () => {
-    setModalVisible(true);
-  };
-
-  const closeModal = () => {
-    setModalVisible(false);
-  };
-
+  const [currentTab, setCurrentTab] = useState('Home');
   const [webTabIndex, setWebTabIndex] = useState(0);
   const [profileImage, setProfileImage] = useState(null);
+  const [isSmallWeb, setIsSmallWeb] = useState(false);
+  const [studentInfo, setStudentInfo] = useState(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const checkSize = () => setIsSmallWeb(window.innerWidth < 800);
+      checkSize();
+      window.addEventListener('resize', checkSize);
+      return () => window.removeEventListener('resize', checkSize);
+    }
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -74,6 +67,40 @@ const TabNavigator = ({ navigation }) => {
     }
   }, []);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.user_metadata?.adm_no) {
+          const { data: student } = await supabase
+            .from('students')
+            .select('name, profile_image')
+            .eq('adm_no', user.user_metadata.adm_no)
+            .maybeSingle();
+          setStudentInfo(student);
+        }
+      } catch (e) {}
+    })();
+  }, []);
+
+  const handleTabPress = (e) => {
+    if (navigation && navigation.getState) {
+      const navState = navigation.getState();
+      const tabIndex = navState?.routes?.[0]?.state?.index ?? 0;
+      const tabName = tabRoutes[tabIndex]?.name || 'Home';
+      setCurrentTab(tabName);
+    }
+    closeModal();
+  };
+
+  const openModal = () => {
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+  };
+
   const handleWebSignOut = async () => {
     const confirmed = window.confirm('Are you sure you want to sign out?');
     if (confirmed) {
@@ -82,7 +109,8 @@ const TabNavigator = ({ navigation }) => {
     }
   };
 
-  if (Platform.OS === 'web') {
+  // Sidebar for large web screens
+  if (Platform.OS === 'web' && !isSmallWeb) {
     return (
       <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
         <View style={{
@@ -346,23 +374,6 @@ const TabNavigator = ({ navigation }) => {
     },
   });
 
-  const [studentInfo, setStudentInfo] = useState(null);
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user?.user_metadata?.adm_no) {
-          const { data: student } = await supabase
-            .from('students')
-            .select('name, profile_image')
-            .eq('adm_no', user.user_metadata.adm_no)
-            .maybeSingle();
-          setStudentInfo(student);
-        }
-      } catch (e) {}
-    })();
-  }, []);
-
   return (
     <>
       <StatusBar
@@ -370,7 +381,7 @@ const TabNavigator = ({ navigation }) => {
         backgroundColor={'#037f8c'}
       />
       {/* Hamburger menu always visible on Home tab */}
-      {currentTab === 'Home' && (
+      {(Platform.OS !== 'web' || isSmallWeb) && currentTab === 'Home' && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={openModal}>
             <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />

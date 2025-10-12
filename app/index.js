@@ -4,7 +4,7 @@ if (typeof structuredClone === 'undefined') {
 }
 import 'react-native-get-random-values';
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox, Linking, Modal, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, LogBox, Linking, Modal, ScrollView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeOut, useSharedValue, withRepeat, withTiming, interpolateColor } from 'react-native-reanimated';
@@ -146,10 +146,26 @@ export default function App() {
       style={styles.container}
     >
       <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
-        <Image
-          source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
-          style={styles.logo}
-        />
+        {Platform.OS === 'web' ? (
+          <img
+            src="https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png"
+            style={{
+              width: 250,
+              height: 250,
+              marginBottom: 24,
+              marginTop: 40,
+              objectFit: 'contain',
+              borderRadius: 0,
+              display: 'block'
+            }}
+            alt="Logo"
+          />
+        ) : (
+          <Image
+            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
+            style={styles.logo}
+          />
+        )}
       </Animated.View>
 
       <Text style={styles.title}>Welcome to L-Track</Text>

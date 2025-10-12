@@ -12,6 +12,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyBNOazMY3FGe-_4x2-SZamltUytiZSAPzE" />
         <!-- Remove any unnecessary permissions like below -->
         <!-- <uses-permission android:name="android.permission.UNNECESSARY_PERMISSION" tools:node="remove"/> -->
     </application>

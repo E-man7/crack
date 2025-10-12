@@ -22,27 +22,13 @@
               "host": "reset-password"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        },
-        {
-          "action": "VIEW",
-          "data": [
-            {
-              "scheme": "school360",
-              "host": "reset-password"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "package": "com.yourcompany.LTrack"
     },
@@ -53,11 +39,11 @@
       "infoPlist": {
         "CFBundleURLTypes": [
           {
-            "CFBundleURLSchemes": [
-              "school360"
-            ]
+            "CFBundleURLSchemes": ["school360"]
           }
-        ]
+        ],
+        "NSLocationWhenInUseUsageDescription": "This app needs access to your location to pick stops on the map.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "This app needs background location to manage routes."
       }
     },
     "web": {
@@ -83,14 +69,18 @@
           "photosPermission": "The app accesses your photos to upload profile pictures.",
           "cameraPermission": "The app accesses your camera to take profile pictures."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Show current location on map."
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "extra": {
       "fonts": {
         "CaliforniaFB": "assets/fonts/CaliforniaFB.ttf"

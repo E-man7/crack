@@ -8,19 +8,20 @@ import Notifications from './Notifications';
 import Classes from './Classes';
 import ChatScreen from './ChatScreen';
 import MyTerm from './MyTerm';
-import AdminPanel from './admin/AdminPanel';
-import CalendarManagement from './admin/CalendarManagement';
-import TermEventsManagement from './admin/TermEventsManagement';
-import ScheduleManagement from './admin/ScheduleManagement';
-import AnnouncementManagement from './admin/AnnouncementManagement';
-import ExamManagement from './admin/ExamManagement';
-import FileUploadCenter from './admin/FileUploadCenter';
-import AdminReports from './admin/AdminReports';
+import AdminPanel from '../eventsmngr/academicpanel';
+import CalendarManagement from '../eventsmngr/CalendarManagement';
+import TermEventsManagement from '../eventsmngr/TermEventsManagement';
+import ScheduleManagement from '../eventsmngr/ScheduleManagement';
+import AnnouncementManagement from '../eventsmngr/ExamManagement';
+import ExamManagement from '../eventsmngr/ExamManagement';
+import FileUploadCenter from '../eventsmngr/FileUploadCenter';
+import AdminReports from '../eventsmngr/AdminReports';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Timetable from './Timetable';
+import TransportDashboard from '../Transport/TransportDashboard';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -34,14 +35,22 @@ const tabRoutes = [
   // REMOVE Timetable from here, will add below for web only
 ];
 
+// --- ADD THIS: Define webTabRoutes for web sidebar ---
+const webTabRoutes = [
+  ...tabRoutes,
+  { name: 'Timetable', component: Timetable, icon: 'timetable', iconActive: 'timetable' }
+];
+
 const MainTabs = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [showChatIcon, setShowChatIcon] = useState(true);
   const [userInfo, setUserInfo] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false); // will be set by admin_roles lookup
   const [webTabIndex, setWebTabIndex] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState(null);
-  const [currentTab, setCurrentTab] = useState('Home'); // Track the current tab name
+  const [currentTab, setCurrentTab] = useState('Home');
+  const [isSmallWeb, setIsSmallWeb] = useState(false);
+  const [adminRole, setAdminRole] = useState(null); // <-- admin role from admin_roles
   const chatIconTimerRef = useRef(null);
   const chatIconFadeAnim = useRef(new Animated.Value(1)).current;
 
@@ -62,36 +71,41 @@ const MainTabs = ({ navigation }) => {
     })();
   }, []);
 
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const checkSize = () => setIsSmallWeb(window.innerWidth < 800);
+      checkSize();
+      window.addEventListener('resize', checkSize);
+      return () => window.removeEventListener('resize', checkSize);
+    }
+  }, []);
+
   const checkUserInfo = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        // Method 1: Try TSC number from user metadata first
+        // Try TSC number from user metadata first
         const tscNumber = user.user_metadata?.tsc_number;
         let teacherData = null;
         let error = null;
 
         if (tscNumber) {
-          console.log('TeacherTabs - Trying TSC number:', tscNumber);
           const result = await supabase
             .from('teachers')
             .select('*')
             .eq('tsc_number', tscNumber)
-            .maybeSingle(); // Use maybeSingle() instead of single() to handle 0 rows
-
+            .maybeSingle();
           teacherData = result.data;
           error = result.error;
         }
 
-        // Method 2: Fallback to UUID if TSC number didn't work
+        // Fallback to UUID if TSC number didn't work
         if (!teacherData && !error) {
-          console.log('TeacherTabs - TSC lookup failed, trying UUID:', user.id);
           const result = await supabase
             .from('teachers')
             .select('*')
             .eq('uuid_id', user.id)
-            .maybeSingle(); // Use maybeSingle() to handle 0 rows
-
+            .maybeSingle();
           teacherData = result.data;
           error = result.error;
         }
@@ -103,10 +117,47 @@ const MainTabs = ({ navigation }) => {
 
         if (teacherData) {
           setUserInfo(teacherData);
-          setIsAdmin(teacherData.is_admin || false);
-          console.log('TeacherTabs - Admin status:', teacherData.is_admin);
-          console.log('TeacherTabs - Teacher found:', teacherData.name, teacherData.tsc_number);
+
+          // --- Check admin status from admin_roles table using tsc_number ---
+          if (teacherData.tsc_number) {
+            const { data: roleData, error: roleError } = await supabase
+              .from('admin_roles')
+              .select('role')
+              .eq('teacher_tsc_number', teacherData.tsc_number)
+              .maybeSingle();
+            if (roleData !== null) {
+              setIsAdmin(true);
+              setAdminRole(roleData.role || 'Admin');
+            } else {
+              setIsAdmin(false);
+              setAdminRole(null);
+            }
+            if (roleError) {
+              console.error('TeacherTabs - Error fetching admin role:', roleError);
+            }
+          } else {
+            setIsAdmin(false);
+            setAdminRole(null);
+          }
+
+          // --- Redirect School Director to DirectorDashboard or Navigator ---
+          if (teacherData.role === "School Director") {
+            // Prefer Navigator if available, else fallback to DirectorDashboard
+            if (navigation.canGoBack && navigation.navigate) {
+              navigation.replace('Navigator');
+            } else {
+              navigation.replace('DirectorDashboard');
+            }
+            return;
+          }
+          // --- Redirect DeanAcademic to academicpanel ---
+          if (teacherData.role === "DeanAcademic") {
+            navigation.replace('academicpanel');
+            return;
+          }
         } else {
+          setIsAdmin(false);
+          setAdminRole(null);
           console.log('TeacherTabs - No teacher record found for user');
         }
       }
@@ -276,6 +327,15 @@ const MainTabs = ({ navigation }) => {
     },
   });
 
+  // --- Helper: Get admin panel route based on role ---
+  const getAdminPanelRoute = () => {
+    if (adminRole === 'Transport Manager' || adminRole === 'RTransport Manager') return 'Transport';
+    if (adminRole === 'Academic Dean') return 'eventsmngr';
+    if (adminRole === 'DeanAcademic') return 'academicpanel';
+    if (adminRole === 'School Director') return 'Navigator';
+    return 'AdminPanel';
+  };
+
   // --- WEB SIDEBAR LAYOUT ---
   const CustomWebSidebar = () => {
     // Use window.confirm for web logout confirmation
@@ -322,7 +382,7 @@ const MainTabs = ({ navigation }) => {
             {userInfo?.name || 'Teacher'}
           </Text>
           <Text style={{ fontSize: 12, color: isDarkMode ? '#bbb' : '#555' }}>
-            {isAdmin ? 'Administrator' : 'Teacher'}
+            {isAdmin ? (adminRole || 'Administrator') : 'Teacher'}
           </Text>
         </View>
 
@@ -362,11 +422,35 @@ const MainTabs = ({ navigation }) => {
         {/* Admin Link */}
         {isAdmin && (
           <TouchableOpacity
-            onPress={() => navigation.navigate('AdminPanel')}
+            onPress={() => {
+              // If School Director, redirect to Navigator or DirectorDashboard
+              if (userInfo?.role === "School Director") {
+                if (navigation.canGoBack && navigation.navigate) {
+                  navigation.navigate('Navigator');
+                } else {
+                  navigation.navigate('DirectorDashboard');
+                }
+              } else if (userInfo?.role === "DeanAcademic") {
+                navigation.navigate('academicpanel');
+              } else {
+                navigation.navigate(getAdminPanelRoute());
+              }
+            }}
             style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
           >
             <Icon name="shield-account" size={20} color="#ef4444" style={{ marginRight: 10 }} />
-            <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Admin Panel</Text>
+            <Text style={{
+              color: isDarkMode ? '#fff' : '#000',
+              fontWeight: '500',
+            }}>
+              {
+                userInfo?.role === "School Director"
+                  ? "Director Panel"
+                  : userInfo?.role === "DeanAcademic"
+                    ? "Academic Panel"
+                    : (adminRole ? `${adminRole} Panel` : 'Admin Panel')
+              }
+            </Text>
           </TouchableOpacity>
         )}
 
@@ -397,7 +481,8 @@ const MainTabs = ({ navigation }) => {
   };
 
   // --- MAIN RETURN ---
-  if (Platform.OS === 'web') {
+  // Use sidebar layout only for large web screens
+  if (Platform.OS === 'web' && !isSmallWeb) {
     return (
       <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
         <CustomWebSidebar />
@@ -411,13 +496,14 @@ const MainTabs = ({ navigation }) => {
             overflow: 'auto', // <-- enable scrolling
           }}
         >
+          {/* --- FIX: Use webTabRoutes instead of undefined variable --- */}
           {React.createElement(webTabRoutes[webTabIndex].component, { navigation })}
         </View>
       </View>
     );
   }
 
-  // --- APP LOGIC ---
+  // For mobile and small web screens, use mobile-style tabs
   return (
     <>
       <StatusBar
@@ -484,7 +570,7 @@ const MainTabs = ({ navigation }) => {
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Text style={styles.userRole}>
-                    {isAdmin ? 'Administrator' : 'Teacher'}
+                    {isAdmin ? (adminRole || 'Administrator') : 'Teacher'}
                   </Text>
                   {isAdmin && (
                     <View style={styles.adminBadge}>
@@ -504,7 +590,18 @@ const MainTabs = ({ navigation }) => {
                   onPress={() => {
                     try {
                       setModalVisible(false);
-                      navigation.navigate('AdminPanel');
+                      // Redirect School Director to Navigator or DirectorDashboard
+                      if (userInfo?.role === "School Director") {
+                        if (navigation.canGoBack && navigation.navigate) {
+                          navigation.navigate('Navigator');
+                        } else {
+                          navigation.navigate('DirectorDashboard');
+                        }
+                      } else if (userInfo?.role === "DeanAcademic") {
+                        navigation.navigate('academicpanel');
+                      } else {
+                        navigation.navigate(getAdminPanelRoute());
+                      }
                     } catch (error) {
                       Alert.alert('Error', 'Failed to open admin panel');
                     }
@@ -517,7 +614,15 @@ const MainTabs = ({ navigation }) => {
                     color="#ef4444"
                     style={styles.menuIcon}
                   />
-                  <Text style={styles.menuText}>Admin Panel</Text>
+                  <Text style={styles.menuText}>
+                    {
+                      userInfo?.role === "School Director"
+                        ? "Director Panel"
+                        : userInfo?.role === "DeanAcademic"
+                          ? "Academic Panel"
+                          : (adminRole ? `${adminRole} Panel` : 'Admin Panel')
+                    }
+                  </Text>
                 </TouchableOpacity>
               )}
 
@@ -662,6 +767,8 @@ const TeacherTabs = () => {
       <Stack.Screen name="ChatScreen" component={ChatScreen} />
       <Stack.Screen name="MyTerm" component={MyTerm} />
       <Stack.Screen name="AdminPanel" component={AdminPanel} />
+      <Stack.Screen name="Transport" component={TransportDashboard} />
+      <Stack.Screen name="eventsmngr" component={AdminPanel} />
       <Stack.Screen name="CalendarManagement" component={CalendarManagement} />
       <Stack.Screen name="TermEventsManagement" component={TermEventsManagement} />
       <Stack.Screen name="ScheduleManagement" component={ScheduleManagement} />
@@ -671,6 +778,10 @@ const TeacherTabs = () => {
       <Stack.Screen name="AdminReports" component={AdminReports} />
       {/* --- Add Timetable Route --- */}
       <Stack.Screen name="Timetable" component={Timetable} />
+      {/* --- Add Director Dashboard Route --- */}
+      <Stack.Screen name="Navigator" component={require('../Director/Navigator').default} />
+      <Stack.Screen name="DirectorDashboard" component={require('../Director/DirectorDashboard').default} />
+      <Stack.Screen name="academicpanel" component={require('../eventsmngr/academicpanel').default} />
     </Stack.Navigator>
   );
 };

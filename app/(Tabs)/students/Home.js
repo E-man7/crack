@@ -721,12 +721,22 @@ const Home = ({ navigation }) => {
                 marginRight: 'auto',
                 paddingLeft: performanceWebPaddingLeft,
                 paddingRight: performanceWebPaddingRight,
-                boxSizing: 'border-box'
+                boxSizing: 'border-box',
+                overflow: 'visible', // ensure container doesn't clip chart
               }
             ]}>
               <View style={[
                 styles.performanceCard,
-                { alignItems: 'flex-start', textAlign: 'left', width: '100%', maxWidth: '100%', minWidth: 320, marginHorizontal: 0, padding: 30 }
+                { 
+                  alignItems: 'flex-start', 
+                  textAlign: 'left', 
+                  width: '100%', 
+                  maxWidth: '100%', 
+                  minWidth: 320, 
+                  marginHorizontal: 0, 
+                  padding: 30,
+                  overflow: 'visible', // allow chart to overflow horizontally
+                }
               ]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                   <Text style={[styles.performanceText, { textAlign: 'left', alignSelf: 'flex-start', marginRight: 8 }]}
@@ -735,8 +745,13 @@ const Home = ({ navigation }) => {
                   </Text>
                   <Icon name="insights" size={22} color="#fff" />
                 </View>
-                {/* Make chart horizontally scrollable */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {/* Horizontally scrollable chart for web, max width 100% */}
+                <ScrollView 
+                  horizontal 
+                  showsHorizontalScrollIndicator={true}
+                  style={{ width: '100%', maxWidth: '100%', overflow: 'auto' }}
+                  contentContainerStyle={{ minWidth: performanceWebChartWidth, maxWidth: '100%' }}
+                >
                   <PerformanceChart
                     data={barData}
                     chartWidth={performanceWebChartWidth}
@@ -793,21 +808,15 @@ const Home = ({ navigation }) => {
             styles.combinedCard,
             Platform.OS === 'web'
               ? {
+                  paddingHorizontal: '5%',
                   width: '100%',
-                  maxWidth: 1100,
-                  minWidth: 320,
-                  marginLeft: 60, // leave a gap on the left side
-                  marginRight: 'auto',
-                  paddingLeft: 40,
-                  paddingRight: 0,
-                  boxSizing: 'border-box'
+                  alignSelf: 'center',
                 }
               : { 
                   width: cardWidth, 
                   alignSelf: 'center', 
                   minWidth: minCardWidth, 
                   maxWidth: maxCardWidth,
-                  // Add padding for small screens to avoid overflow
                   paddingHorizontal: 0,
                 }
           ]}>
@@ -914,14 +923,9 @@ const Home = ({ navigation }) => {
             styles.notificationCard,
             Platform.OS === 'web'
               ? {
+                  paddingHorizontal: '5%',
                   width: '100%',
-                  maxWidth: 1100,
-                  minWidth: 320,
-                  marginLeft: 60, // leave a gap on the left side
-                  marginRight: 'auto',
-                  paddingLeft: 40,
-                  paddingRight: 0,
-                  boxSizing: 'border-box'
+                  alignSelf: 'center',
                 }
               : { width: cardWidth, alignSelf: 'center', minWidth: minCardWidth, maxWidth: maxCardWidth }
           ]}>

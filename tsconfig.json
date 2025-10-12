@@ -18,7 +18,7 @@
     "app/(Tabs)/**/*.js",
     "cypress",
     "cypress.config.ts"
-  ],
+, "app/(Tabs)/Director/DirectorDashboard.jsx"  ],
   "exclude": [
     "node_modules",
     "babel.config.js",

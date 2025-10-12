@@ -114,13 +114,53 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
     }
   }, [selectedTerm]);
 
+  // Robust school_id fetch
+  const getSchoolId = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    let teacher;
+    const tscNumber = user.user_metadata?.tsc_number;
+    if (tscNumber) {
+      const { data, error } = await supabase
+        .from('teachers')
+        .select('school_id')
+        .eq('tsc_number', tscNumber)
+        .maybeSingle();
+      if (!error && data) {
+        teacher = data;
+      }
+    }
+    if (!teacher) {
+      const { data, error } = await supabase
+        .from('teachers')
+        .select('school_id')
+        .eq('uuid_id', user.id)
+        .maybeSingle();
+      if (!error && data) {
+        teacher = data;
+      }
+    }
+    return teacher?.school_id || user.user_metadata?.school_id || null;
+  };
+
   const fetchTermEvents = async () => {
     try {
       setLoading(true);
 
-      // Get current user's school_id
-      const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      const school_id = await getSchoolId();
+      if (
+        !school_id ||
+        !selectedTerm?.id ||
+        typeof school_id !== 'string' ||
+        typeof selectedTerm.id !== 'string' ||
+        school_id.length !== 36 ||
+        selectedTerm.id.length !== 36
+      ) {
+        console.error('Invalid school_id or selectedTerm.id for term events fetch');
+        setTermEvents([]);
+        setLoading(false);
+        return;
+      }
 
       // Use event_start_date for ordering and filter by school_id
       const { data, error } = await supabase

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, StatusBar, ScrollView, Modal, FlatList } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, StatusBar, ScrollView, Modal, FlatList, Alert } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useTheme } from '../../ThemeContext';
 import TermExamEvents from './TermExamEvents';
@@ -21,9 +21,49 @@ export default function MyTerm({ navigation }) {
   const loadSchoolTerms = async () => {
     try {
       setLoading(true);
-      // Get current user's school_id
+      // Get current user's details
       const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      if (!user) {
+        Alert.alert('Error', 'User not authenticated');
+        setSchoolTerms([]);
+        setSelectedTerm(null);
+        setLoading(false);
+        return;
+      }
+
+      // Try to get teacher's school_id from teachers table using tsc_number or uuid_id
+      let teacher;
+      const tscNumber = user.user_metadata?.tsc_number;
+      if (tscNumber) {
+        const { data, error } = await supabase
+          .from('teachers')
+          .select('school_id')
+          .eq('tsc_number', tscNumber)
+          .maybeSingle();
+        if (!error && data) {
+          teacher = data;
+        }
+      }
+      if (!teacher) {
+        const { data, error } = await supabase
+          .from('teachers')
+          .select('school_id')
+          .eq('uuid_id', user.id)
+          .maybeSingle();
+        if (!error && data) {
+          teacher = data;
+        }
+      }
+
+      const school_id = teacher?.school_id || user.user_metadata?.school_id;
+      if (!school_id) {
+        Alert.alert('Error', 'School ID is missing from your profile. Please contact admin.');
+        setSchoolTerms([]);
+        setSelectedTerm(null);
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase
         .from('school_calendar')
         .select('id, term_name, academic_year, opening_date, closing_date, term_color, status')
@@ -305,6 +345,38 @@ export default function MyTerm({ navigation }) {
             color={isDarkMode ? '#9ca3af' : '#6b7280'}
           />
         </TouchableOpacity>
+        {/* Display all available terms as chips below the selector */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+          {schoolTerms.map(term => (
+            <TouchableOpacity
+              key={term.id}
+              style={[
+                {
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  marginRight: 10,
+                  borderWidth: 1,
+                  borderColor: isDarkMode ? '#374151' : '#d1d5db',
+                  backgroundColor: selectedTerm?.id === term.id
+                    ? (isDarkMode ? '#0984e3' : '#037f8c')
+                    : (isDarkMode ? '#1f2937' : '#f1f5f9'),
+                }
+              ]}
+              onPress={() => setSelectedTerm(term)}
+            >
+              <Text style={{
+                fontSize: 14,
+                color: selectedTerm?.id === term.id
+                  ? '#fff'
+                  : (isDarkMode ? '#e2e8f0' : '#374151'),
+                fontWeight: selectedTerm?.id === term.id ? 'bold' : 'normal'
+              }}>
+                {term.term_name} ({term.academic_year})
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       {/* Tab Navigation */}
@@ -440,6 +512,35 @@ const SimpleCalendar = ({ isDarkMode, selectedTerm }) => {
     }
   }, [selectedTerm]);
 
+  // Robust school_id fetch
+  const getSchoolId = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    let teacher;
+    const tscNumber = user.user_metadata?.tsc_number;
+    if (tscNumber) {
+      const { data, error } = await supabase
+        .from('teachers')
+        .select('school_id')
+        .eq('tsc_number', tscNumber)
+        .maybeSingle();
+      if (!error && data) {
+        teacher = data;
+      }
+    }
+    if (!teacher) {
+      const { data, error } = await supabase
+        .from('teachers')
+        .select('school_id')
+        .eq('uuid_id', user.id)
+        .maybeSingle();
+      if (!error && data) {
+        teacher = data;
+      }
+    }
+    return teacher?.school_id || user.user_metadata?.school_id || null;
+  };
+
   const loadCalendarEvents = async () => {
     if (!selectedTerm) return;
 
@@ -456,8 +557,18 @@ const SimpleCalendar = ({ isDarkMode, selectedTerm }) => {
     try {
       console.log('Loading events for term:', selectedTerm.id);
       // Get current user's school_id
-      const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      const school_id = await getSchoolId();
+      if (
+        !school_id ||
+        !selectedTerm.id ||
+        typeof school_id !== 'string' ||
+        typeof selectedTerm.id !== 'string' ||
+        school_id.length !== 36 ||
+        selectedTerm.id.length !== 36
+      ) {
+        console.error('Invalid school_id or selectedTerm.id for term events fetch');
+        return;
+      }
       // Load term events
       const { data: termEventsData, error: termError } = await supabase
         .from('term_events')
@@ -467,9 +578,9 @@ const SimpleCalendar = ({ isDarkMode, selectedTerm }) => {
 
       // Load exam events
       const { data: examEventsData, error: examError } = await supabase
-        .from('term_exams')
+        .from('exam_events')
         .select('*')
-        .eq('school_calendar_id', selectedTerm.id)
+        .eq('calendar_id', selectedTerm.id)
         .eq('school_id', school_id);
 
       if (termError) {

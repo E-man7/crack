@@ -395,6 +395,21 @@ const dynamicStyles = {
   // Add any other keys you use in your JSX
 };
 
+// Helper: Convert period number to start/end times
+const getPeriodTime = (period) => {
+  const schedule = {
+    1: { start: '08:00', end: '08:40' },
+    2: { start: '08:45', end: '09:25' },
+    3: { start: '09:30', end: '10:10' },
+    4: { start: '10:30', end: '11:10' },
+    5: { start: '11:15', end: '11:55' },
+    6: { start: '12:00', end: '12:40' },
+    7: { start: '14:00', end: '14:40' },
+    8: { start: '14:45', end: '15:25' },
+  };
+  return schedule[period] || { start: '08:00', end: '09:00' };
+};
+
 const ProfileScreen = () => {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
@@ -724,7 +739,7 @@ const ProfileScreen = () => {
         setLoading(true);
         const { data, error } = await supabase
           .from('teachers')
-          .select('name, tsc_number, class_teacher, is_admin, school_id')
+          .select('name, tsc_number, class_teacher, school_id')
           .eq('tsc_number', tscNumber)
           .single();
 
@@ -736,7 +751,13 @@ const ProfileScreen = () => {
           // Only set teacher if school_id matches user's schoolId
           if (data.school_id === userSchoolId) {
             setTeacher(data);
-            setIsAdmin(data.is_admin || false);
+            // Check admin_roles for admin status
+            const { data: adminRoleData, error: adminRoleError } = await supabase
+              .from('admin_roles')
+              .select('id')
+              .eq('teacher_tsc_number', tscNumber)
+              .maybeSingle();
+            setIsAdmin(!!adminRoleData);
           } else {
             setTeacher(null);
             setIsAdmin(false);
@@ -761,36 +782,78 @@ const ProfileScreen = () => {
     }
   }, [tscNumber, userType, userSchoolId]);
 
-  // Fetch lesson schedule, only display if school_id matches user's school_id
+  // Replace the existing lesson schedule fetch useEffect with this:
   useEffect(() => {
     const fetchLessonSchedule = async () => {
       try {
         setScheduleLoading(true);
-        const { data: schedules, error: schedulesError } = await supabase
-          .from('lesson_schedule')
-          .select('day, start_time, end_time, subject, lesson_type, stream, grade, lesson_order, tsc_number, school_id')
-          .order('day', { ascending: true })
-          .order('lesson_order', { ascending: true });
-
-        if (schedulesError && schedulesError.code !== 'OFFLINE_NO_CACHE') {
-          throw schedulesError;
-        }
-        
-        if (schedules && Array.isArray(schedules)) {
-          // Only show lessons for user's school
-          let filteredSchedules = schedules;
-          if (userSchoolId) {
-            filteredSchedules = filterBySchoolId(schedules, userSchoolId);
-          }
-          setLessonSchedule(filteredSchedules);
-          setScheduleError(null);
-        } else if (schedulesError?.code === 'OFFLINE_NO_CACHE') {
-          setScheduleError('Schedule not available offline');
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) {
+          setScheduleError('User not authenticated');
           setLessonSchedule([]);
+          return;
         }
+        const tscNumber = user.user_metadata?.tsc_number;
+        if (!tscNumber) {
+          setScheduleError('TSC number not found');
+          setLessonSchedule([]);
+          return;
+        }
+
+        // Fetch teacher ID
+        const { data: teacher, error: teacherError } = await supabase
+          .from('teachers')
+          .select('id, school_id')
+          .eq('tsc_number', tscNumber)
+          .single();
+        if (teacherError || !teacher) {
+          setScheduleError('Teacher record not found');
+          setLessonSchedule([]);
+          return;
+        }
+
+        // Fetch from TIMETABLE (not lesson_schedule)
+        const { data: timetable, error: timetableError } = await supabase
+          .from('timetable')
+          .select(`
+            day,
+            period,
+            subject,
+            class_name,
+            school_id
+          `)
+          .eq('teacher_id', teacher.id)
+          .order('day', { ascending: true })
+          .order('period', { ascending: true });
+
+        if (timetableError) throw timetableError;
+
+        // Filter by user's school
+        let filtered = timetable;
+        if (userSchoolId) {
+          filtered = timetable.filter(item => item.school_id === userSchoolId);
+        }
+
+        // Map to expected lessonSchedule structure
+        const mapped = filtered.map(lesson => {
+          const time = getPeriodTime(lesson.period);
+          return {
+            day: lesson.day,
+            start_time: time.start,
+            end_time: time.end,
+            subject: lesson.subject || '—',
+            class: lesson.class_name || '—',
+            tsc_number: tscNumber,
+            school_id: lesson.school_id,
+          };
+        });
+
+        setLessonSchedule(mapped);
+        setScheduleError(null);
       } catch (error) {
-        console.error('Error fetching lesson schedule:', error);
-        setScheduleError(error.message);
+        console.error('Error fetching timetable:', error);
+        setScheduleError(error.message || 'Failed to load schedule');
+        setLessonSchedule([]);
       } finally {
         setScheduleLoading(false);
       }
@@ -1069,11 +1132,8 @@ const ProfileScreen = () => {
         <Text style={[styles.lessonSubject, isDarkMode && { color: '#FFF' }]}>{item.subject}</Text>
       </View>
       <Text style={[styles.lessonTime, isDarkMode && { color: '#FFF' }]}>{item.start_time} - {item.end_time}</Text>
-      {item.stream ? (
-        <Text style={[styles.lessonStream, isDarkMode && { color: '#FFF' }]}>Stream: {item.stream}</Text>
-      ) : null}
-      {item.grade ? (
-        <Text style={[styles.lessonGrade, isDarkMode && { color: '#FFF' }]}>Class: {item.grade}</Text>
+      {item.class ? (
+        <Text style={[styles.lessonStream, isDarkMode && { color: '#FFF' }]}>Class: {item.class}</Text>
       ) : null}
     </View>
   );
@@ -1480,8 +1540,8 @@ const ProfileScreen = () => {
             <View style={[styles.modalContent, dynamicStyles.modalContent]}>
               <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>Choose Profile Image</Text>
               
-              {/* HIDE: Gallery and Camera options */}
-              {/*
+              
+              {/*{/* HIDE: Gallery and Camera options */}
               <TouchableOpacity style={styles.modalOption} onPress={pickFromGallery}>
                 <Icon name="photo-library" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Choose from Gallery</Text>
@@ -1491,7 +1551,7 @@ const ProfileScreen = () => {
                 <Icon name="camera-alt" size={24} color={isDarkMode ? "#0984e3" : "#037f8c"} />
                 <Text style={[styles.modalOptionText, dynamicStyles.modalOptionText]}>Take a Photo</Text>
               </TouchableOpacity>
-              */}
+              
               
               <Text style={[styles.avatarSectionTitle, dynamicStyles.avatarSectionTitle]}>select an avatar:</Text>
               

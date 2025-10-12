@@ -18,6 +18,8 @@ const SignUp = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [schools, setSchools] = useState([]);
+  const [availableRoles, setAvailableRoles] = useState([]);
+  const [admid, setAdmid] = useState('');
   const navigation = useNavigation();
 
   // Refs for input fields
@@ -57,6 +59,31 @@ const SignUp = () => {
     fetchSchools();
   }, []);
 
+  // Fetch available roles when school is selected
+  useEffect(() => {
+    const fetchRoles = async () => {
+      if (!selectedSchool || schools.length === 0) {
+        setAvailableRoles([]);
+        setSelectedRole('');
+        return;
+      }
+
+      // Only show Parent, Teacher, Admin (no admin name/role details)
+      const roles = [
+        { label: 'Parent', value: 'parent' },
+        { label: 'Teacher', value: 'teacher' },
+        { label: 'Admin', value: 'admin' }
+      ];
+      setAvailableRoles(roles);
+
+      if (selectedRole && !roles.some(r => r.value === selectedRole)) {
+        setSelectedRole('');
+      }
+    };
+
+    fetchRoles();
+  }, [selectedSchool, schools]);
+
   // Validate Admission Number for Parents
   const validateAdmNo = async (adm_no) => {
     const { data, error } = await supabase.from('students').select('adm_no').eq('adm_no', adm_no);
@@ -89,6 +116,10 @@ const SignUp = () => {
     }
     if (selectedRole === 'parent' && !adm_no) {
       Alert.alert('Error', 'Admission Number is required for parents');
+      return;
+    }
+    if (selectedRole === 'admin' && !admid) {
+      Alert.alert('Error', 'Admin ID (admid) is required for admins');
       return;
     }
 
@@ -148,43 +179,90 @@ const SignUp = () => {
 
       // For teachers, update the teacher's uuid_id to match the new auth.users.id
       if (selectedRole === 'teacher') {
-        const { error: updateTeacherError } = await supabase
-          .from('teachers')
-          .update({ uuid_id: userId })
-          .eq('tsc_number', tsc_number)
+        // REMOVE the following block since 'uuid_id' does not exist:
+        // const { error: updateTeacherError } = await supabase
+        //   .from('teachers')
+        //   .update({ uuid_id: userId })
+        //   .eq('tsc_number', tsc_number)
+        //   .eq('school_id', schoolObj.id);
+        // if (updateTeacherError) {
+        //   console.error('Failed to link teacher record:', updateTeacherError);
+        //   Alert.alert(
+        //     'Error',
+        //     `Failed to link teacher record. Please ensure the TSC Number and School are correct, and try again.`
+        //   );
+        //   setIsSubmitting(false);
+        //   return;
+        // }
+      }
+
+      if (selectedRole === 'admin') {
+        // Find admin_roles.admid for this school and admid
+        const { data: adminRole, error: adminError } = await supabase
+          .from('admin_roles')
+          .select('admid')
+          .eq('school_id', schoolObj.id)
+          .eq('admid', admid)
+          .maybeSingle();
+
+        if (adminError || !adminRole || !adminRole.admid) {
+          Alert.alert('Error', 'No admin role found for this school and admid. Cannot create admin user.');
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Insert user details into `users` table
+        const { error: insertError } = await supabase.from('users').insert([
+          {
+            id: userId,
+            email,
+            role: 'admin',
+            school: selectedSchool,
+            admid: adminRole.admid,
+            adm_no: null,
+            tsc_number: null,
+          },
+        ]);
+
+        if (insertError) {
+          console.error('Error inserting admin user:', insertError);
+          Alert.alert('Error', 'Failed to save admin user data. Try again.');
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Optionally, update admin_roles with email (if needed)
+        await supabase
+          .from('admin_roles')
+          .update({ email })
+          .eq('admid', adminRole.admid)
           .eq('school_id', schoolObj.id);
-        if (updateTeacherError) {
-          console.error('Failed to link teacher record:', updateTeacherError);
-          Alert.alert(
-            'Error',
-            `Failed to link teacher record. Please ensure the TSC Number and School are correct, and try again.`
-          );
+      } else {
+        const { error: insertError } = await supabase.from('users').insert([
+          {
+            id: userId,
+            email,
+            role: selectedRole,
+            school: selectedSchool,
+            adm_no: selectedRole === 'parent' ? adm_no : null,
+            tsc_number: selectedRole === 'teacher' ? tsc_number : null,
+          },
+        ]);
+
+        if (insertError) {
+          console.error('Error inserting user data:', insertError);
+          Alert.alert('Error', 'Failed to save user data. Try again.');
           setIsSubmitting(false);
           return;
         }
       }
 
-      // Insert user details into `users` table
-      const { error: insertError } = await supabase.from('users').insert([
-        {
-          id: userId,
-          email,
-          role: selectedRole,
-          school: selectedSchool,
-          adm_no: selectedRole === 'parent' ? adm_no : null,
-          tsc_number: selectedRole === 'teacher' ? tsc_number : null,
-        },
-      ]);
-
-      if (insertError) {
-        console.error('Error inserting user data:', insertError);
-        Alert.alert('Error', 'Failed to save user data. Try again.');
-        setIsSubmitting(false);
-        return;
-      }
-
       Alert.alert('Success', 'Account created successfully! Check your email for verification.');
-      navigation.navigate('SignIn');
+      if (selectedRole === 'teacher') {
+        navigation.replace('TeacherTabs');
+      } else {
+        navigation.replace('Home', { userRole: selectedRole });
+      }
     } catch (error) {
       Alert.alert('Error', error.message || 'Failed to create account');
     } finally {
@@ -320,14 +398,14 @@ const SignUp = () => {
           </View>
         )}
 
-        {/* Role Picker */}
+        {/* Role Picker - Updated to show "Select Role" */}
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
             Platform.OS === 'web' && { marginLeft: 0 }
           ]}
         >
-          Teacher/Parent
+          Select Role
         </Text>
         {Platform.OS === 'web' ? (
           <select
@@ -342,10 +420,12 @@ const SignUp = () => {
               maxWidth: 320,
               display: 'block',
             }}
+            disabled={!selectedSchool}
           >
             <option value="">Select Role</option>
-            <option value="teacher">Teacher</option>
-            <option value="parent">Parent</option>
+            {availableRoles.map((role, idx) => (
+              <option key={idx} value={role.value}>{role.label}</option>
+            ))}
           </select>
         ) : (
           <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
@@ -357,12 +437,45 @@ const SignUp = () => {
               dropdownIconRippleColor="#3b82f6"
               mode="dropdown"
               testID="role-select"
+              enabled={!!selectedSchool}
             >
               <Picker.Item label="Select Role" value="" />
-              <Picker.Item label="Teacher" value="teacher" />
-              <Picker.Item label="Parent" value="parent" />
+              {availableRoles.map((role, idx) => (
+                <Picker.Item key={idx} label={role.label} value={role.value} />
+              ))}
             </Picker>
           </View>
+        )}
+
+        {/* Admin admid Input (for Admins) */}
+        {selectedRole === 'admin' && (
+          <>
+            <Text
+              style={[
+                tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+                Platform.OS === 'web' && { marginLeft: 0 }
+              ]}
+            >
+              Admin ID (admid)
+            </Text>
+            <TextInput
+              data-cy="admid-input"
+              style={[
+                tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+                Platform.OS === 'web' && {
+                  maxWidth: 320,
+                  marginBottom: 16,
+                  backgroundColor: 'rgba(255,255,255,0.85)',
+                }
+              ]}
+              placeholder="Enter Admin ID (admid)"
+              value={admid}
+              onChangeText={setAdmid}
+              placeholderTextColor="#9ca3af"
+              returnKeyType="next"
+              blurOnSubmit={false}
+            />
+          </>
         )}
 
         {/* TSC Number Input (for Teachers) */}
@@ -523,7 +636,7 @@ const SignUp = () => {
               : [tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]
           ]}
           onPress={handleSignUp}
-          disabled={isSubmitting}
+          disabled={isSubmitting || !selectedSchool}
         >
           {isSubmitting ? (
             <ActivityIndicator color="white" size="large" />
@@ -544,7 +657,15 @@ const SignUp = () => {
         ]}
       >
         Already have an account?{' '}
-        <Text onPress={() => navigation.navigate('SignIn')} style={tw`text-blue-400 font-bold`}>
+        <Text
+          onPress={() => {
+            if (Platform.OS === 'web' && typeof window.scrollTo === 'function') {
+              window.scrollTo(0, 0);
+            }
+            navigation.navigate('SignIn');
+          }}
+          style={tw`text-blue-400 font-bold`}
+        >
           Sign In
         </Text>
       </Text>

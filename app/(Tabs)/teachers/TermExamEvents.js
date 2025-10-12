@@ -121,10 +121,10 @@ export default function TermExamEvents({ isDarkMode, selectedTerm }) {
       setLoading(true);
       
       const { data, error } = await supabase
-        .from('term_exams')
+        .from('exam_events')
         .select('*')
-        .eq('school_calendar_id', selectedTerm.id)
-        .order('exam_start_date', { ascending: true });
+        .eq('calendar_id', selectedTerm.id)
+        .order('start_date', { ascending: true });
 
       if (error) {
         console.error('Error fetching exam events:', error);
@@ -192,7 +192,7 @@ export default function TermExamEvents({ isDarkMode, selectedTerm }) {
   const renderExamEvent = ({ item }) => (
     <View style={[styles.examCard, { borderLeftColor: getExamTypeColor(item.exam_type) }]}>
       <View style={styles.examHeader}>
-        <Text style={styles.examTitle}>{item.exam_type || 'Unnamed Exam'}</Text>
+        <Text style={styles.examTitle}>{item.exam_name || item.exam_type || 'Unnamed Exam'}</Text>
         <View style={styles.examType}>
           <Text style={styles.examTypeText}>{item.exam_type || 'Exam'}</Text>
         </View>
@@ -207,11 +207,11 @@ export default function TermExamEvents({ isDarkMode, selectedTerm }) {
             style={styles.examDetailIcon}
           />
           <Text style={styles.examDetailText}>
-            {formatDateRange(item.exam_start_date, item.exam_end_date)}
+            {formatDateRange(item.start_date, item.end_date)}
           </Text>
         </View>
 
-        {item.exam_description && (
+        {item.notes && (
           <View style={styles.examDetailRow}>
             <Icon
               name="file-document-outline"
@@ -219,14 +219,10 @@ export default function TermExamEvents({ isDarkMode, selectedTerm }) {
               color={isDarkMode ? '#d1d5db' : '#6b7280'}
               style={styles.examDetailIcon}
             />
-            <Text style={styles.examDetailText}>{item.exam_description}</Text>
+            <Text style={styles.examDetailText}>{item.notes}</Text>
           </View>
         )}
       </View>
-
-      {item.description && (
-        <Text style={styles.description}>{item.description}</Text>
-      )}
     </View>
   );
 
