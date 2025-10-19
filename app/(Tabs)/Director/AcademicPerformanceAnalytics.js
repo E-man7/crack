@@ -19,8 +19,7 @@ import * as Sharing from 'expo-sharing';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
-import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons'; // For graph icon
-
+import { MaterialIcons } from '@expo/vector-icons';
 const { width: screenWidth } = Dimensions.get('window');
 const cardMaxWidth = Math.min(screenWidth * 0.96, 700);
 
@@ -59,7 +58,6 @@ const AcademicPerformanceAnalytics = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-
   const [performanceData, setPerformanceData] = useState([]);
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -73,6 +71,7 @@ const AcademicPerformanceAnalytics = () => {
   const [allStudents, setAllStudents] = useState([]);
   const [schoolAvgCurrent, setSchoolAvgCurrent] = useState(0);
   const [schoolAvgPrevious, setSchoolAvgPrevious] = useState(0);
+  const [comparisonMode, setComparisonMode] = useState('class'); // NEW: unified mode
 
   const styles = StyleSheet.create({
     container: {
@@ -297,7 +296,7 @@ const AcademicPerformanceAnalytics = () => {
           fetchSchoolTerms(id),
           fetchClasses(id),
           fetchSubjects(),
-          fetchAllStudents(id), // <-- fetch all students
+          fetchAllStudents(id),
         ]);
       } catch (err) {
         console.error('Init error:', err);
@@ -358,7 +357,6 @@ const AcademicPerformanceAnalytics = () => {
 
   const fetchData = useCallback(async () => {
     if (!schoolId || !selectedFilter || !selectedTerm) return;
-
     setIsLoading(true);
     try {
       let query = supabase
@@ -382,7 +380,6 @@ const AcademicPerformanceAnalytics = () => {
 
       const { data: currentData, error } = await query;
       if (error) throw error;
-
       const validCurrentData = currentData.filter(g => g.students != null);
       if (validCurrentData.length === 0) {
         setPerformanceData([]);
@@ -420,10 +417,6 @@ const AcademicPerformanceAnalytics = () => {
     }
   }, [schoolId, filterType, selectedFilter, selectedTerm, previousTerm]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
   // School-wide progress calculation
   const fetchSchoolAverages = useCallback(async () => {
     if (!schoolId || !selectedTerm || !previousTerm) return;
@@ -459,8 +452,13 @@ const AcademicPerformanceAnalytics = () => {
   }, [schoolId, selectedTerm, previousTerm]);
 
   useEffect(() => {
-    fetchSchoolAverages();
-  }, [fetchSchoolAverages]);
+    if (schoolId && selectedFilter && selectedTerm) {
+      fetchData();
+    }
+    if (schoolId && selectedTerm && previousTerm) {
+      fetchSchoolAverages();
+    }
+  }, [schoolId, filterType, selectedFilter, selectedTerm, previousTerm]);
 
   // Memoized calculations
   const avgCurrentNumeric = useMemo(() => 
@@ -491,7 +489,6 @@ const AcademicPerformanceAnalytics = () => {
       Alert.alert('No Data', 'Nothing to export.');
       return;
     }
-
     try {
       const headers = ['Name', 'Class', 'Subject', 'Current Term', 'Previous Term'];
       const rows = performanceData.map(r =>
@@ -538,6 +535,7 @@ const AcademicPerformanceAnalytics = () => {
 
   // Student comparison calculation
   const getStudentGrades = (studentName) => {
+    if (!studentName) return { current: '—', previous: '—' }; // Add defensive check
     const student = performanceData.find(s => s.name === studentName);
     if (!student) return { current: '—', previous: '—' };
     return {
@@ -570,18 +568,24 @@ const AcademicPerformanceAnalytics = () => {
         }}>
           {error}
         </Text>
-        <TouchableOpacity 
-          style={{ 
-            marginTop: 20, 
-            backgroundColor: '#1976d2', 
-            paddingHorizontal: 24, 
-            paddingVertical: 10, 
-            borderRadius: 8 
-          }}
-          onPress={() => window.location.reload()}
-        >
-          <Text style={{ color: '#fff', fontWeight: '600' }}>Retry</Text>
-        </TouchableOpacity>
+        {Platform.OS === 'web' ? (
+          <TouchableOpacity 
+            style={{ 
+              marginTop: 20, 
+              backgroundColor: '#1976d2', 
+              paddingHorizontal: 24, 
+              paddingVertical: 10, 
+              borderRadius: 8 
+            }}
+            onPress={() => window.location.reload()}
+          >
+            <Text style={{ color: '#fff', fontWeight: '600' }}>Retry</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={{ marginTop: 12, color: '#CBD5E1', textAlign: 'center' }}>
+            Please restart the app to try again.
+          </Text>
+        )}
       </SafeAreaView>
     );
   }
@@ -591,13 +595,12 @@ const AcademicPerformanceAnalytics = () => {
     const getGradeColor = (g) => {
       if (!g || g === '—') return '#6c757d';
       const num = gradeToNumeric(g);
-      if (num >= 80) return '#4CAF50';    // A, A-
-      if (num >= 70) return '#8BC34A';    // B+, B, B-
-      if (num >= 60) return '#FFC107';    // C+, C, C-
-      if (num >= 50) return '#FF9800';    // D+, D
-      return '#F44336';                   // D-, E, F
+      if (num >= 80) return '#4CAF50';
+      if (num >= 70) return '#8BC34A';
+      if (num >= 60) return '#FFC107';
+      if (num >= 50) return '#FF9800';
+      return '#F44336';
     };
-
     return (
       <View style={[styles.gradeBadge, { 
         width: size, 
@@ -665,112 +668,93 @@ const AcademicPerformanceAnalytics = () => {
           </Text>
         </View>
 
-        {/* Class Comparison Section */}
+        {/* 🔁 Unified Comparison & Filters Card */}
         <View style={styles.card}>
-          <Text style={styles.subheading}>Compare Classes</Text>
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareClassA}
-                style={styles.picker}
-                onValueChange={setCompareClassA}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Class A" value="" />
-                {classes.map(cls => (
-                  <Picker.Item key={cls} label={cls} value={cls} />
-                ))}
-              </Picker>
-            </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareClassB}
-                style={styles.picker}
-                onValueChange={setCompareClassB}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Class B" value="" />
-                {classes.map(cls => (
-                  <Picker.Item key={cls} label={cls} value={cls} />
-                ))}
-              </Picker>
-            </View>
-          </View>
-          {(compareClassA && compareClassB) && (
-            <View style={{ flexDirection: 'row', marginTop: 16 }}>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassA}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'current'))} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'previous'))} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassB}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'current'))} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'previous'))} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-            </View>
-          )}
-        </View>
+          <Text style={styles.subheading}>Comparison & Filters</Text>
 
-        {/* Student Comparison Section */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>Compare Students</Text>
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareStudentA}
-                style={styles.picker}
-                onValueChange={setCompareStudentA}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Student A" value="" />
-                {allStudents.map(stu => (
-                  <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
-                ))}
-              </Picker>
-            </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareStudentB}
-                style={styles.picker}
-                onValueChange={setCompareStudentB}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Student B" value="" />
-                {allStudents.map(stu => (
-                  <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
-                ))}
-              </Picker>
-            </View>
+          {/* Comparison Mode */}
+          <Text style={styles.label}>Compare By</Text>
+          <View style={styles.pickerWrapper}>
+            <Picker
+              selectedValue={comparisonMode}
+              style={styles.picker}
+              onValueChange={setComparisonMode}
+              dropdownIconColor="#1976d2"
+            >
+              <Picker.Item label="Class" value="class" />
+              <Picker.Item label="Student" value="student" />
+            </Picker>
           </View>
-          {(compareStudentA && compareStudentB) && (
-            <View style={{ flexDirection: 'row', marginTop: 16 }}>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentA}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentA).current} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentA).previous} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentB}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentB).current} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentB).previous} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-            </View>
-          )}
-        </View>
 
-        {/* Filters Card */}
-        <View style={styles.card}>
+          {/* Dynamic Comparison Pickers */}
+          {comparisonMode === 'class' ? (
+            <>
+              <Text style={styles.label}>Select Classes to Compare</Text>
+              <View style={styles.pickerContainer}>
+                <View style={styles.pickerWrapper}>
+                  <Picker
+                    selectedValue={compareClassA}
+                    style={styles.picker}
+                    onValueChange={setCompareClassA}
+                    dropdownIconColor="#1976d2"
+                  >
+                    <Picker.Item label="Class A" value="" />
+                    {classes.map(cls => (
+                      <Picker.Item key={cls} label={cls} value={cls} />
+                    ))}
+                  </Picker>
+                </View>
+                <View style={styles.pickerWrapper}>
+                  <Picker
+                    selectedValue={compareClassB}
+                    style={styles.picker}
+                    onValueChange={setCompareClassB}
+                    dropdownIconColor="#1976d2"
+                  >
+                    <Picker.Item label="Class B" value="" />
+                    {classes.map(cls => (
+                      <Picker.Item key={cls} label={cls} value={cls} />
+                    ))}
+                  </Picker>
+                </View>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>Select Students to Compare</Text>
+              <View style={styles.pickerContainer}>
+                <View style={styles.pickerWrapper}>
+                  <Picker
+                    selectedValue={compareStudentA}
+                    style={styles.picker}
+                    onValueChange={setCompareStudentA}
+                    dropdownIconColor="#1976d2"
+                  >
+                    <Picker.Item label="Student A" value="" />
+                    {allStudents.map(stu => (
+                      <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
+                    ))}
+                  </Picker>
+                </View>
+                <View style={styles.pickerWrapper}>
+                  <Picker
+                    selectedValue={compareStudentB}
+                    style={styles.picker}
+                    onValueChange={setCompareStudentB}
+                    dropdownIconColor="#1976d2"
+                  >
+                    <Picker.Item label="Student B" value="" />
+                    {allStudents.map(stu => (
+                      <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
+                    ))}
+                  </Picker>
+                </View>
+              </View>
+            </>
+          )}
+
+          {/* Data Scope (for main table) */}
           <Text style={styles.label}>Analysis Scope</Text>
-          
           <View style={styles.searchContainer}>
             <MaterialIcons name="search" size={22} color="#1976d2" style={styles.searchIcon} />
             <TextInput
@@ -781,7 +765,6 @@ const AcademicPerformanceAnalytics = () => {
               onChangeText={setSearchQuery}
             />
           </View>
-          
           <View style={styles.pickerContainer}>
             <View style={styles.pickerWrapper}>
               <Picker
@@ -817,6 +800,7 @@ const AcademicPerformanceAnalytics = () => {
             </View>
           </View>
 
+          {/* Term Comparison (shared) */}
           <Text style={styles.label}>Term Comparison</Text>
           <View style={styles.pickerContainer}>
             <View style={styles.pickerWrapper}>
@@ -863,13 +847,11 @@ const AcademicPerformanceAnalytics = () => {
           <Text style={styles.subheading}>
             Performance Comparison: {selectedTerm} vs {previousTerm}
           </Text>
-          
           <View style={[styles.row, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9' }]}>
             <Text style={[styles.cell, styles.cellHeader]}>Student</Text>
             <Text style={[styles.cell, styles.cellHeader]}>Current</Text>
             <Text style={[styles.cell, styles.cellHeader]}>Previous</Text>
           </View>
-          
           {performanceData.length > 0 ? (
             performanceData.map((row, idx) => (
               <View key={row.name + idx} style={styles.studentRow}>
@@ -893,7 +875,6 @@ const AcademicPerformanceAnalytics = () => {
               </Text>
             </View>
           )}
-          
           <View style={styles.avgRow}>
             <Text style={styles.avgText}>Avg Current: {avgCurrentGrade}</Text>
             <Text style={styles.avgText}>Avg Previous: {avgPreviousGrade}</Text>
@@ -917,7 +898,6 @@ const AcademicPerformanceAnalytics = () => {
               No top performers found
             </Text>
           )}
-
           <Text style={[styles.subheading, { marginTop: 24 }]}>Students Needing Support</Text>
           {getStrugglingStudents(performanceData).length > 0 ? (
             getStrugglingStudents(performanceData).map((s, idx) => (
@@ -935,319 +915,44 @@ const AcademicPerformanceAnalytics = () => {
           )}
         </View>
 
-        {/* School-wide Progress Comparison */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>
-            School Progress Comparison
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 80, marginBottom: 12 }}>
+        {/* Dynamic Comparison Results - Add safety checks */}
+        {comparisonMode === 'class' && (compareClassA && compareClassB && performanceData.length > 0) && (
+          <View style={{ flexDirection: 'row', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: isDarkMode ? '#334155' : '#E2E8F0' }}>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={{ fontWeight: '600', marginBottom: 4 }}>Current</Text>
-              <View style={{
-                width: 40,
-                height: Math.max(10, schoolAvgCurrent / 100 * 60),
-                backgroundColor: '#1976d2',
-                borderRadius: 8,
-                justifyContent: 'flex-end',
-                alignItems: 'center',
-              }}>
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>{numericToGrade(schoolAvgCurrent)}</Text>
-              </View>
-              <Text style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>{selectedTerm}</Text>
+              <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassA}</Text>
+              <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'current'))} size={36} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
+              <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'previous'))} size={32} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
             </View>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={{ fontWeight: '600', marginBottom: 4 }}>Previous</Text>
-              <View style={{
-                width: 40,
-                height: Math.max(10, schoolAvgPrevious / 100 * 60),
-                backgroundColor: '#8BC34A',
-                borderRadius: 8,
-                justifyContent: 'flex-end',
-                alignItems: 'center',
-              }}>
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>{numericToGrade(schoolAvgPrevious)}</Text>
-              </View>
-              <Text style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>{previousTerm}</Text>
+              <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassB}</Text>
+              <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'current'))} size={36} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
+              <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'previous'))} size={32} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
             </View>
           </View>
-          <Text style={{ textAlign: 'center', color: '#1976d2', fontWeight: '600', marginTop: 8 }}>
-            {schoolAvgCurrent > schoolAvgPrevious
-              ? 'School average improved'
-              : schoolAvgCurrent < schoolAvgPrevious
-                ? 'School average declined'
-                : 'No change in school average'}
-          </Text>
-        </View>
+        )}
 
-        {/* Class Comparison Section */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>Compare Classes</Text>
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareClassA}
-                style={styles.picker}
-                onValueChange={setCompareClassA}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Class A" value="" />
-                {classes.map(cls => (
-                  <Picker.Item key={cls} label={cls} value={cls} />
-                ))}
-              </Picker>
+        {comparisonMode === 'student' && (compareStudentA && compareStudentB && performanceData.length > 0) && (
+          <View style={{ flexDirection: 'row', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: isDarkMode ? '#334155' : '#E2E8F0' }}>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentA}</Text>
+              <GradeBadge grade={getStudentGrades(compareStudentA).current} size={36} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
+              <GradeBadge grade={getStudentGrades(compareStudentA).previous} size={32} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
             </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareClassB}
-                style={styles.picker}
-                onValueChange={setCompareClassB}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Class B" value="" />
-                {classes.map(cls => (
-                  <Picker.Item key={cls} label={cls} value={cls} />
-                ))}
-              </Picker>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentB}</Text>
+              <GradeBadge grade={getStudentGrades(compareStudentB).current} size={36} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
+              <GradeBadge grade={getStudentGrades(compareStudentB).previous} size={32} />
+              <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
             </View>
           </View>
-          {(compareClassA && compareClassB) && (
-            <View style={{ flexDirection: 'row', marginTop: 16 }}>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassA}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'current'))} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassA, 'previous'))} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareClassB}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'current'))} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={numericToGrade(getClassAverage(compareClassB, 'previous'))} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Student Comparison Section */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>Compare Students</Text>
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareStudentA}
-                style={styles.picker}
-                onValueChange={setCompareStudentA}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Student A" value="" />
-                {allStudents.map(stu => (
-                  <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
-                ))}
-              </Picker>
-            </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={compareStudentB}
-                style={styles.picker}
-                onValueChange={setCompareStudentB}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Select Student B" value="" />
-                {allStudents.map(stu => (
-                  <Picker.Item key={stu.adm_no} label={stu.name} value={stu.name} />
-                ))}
-              </Picker>
-            </View>
-          </View>
-          {(compareStudentA && compareStudentB) && (
-            <View style={{ flexDirection: 'row', marginTop: 16 }}>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentA}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentA).current} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentA).previous} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '600', marginBottom: 4 }}>{compareStudentB}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentB).current} size={36} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Current: {selectedTerm}</Text>
-                <GradeBadge grade={getStudentGrades(compareStudentB).previous} size={32} />
-                <Text style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>Previous: {previousTerm}</Text>
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Filters Card */}
-        <View style={styles.card}>
-          <Text style={styles.label}>Analysis Scope</Text>
-          
-          <View style={styles.searchContainer}>
-            <MaterialIcons name="search" size={22} color="#1976d2" style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder={filterType === 'class' ? "Search class..." : "Search subject..."}
-              placeholderTextColor={isDarkMode ? '#94A3B8' : '#94A3B8'}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-          
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={filterType}
-                style={styles.picker}
-                onValueChange={(v) => {
-                  setFilterType(v);
-                  setSearchQuery('');
-                  const opts = v === 'class' ? classes : subjects;
-                  setSelectedFilter(opts[0] || '');
-                }}
-                dropdownIconColor="#1976d2"
-              >
-                <Picker.Item label="Class" value="class" />
-                <Picker.Item label="Subject" value="subject" />
-              </Picker>
-            </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={selectedFilter}
-                style={styles.picker}
-                onValueChange={setSelectedFilter}
-                dropdownIconColor="#1976d2"
-              >
-                {filteredOptions.length > 0 ? (
-                  filteredOptions.map(opt => (
-                    <Picker.Item key={opt} label={opt} value={opt} />
-                  ))
-                ) : (
-                  <Picker.Item label="No results" value="" />
-                )}
-              </Picker>
-            </View>
-          </View>
-
-          <Text style={styles.label}>Term Comparison</Text>
-          <View style={styles.pickerContainer}>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={selectedTerm}
-                style={styles.picker}
-                onValueChange={setSelectedTerm}
-                dropdownIconColor="#1976d2"
-              >
-                {schoolTerms.map(term => (
-                  <Picker.Item key={term} label={term} value={term} />
-                ))}
-              </Picker>
-            </View>
-            <View style={styles.pickerWrapper}>
-              <Picker
-                selectedValue={previousTerm}
-                style={styles.picker}
-                onValueChange={setPreviousTerm}
-                dropdownIconColor="#1976d2"
-              >
-                {schoolTerms.map(term => (
-                  <Picker.Item key={term} label={`Prev: ${term}`} value={term} />
-                ))}
-              </Picker>
-            </View>
-          </View>
-        </View>
-
-        {/* Export Buttons */}
-        <View style={styles.buttonRow}>
-          <TouchableOpacity style={styles.exportButton} onPress={() => exportData('excel')}>
-            <MaterialIcons name="table-chart" size={20} color="#fff" />
-            <Text style={styles.exportButtonText}>Export Excel</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.exportButton} onPress={() => exportData('pdf')}>
-            <MaterialIcons name="picture-as-pdf" size={20} color="#fff" />
-            <Text style={styles.exportButtonText}>Export PDF</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Performance Table */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>
-            Performance Comparison: {selectedTerm} vs {previousTerm}
-          </Text>
-          
-          <View style={[styles.row, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9' }]}>
-            <Text style={[styles.cell, styles.cellHeader]}>Student</Text>
-            <Text style={[styles.cell, styles.cellHeader]}>Current</Text>
-            <Text style={[styles.cell, styles.cellHeader]}>Previous</Text>
-          </View>
-          
-          {performanceData.length > 0 ? (
-            performanceData.map((row, idx) => (
-              <View key={row.name + idx} style={styles.studentRow}>
-                <View style={styles.studentInfo}>
-                  <Text style={styles.studentName}>{row.name}</Text>
-                  <Text style={styles.studentClass}>{row.class} • {row.subject}</Text>
-                </View>
-                <View style={styles.gradeColumn}>
-                  <GradeBadge grade={row.currentTermGrade} size={36} />
-                </View>
-                <View style={styles.gradeColumn}>
-                  <GradeBadge grade={row.previousTermGrade} size={36} />
-                </View>
-              </View>
-            ))
-          ) : (
-            <View style={styles.noDataContainer}>
-              <MaterialIcons name="analytics" size={48} color={isDarkMode ? '#475569' : '#94A3B8'} />
-              <Text style={styles.noDataText}>
-                No performance data available for the selected filters
-              </Text>
-            </View>
-          )}
-          
-          <View style={styles.avgRow}>
-            <Text style={styles.avgText}>Avg Current: {avgCurrentGrade}</Text>
-            <Text style={styles.avgText}>Avg Previous: {avgPreviousGrade}</Text>
-          </View>
-        </View>
-
-        {/* Top & Struggling Students */}
-        <View style={styles.card}>
-          <Text style={styles.subheading}>Top Performers</Text>
-          {getTopStudents(performanceData).length > 0 ? (
-            getTopStudents(performanceData).map((s, idx) => (
-              <View key={s.name + idx} style={styles.row}>
-                <Text style={[styles.cell, { flex: 2 }]}>{s.name}</Text>
-                <View style={styles.gradeColumn}>
-                  <GradeBadge grade={s.currentTermGrade} size={32} />
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text style={[styles.listItem, { fontStyle: 'italic', paddingLeft: 0 }]}>
-              No top performers found
-            </Text>
-          )}
-
-          <Text style={[styles.subheading, { marginTop: 24 }]}>Students Needing Support</Text>
-          {getStrugglingStudents(performanceData).length > 0 ? (
-            getStrugglingStudents(performanceData).map((s, idx) => (
-              <View key={s.name + idx} style={styles.row}>
-                <Text style={[styles.cell, { flex: 2 }]}>{s.name}</Text>
-                <View style={styles.gradeColumn}>
-                  <GradeBadge grade={s.currentTermGrade} size={32} />
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text style={[styles.listItem, { fontStyle: 'italic', paddingLeft: 0 }]}>
-              All students are meeting expectations
-            </Text>
-          )}
-        </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

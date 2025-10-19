@@ -1,94 +1,276 @@
-import React, { useState } from "react";
-import { View, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useState, useEffect } from "react";
+import { View, TouchableOpacity, StyleSheet, StatusBar, Modal, Text, Alert, Platform } from "react-native";
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
+import { useTheme } from '../../ThemeContext';
+import supabase from '../../supabase';
 import DashboardOverview from "./DirectorDashboard";
 import AcademicPerformanceAnalytics from "./AcademicPerformanceAnalytics";
 import StaffManagement from "./StaffManagement";
 import FinancialOversight from "./FinancialOversight";
 import RealTimeGPSMonitoring from "./RealTimeGPSMonitoring";
-// import PermissionsAndSettings from "./PermissionsAndSettings"; // Uncomment if file exists
 
-const tabs = [
-  { key: "dashboard", icon: "home-outline", iconActive: "home", component: <DashboardOverview /> },
-  { key: "performance", icon: "chart-bar", iconActive: "chart-bar", component: <AcademicPerformanceAnalytics /> },
-  { key: "staff", icon: "account-group-outline", iconActive: "account-group", component: <StaffManagement /> },
-  { key: "finance", icon: "wallet-outline", iconActive: "wallet", component: <FinancialOversight /> },
-  { key: "gps", icon: "map-marker-outline", iconActive: "map-marker", component: <RealTimeGPSMonitoring /> },
-  // { key: "settings", label: "Permissions & Settings", component: <PermissionsAndSettings /> },
-];
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 0,
-    backgroundColor: "#f8f9fa",
-  },
-  content: {
-    flex: 1,
-    padding: 12,
-  },
-  tabBar: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    height: 60,
-    backgroundColor: "#fff",
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
-    paddingBottom: 4,
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
-  },
-  tabButtonActive: {
-    borderTopWidth: 3,
-    borderTopColor: "#1976d2",
-    backgroundColor: "#e3f2fd",
-  },
-  tabIcon: {
-    fontSize: 28,
-    color: "#333",
-  },
-  tabIconActive: {
-    color: "#1976d2",
-  },
-});
+const Tab = createBottomTabNavigator();
 
 const Navigator: React.FC = () => {
-  const [activeTab, setActiveTab] = useState(tabs[0].key);
+  const { isDarkMode, toggleTheme } = useTheme();
+  const [modalVisible, setModalVisible] = useState(false);
+  const [userInfo, setUserInfo] = useState(null);
+  const [currentTab, setCurrentTab] = useState('Dashboard');
 
-  const currentTab = tabs.find(tab => tab.key === activeTab);
+  useEffect(() => {
+    checkUserInfo();
+  }, []);
+
+  const checkUserInfo = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const tscNumber = user.user_metadata?.tsc_number;
+        if (tscNumber) {
+          const { data: teacherData } = await supabase
+            .from('teachers')
+            .select('*')
+            .eq('tsc_number', tscNumber)
+            .maybeSingle();
+          
+          if (teacherData) {
+            setUserInfo(teacherData);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error checking user info:', error);
+    }
+  };
+
+  const handleLogout = async () => {
+    Alert.alert(
+      'Sign Out',
+      'Are you sure you want to sign out?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Sign Out', 
+          style: 'destructive',
+          onPress: async () => {
+            await supabase.auth.signOut();
+            if (Platform.OS === 'web') {
+              window.location.href = '/';
+            }
+          }
+        },
+      ]
+    );
+  };
+
+  const styles = StyleSheet.create({
+    hamburger: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      zIndex: 100,
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      borderRadius: 20,
+      padding: 8,
+      elevation: 5,
+      borderWidth: isDarkMode ? 1 : 0,
+      borderColor: isDarkMode ? '#444' : 'transparent',
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: isDarkMode ? 'rgba(24,26,32,0.8)' : 'rgba(0,0,0,0.5)',
+      justifyContent: 'flex-start',
+      alignItems: 'flex-end',
+    },
+    modalContent: {
+      marginTop: (StatusBar.currentHeight || 0) + 20,
+      marginRight: 20,
+      backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      borderRadius: 15,
+      padding: 0,
+      elevation: 10,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.3,
+      shadowRadius: 10,
+      borderWidth: isDarkMode ? 1 : 0,
+      borderColor: isDarkMode ? '#444' : 'transparent',
+      minWidth: 200,
+    },
+    modalHeader: {
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: isDarkMode ? '#333' : '#e2e8f0',
+      alignItems: 'center',
+    },
+    userName: {
+      fontSize: 16,
+      fontWeight: 'bold',
+      color: isDarkMode ? '#ffffff' : '#1e293b',
+      marginBottom: 4,
+    },
+    userRole: {
+      fontSize: 12,
+      color: isDarkMode ? '#94a3b8' : '#64748b',
+      backgroundColor: isDarkMode ? '#374151' : '#f1f5f9',
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 10,
+    },
+    menuSection: {
+      padding: 8,
+    },
+    menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 12,
+      borderRadius: 8,
+      marginVertical: 2,
+    },
+    menuIcon: {
+      marginRight: 12,
+      width: 24,
+    },
+    menuText: {
+      fontSize: 14,
+      color: isDarkMode ? '#ffffff' : '#1e293b',
+      fontWeight: '500',
+    },
+    divider: {
+      height: 1,
+      backgroundColor: isDarkMode ? '#333' : '#e2e8f0',
+      marginVertical: 4,
+    },
+  });
 
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        {currentTab?.component}
-      </View>
-      <View style={styles.tabBar}>
-        {tabs.map(tab => (
-          <TouchableOpacity
-            key={tab.key}
-            onPress={() => setActiveTab(tab.key)}
-            style={[
-              styles.tabButton,
-              activeTab === tab.key && styles.tabButtonActive
-            ]}
-            activeOpacity={0.8}
-          >
-            <Icon
-              name={activeTab === tab.key ? tab.iconActive : tab.icon}
-              style={[
-                styles.tabIcon,
-                activeTab === tab.key && styles.tabIconActive
-              ]}
-            />
+    <>
+      <StatusBar
+        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+        backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
+      />
+
+      {/* Floating Hamburger Menu - Only show on Dashboard tab */}
+      {currentTab === 'Dashboard' && (
+        <View style={styles.hamburger}>
+          <TouchableOpacity onPress={() => setModalVisible(true)}>
+            <Icon name="menu" size={28} color={isDarkMode ? "#1976d2" : "#1976d2"} />
           </TouchableOpacity>
-        ))}
-      </View>
-    </View>
+        </View>
+      )}
+
+      {/* Settings Modal */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1}
+          onPress={() => setModalVisible(false)}
+        >
+          <View style={styles.modalContent}>
+            {/* User Info Header */}
+            <View style={styles.modalHeader}>
+              <View style={{ alignItems: 'center' }}>
+                <Icon
+                  name="account-circle"
+                  size={48}
+                  color={isDarkMode ? "#1976d2" : "#1976d2"}
+                  style={{ marginBottom: 8 }}
+                />
+                <Text style={styles.userName}>
+                  {userInfo?.name || 'Director'}
+                </Text>
+                <Text style={styles.userRole}>
+                  School Director
+                </Text>
+              </View>
+            </View>
+
+            {/* Menu Items */}
+            <View style={styles.menuSection}>
+              {/* Theme Toggle */}
+              <TouchableOpacity 
+                style={styles.menuItem}
+                onPress={() => {
+                  toggleTheme();
+                  setModalVisible(false);
+                }}
+                activeOpacity={0.7}
+              >
+                <Icon
+                  name={isDarkMode ? "weather-sunny" : "weather-night"}
+                  size={20}
+                  color={isDarkMode ? "#f59e0b" : "#6366f1"}
+                  style={styles.menuIcon}
+                />
+                <Text style={styles.menuText}>
+                  {isDarkMode ? 'Light Mode' : 'Dark Mode'}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.divider} />
+
+              {/* Logout */}
+              <TouchableOpacity 
+                style={styles.menuItem}
+                onPress={handleLogout}
+                activeOpacity={0.7}
+              >
+                <Icon
+                  name="logout"
+                  size={20}
+                  color="#ef4444"
+                  style={styles.menuIcon}
+                />
+                <Text style={styles.menuText}>Sign Out</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      <Tab.Navigator
+        screenOptions={({ route }) => ({
+          headerShown: false,
+          tabBarStyle: {
+            backgroundColor: isDarkMode ? '#23262F' : '#fff',
+            borderTopColor: isDarkMode ? '#181A20' : '#eee',
+            height: 60,
+            paddingBottom: 5,
+          },
+          tabBarIcon: ({ focused, color, size }) => {
+            const icons = {
+              Dashboard: focused ? 'home' : 'home-outline',
+              Analytics: focused ? 'chart-bar' : 'chart-bar',
+              Staff: focused ? 'account-group' : 'account-group-outline',
+              Finance: focused ? 'wallet' : 'wallet-outline',
+              GPS: focused ? 'map-marker' : 'map-marker-outline',
+            };
+            return (
+              <Icon name={icons[route.name]} size={size} color={color} />
+            );
+          },
+          tabBarActiveTintColor: isDarkMode ? '#1976d2' : '#1976d2',
+          tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
+        })}
+        screenListeners={{
+          tabPress: (e) => {
+            setCurrentTab(e.target?.split('-')[0] || e.route?.name || 'Dashboard');
+          },
+        }}
+      >
+        <Tab.Screen name="Dashboard" component={DashboardOverview} />
+        <Tab.Screen name="Analytics" component={AcademicPerformanceAnalytics} />
+        <Tab.Screen name="Staff" component={StaffManagement} />
+        <Tab.Screen name="Finance" component={FinancialOversight} />
+        <Tab.Screen name="GPS" component={RealTimeGPSMonitoring} />
+      </Tab.Navigator>
+    </>
   );
 };
 

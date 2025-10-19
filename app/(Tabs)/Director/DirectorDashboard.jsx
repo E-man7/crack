@@ -1,44 +1,71 @@
 // DirectorDashboard.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Dimensions,
   SafeAreaView,
-  Platform,
-  useWindowDimensions,
+  RefreshControl,
+  TouchableOpacity,
 } from 'react-native';
+import { useTheme } from '../../ThemeContext'; // Optional: if you use theme
 import supabase from '../../supabase';
 
-const StatCard = ({ title, value, color = '#4F46E5', small = false }) => (
-  <View
-    style={[
-      styles.statCard,
-      { backgroundColor: color + '12', flexBasis: small ? '48%' : '48%' },
-    ]}
-  >
-    <View style={styles.statIconBg}>
-      <View style={[styles.statIcon, { backgroundColor: color }]} />
-    </View>
-    <Text style={styles.statTitle}>{title}</Text>
-    <Text style={styles.statValue}>{value}</Text>
+// --- UI Components (Inline for simplicity) ---
+
+const StatCard = ({ title, value, icon, color = '#4F46E5', loading = false }) => (
+  <View style={[styles.statCard, { borderColor: color + '40' }]}>
+    {loading ? (
+      <ActivityIndicator size="small" color={color} />
+    ) : (
+      <>
+        <Text style={[styles.statValue, { color }]}>{value}</Text>
+        <Text style={styles.statTitle}>{title}</Text>
+      </>
+    )}
   </View>
 );
 
+const QuickActionCard = ({ title, icon, color = '#4F46E5', onPress }) => (
+  <TouchableOpacity style={[styles.actionCard, { borderColor: color + '40' }]} onPress={onPress}>
+    <View style={[styles.actionIcon, { backgroundColor: color + '15' }]}>
+      <Text style={{ color, fontSize: 20 }}>{icon}</Text>
+    </View>
+    <Text style={styles.actionTitle}>{title}</Text>
+  </TouchableOpacity>
+);
+
+const ActivityItem = ({ title, time, type = 'info' }) => {
+  return (
+    <View style={styles.activityItem}>
+      <View style={[styles.activityDot, { backgroundColor: typeColors[type] }]} />
+      <View style={styles.activityContent}>
+        <Text style={styles.activityTitle}>{title}</Text>
+        <Text style={styles.activityTime}>{time}</Text>
+      </View>
+    </View>
+  );
+};
+
+// --- Main Component ---
 const DirectorDashboard = () => {
+  const { isDarkMode } = useTheme?.() || { isDarkMode: false };
   const [schoolData, setSchoolData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { width } = useWindowDimensions();
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  // Define typeColors in the main component scope
+  const typeColors = {
+    info: '#4F46E5',
+    warning: '#F59E0B',
+    success: '#10B981',
+  };
 
-  const fetchDashboardData = async () => {
+  // Keep your original data fetch logic
+  const fetchDashboardData = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
@@ -96,10 +123,25 @@ const DirectorDashboard = () => {
       setError(err.message || 'Failed to load dashboard data.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchDashboardData();
   };
 
-  if (loading)
+  const handleQuickAction = (screen) => {
+    // In a real app, this would navigate
+    console.log('Navigate to:', screen);
+  };
+
+  if (loading && !schoolData)
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color="#4F46E5" />
@@ -111,213 +153,222 @@ const DirectorDashboard = () => {
     return (
       <SafeAreaView style={styles.center}>
         <Text style={styles.error}>⚠️ {error}</Text>
-        <Text style={styles.retryText} onPress={fetchDashboardData}>
-          Tap to retry
-        </Text>
+        <TouchableOpacity onPress={fetchDashboardData}>
+          <Text style={styles.retryText}>Tap to retry</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
 
-  const {
-    schoolName,
-    totalStudents,
-    totalTeachers,
-    totalClasses,
-    feesCollected,
-    feesOutstanding,
-    attendanceRate,
-  } = schoolData;
+  const data = schoolData || {
+    schoolName: 'Loading...',
+    totalStudents: 0,
+    totalTeachers: 0,
+    totalClasses: 0,
+    attendanceRate: '0',
+    feesCollected: 0,
+    feesOutstanding: 0,
+  };
 
-  // Responsive card size logic for web
-  const isWeb = Platform.OS === 'web';
-  const cardWidth = width > 900 ? '22%' : width > 600 ? '45%' : '48%';
+  const stats = [
+    { title: 'Total Students', value: data.totalStudents.toLocaleString(), color: '#10B981' },
+    { title: 'Total Teachers', value: data.totalTeachers.toLocaleString(), color: '#3B82F6' },
+    { title: 'Classes', value: data.totalClasses, color: '#8B5CF6' },
+    { title: 'Attendance', value: `${data.attendanceRate}%`, color: '#F59E0B' },
+  ];
+
+  const quickActions = [
+    { title: 'View Students', icon: '🎓', screen: 'Students' },
+    { title: 'View Teachers', icon: '👨‍🏫', screen: 'Teachers' },
+    { title: 'Manage Fees', icon: '💰', screen: 'Fees' },
+    { title: 'Academic Reports', icon: '📊', screen: 'Reports' },
+  ];
+
+  const activities = [
+    { id: 1, title: 'Staff Meeting – Tomorrow, 10:00 AM', time: 'Tomorrow', type: 'info' },
+    { id: 2, title: 'Parent-Teacher Day – Oct 15', time: 'Oct 15', type: 'info' },
+    { id: 3, title: 'Sports Day – Nov 3', time: 'Nov 3', type: 'info' },
+    { id: 4, title: `Fees Outstanding: KES ${data.feesOutstanding.toLocaleString()}`, time: 'Now', type: 'warning' },
+  ];
+
+  const bgColor = isDarkMode ? '#1E293B' : '#FFFFFF';
+  const borderColor = isDarkMode ? '#334155' : '#E2E8F0';
+  const textColor = isDarkMode ? '#E2E8F0' : '#1E293B';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView style={styles.container}>
-        {/* Header */}
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc' }]}>
+      <ScrollView
+        style={styles.container}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />
+        }
+      >
+        {/* Welcome Header */}
         <View style={styles.header}>
-          <Text style={styles.schoolName}>{schoolName}</Text>
-          <Text style={styles.subtitle}>Director Dashboard</Text>
+          <Text style={[styles.schoolName, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>
+            {data.schoolName}
+          </Text>
+          <Text style={[styles.subtitle, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>
+            Director Dashboard
+          </Text>
         </View>
 
-        {/* Stats Grid */}
-        <View style={[styles.statsGrid, { justifyContent: isWeb ? 'flex-start' : 'space-between' }]}>
-          <View style={[styles.statCard, { flexBasis: cardWidth }]}>
-            <Text style={styles.statTitle}>Total Students</Text>
-            <Text style={[styles.statValue, { color: '#10B981' }]}>{totalStudents}</Text>
-          </View>
-          <View style={[styles.statCard, { flexBasis: cardWidth }]}>
-            <Text style={styles.statTitle}>Total Teachers</Text>
-            <Text style={[styles.statValue, { color: '#3B82F6' }]}>{totalTeachers}</Text>
-          </View>
-          <View style={[styles.statCard, { flexBasis: cardWidth }]}>
-            <Text style={styles.statTitle}>Classes</Text>
-            <Text style={[styles.statValue, { color: '#8B5CF6' }]}>{totalClasses}</Text>
-          </View>
-          <View style={[styles.statCard, { flexBasis: cardWidth }]}>
-            <Text style={styles.statTitle}>Attendance</Text>
-            <Text style={[styles.statValue, { color: '#F59E0B' }]}>{attendanceRate}%</Text>
-          </View>
-        </View>
-
-        {/* Financial Summary */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Fee Summary (KES)</Text>
-          <View style={styles.feeRow}>
-            <View style={styles.feeItem}>
-              <Text style={styles.feeLabel}>Collected</Text>
-              <Text style={[styles.feeValue, { color: '#16A34A' }]}>{feesCollected.toLocaleString()}</Text>
+        {/* Stats Cards */}
+        <View style={styles.statsGrid}>
+          {stats.map((stat, i) => (
+            <View key={i} style={[styles.statCard, { 
+              backgroundColor: bgColor, 
+              borderColor: borderColor,
+              shadowColor: isDarkMode ? '#000' : '#000'
+            }]}>
+              {loading ? (
+                <ActivityIndicator size="small" color={stat.color} />
+              ) : (
+                <>
+                  <Text style={[styles.statValue, { color: stat.color }]}>{stat.value}</Text>
+                  <Text style={[styles.statTitle, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>{stat.title}</Text>
+                </>
+              )}
             </View>
-            <View style={styles.feeItem}>
-              <Text style={styles.feeLabel}>Outstanding</Text>
-              <Text style={[styles.feeValue, { color: '#DC2626' }]}>{feesOutstanding.toLocaleString()}</Text>
-            </View>
+          ))}
+        </View>
+
+        {/* Quick Actions */}
+        <View style={[styles.section, { backgroundColor: bgColor, borderColor, marginTop: 16 }]}>
+          <Text style={[styles.sectionTitle, { color: textColor }]}>
+            Quick Actions
+          </Text>
+          <View style={styles.actionsGrid}>
+            {quickActions.map((action, i) => (
+              <TouchableOpacity 
+                key={i}
+                style={[styles.actionCard, { 
+                  backgroundColor: bgColor,
+                  borderColor: (i % 2 === 0 ? '#4F46E5' : '#10B981') + '40'
+                }]} 
+                onPress={() => handleQuickAction(action.screen)}
+              >
+                <View style={[styles.actionIcon, { 
+                  backgroundColor: (i % 2 === 0 ? '#4F46E5' : '#10B981') + '15' 
+                }]}>
+                  <Text style={{ color: i % 2 === 0 ? '#4F46E5' : '#10B981', fontSize: 20 }}>{action.icon}</Text>
+                </View>
+                <Text style={[styles.actionTitle, { color: textColor }]}>{action.title}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 
-        {/* Events */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Upcoming Events</Text>
-          {['Staff Meeting – Tomorrow, 10:00 AM', 'Parent-Teacher Day – Oct 15', 'Sports Day – Nov 3'].map(
-            (e, i) => (
-              <View key={i} style={styles.eventItem}>
-                <Text style={styles.eventDot}>•</Text>
-                <Text style={styles.eventText}>{e}</Text>
+        {/* Recent Activities / Events */}
+        <View style={[styles.section, { backgroundColor: bgColor, borderColor }]}>
+          <Text style={[styles.sectionTitle, { color: textColor }]}>
+            Upcoming & Alerts
+          </Text>
+          {activities.map((act) => (
+            <View key={act.id} style={styles.activityItem}>
+              <View style={[styles.activityDot, { backgroundColor: typeColors[act.type] }]} />
+              <View style={styles.activityContent}>
+                <Text style={[styles.activityTitle, { color: textColor }]}>{act.title}</Text>
+                <Text style={[styles.activityTime, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>{act.time}</Text>
               </View>
-            )
-          )}
+            </View>
+          ))}
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
+// --- Styles ---
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-  },
-  container: {
-    flex: 1,
-  },
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
   },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#6B7280',
-  },
-  error: {
-    fontSize: 16,
-    color: '#EF4444',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  retryText: {
-    color: '#4F46E5',
-    fontWeight: '600',
-  },
+  loadingText: { marginTop: 12, fontSize: 16, color: '#6B7280' },
+  error: { fontSize: 16, color: '#EF4444', textAlign: 'center', marginBottom: 10 },
+  retryText: { color: '#4F46E5', fontWeight: '600' },
   header: {
     padding: 24,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    backgroundColor: 'transparent',
   },
-  schoolName: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#6B7280',
-    marginTop: 4,
-  },
+  schoolName: { fontSize: 24, fontWeight: '800' },
+  subtitle: { fontSize: 16, marginTop: 4 },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: 16,
-    paddingBottom: 8,
-    justifyContent: 'space-between',
+    gap: 12,
   },
   statCard: {
-    backgroundColor: '#FFFFFF',
-    marginVertical: 8,
+    flex: 1,
+    minWidth: '45%',
     borderRadius: 16,
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
+    padding: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-    elevation: 2,
-    alignItems: 'center',
   },
-  statTitle: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginBottom: 6,
-  },
-  statValue: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
+  statValue: { fontSize: 24, fontWeight: 'bold', marginBottom: 6 },
+  statTitle: { fontSize: 14, textAlign: 'center' },
   section: {
-    backgroundColor: '#FFFFFF',
     marginHorizontal: 16,
     marginBottom: 16,
     padding: 20,
     borderRadius: 16,
+    borderWidth: 1,
+    elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 8,
+  },
+  sectionTitle: { fontSize: 18, fontWeight: '700', marginBottom: 16 },
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  actionCard: {
+    flex: 1,
+    minWidth: '45%',
+    borderRadius: 16,
+    padding: 16,
+    alignItems: 'center',
+    borderWidth: 1,
     elevation: 2,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
-    marginBottom: 16,
-  },
-  feeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  feeItem: {
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 10,
   },
-  feeLabel: {
-    fontSize: 14,
-    color: '#6B7280',
-    fontWeight: '500',
-  },
-  feeValue: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginTop: 4,
-  },
-  eventItem: {
+  actionTitle: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  activityItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  eventDot: {
-    fontSize: 20,
-    color: '#4F46E5',
-    marginRight: 8,
-    lineHeight: 20,
+  activityDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 6,
+    marginRight: 12,
   },
-  eventText: {
-    fontSize: 15,
-    color: '#111827',
-    flex: 1,
-  },
+  activityContent: { flex: 1 },
+  activityTitle: { fontSize: 15, fontWeight: '500' },
+  activityTime: { fontSize: 13, marginTop: 2 },
 });
 
 export default DirectorDashboard;
