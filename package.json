@@ -27,7 +27,6 @@
     "@react-navigation/native": "^7.0.14",
     "@react-navigation/native-stack": "^7.3.10",
     "@react-navigation/stack": "^7.1.1",
-    "@rnmapbox/maps": "^10.1.45",
     "@supabase/node-fetch": "^2.6.13",
     "@supabase/postgrest-js": "^1.18.1",
     "@supabase/supabase-js": "^2.49.4",

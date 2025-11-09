@@ -64,13 +64,6 @@
       ],
       "expo-font",
       [
-        "expo-image-picker",
-        {
-          "photosPermission": "The app accesses your photos to upload profile pictures.",
-          "cameraPermission": "The app accesses your camera to take profile pictures."
-        }
-      ],
-      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Show current location on map."
