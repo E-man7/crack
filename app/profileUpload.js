@@ -1,6 +1,13 @@
 // profileUpload.js
 import * as ImagePicker from 'expo-image-picker';
-import supabase from './supabase'; // Make sure this path is correct relative to profileUpload.js
+import supabase from './supabase';
+
+/**
+ * NOTE: This implementation uses expo-image-picker which automatically uses
+ * the Android Photo Picker (Android 13+) without requiring READ_MEDIA_IMAGES
+ * or READ_MEDIA_VIDEO permissions, making it compliant with Google Play's
+ * Photo and Video Permissions policy.
+ */
 
 /**
  * @typedef {Object} UploadResult
@@ -28,7 +35,8 @@ export const uploadWithBlob = async (userId, source = 'gallery') => {
     console.log('🔍 [UPLOAD DEBUG] User ID:', userId, 'Source:', source);
 
     let result;
-    // --- Use MediaTypeOptions instead of MediaType ---
+    // expo-image-picker automatically uses Android Photo Picker on Android 13+
+    // No storage permissions needed!
     const mediaTypesOption = ImagePicker.MediaTypeOptions?.Images || 'Images';
 
     if (source === 'camera') {
@@ -39,7 +47,7 @@ export const uploadWithBlob = async (userId, source = 'gallery') => {
         quality: 0.8,
       });
     } else {
-      console.log('🔍 [UPLOAD DEBUG] Launching image library...');
+      console.log('🔍 [UPLOAD DEBUG] Launching image library (using system photo picker)...');
       result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: mediaTypesOption,
         allowsEditing: true,
