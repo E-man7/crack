@@ -21,7 +21,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Timetable from './Timetable';
-import TransportDashboard from '../Transport/TransportDashboard';
+import TransportTabs from '../Transport/TransportTabs';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -767,7 +767,7 @@ const TeacherTabs = () => {
       <Stack.Screen name="ChatScreen" component={ChatScreen} />
       <Stack.Screen name="MyTerm" component={MyTerm} />
       <Stack.Screen name="AdminPanel" component={AdminPanel} />
-      <Stack.Screen name="Transport" component={TransportDashboard} />
+      <Stack.Screen name="Transport" component={TransportTabs} />
       <Stack.Screen name="eventsmngr" component={AdminPanel} />
       <Stack.Screen name="CalendarManagement" component={CalendarManagement} />
       <Stack.Screen name="TermEventsManagement" component={TermEventsManagement} />

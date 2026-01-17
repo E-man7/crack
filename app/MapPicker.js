@@ -1,244 +1,683 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   StyleSheet,
   Text,
   Platform,
+  ActivityIndicator,
+  Animated,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
-import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
-import * as Location from 'expo-location'; // Optional but recommended
+import MapView, { PROVIDER_GOOGLE, Marker } from 'react-native-maps';
+import * as Location from 'expo-location';
+import * as Haptics from 'expo-haptics';
 
-// Fallback if no initial location
-const FALLBACK_COORD = { latitude: -1.286389, longitude: 36.817223 };
+const MAP_INIT_TIMEOUT = 8000;
+const GEOCODE_PRECISION = 5;
 
 const MapPicker = ({
-  onCoordinateSelected,
-  initialCoordinate, // Accepts: [lng, lat] OR { latitude, longitude }
-  onAddressResolved, // Optional callback: (address) => void
+  onLocationResolved,
+  schoolLocation,
+  initialCoordinate,
+  mode = 'pickup',
   style,
 }) => {
   const [region, setRegion] = useState(null);
-  const [markerCoord, setMarkerCoord] = useState(null);
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState('Drag map to choose location');
+  const [isResolving, setIsResolving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
+  const [error, setError] = useState(null);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [manualLat, setManualLat] = useState('');
+  const [manualLng, setManualLng] = useState('');
+  const [isLatValid, setIsLatValid] = useState(true);
+  const [isLngValid, setIsLngValid] = useState(true);
   const mapRef = useRef(null);
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+  const debouncedGeocode = useRef(null);
+  const initTimeoutRef = useRef(null);
+  const lastGeocoded = useRef({ lat: null, lng: null });
+  const onLocationResolvedRef = useRef(onLocationResolved);
 
-  // Normalize initial coordinate
-  const parseInitialCoord = (coord) => {
+  // Update ref when callback changes
+  useEffect(() => {
+    onLocationResolvedRef.current = onLocationResolved;
+  }, [onLocationResolved]);
+
+  // ✅ NEW: Strict coordinate parser with format flexibility
+  const parseCoord = (coord) => {
     if (!coord) return null;
+
+    let lat, lng;
+
+    // Handle array: [lng, lat]
     if (Array.isArray(coord) && coord.length >= 2) {
-      return { latitude: coord[1], longitude: coord[0] };
+      lng = parseFloat(coord[0]);
+      lat = parseFloat(coord[1]);
     }
-    if (typeof coord === 'object' && coord.latitude != null && coord.longitude != null) {
-      return { latitude: Number(coord.latitude), longitude: Number(coord.longitude) };
+    // Handle object: {latitude, longitude} or {lat, lng}
+    else if (typeof coord === 'object') {
+      lat = parseFloat(coord.latitude ?? coord.lat);
+      lng = parseFloat(coord.longitude ?? coord.lng);
     }
-    return null;
+
+    // Validate numbers
+    if (isNaN(lat) || isNaN(lng)) return null;
+    if (lat < -90 || lat > 90) return null;
+    if (lng < -180 || lng > 180) return null;
+
+    return { latitude: lat, longitude: lng };
   };
 
-  // Reverse geocode coordinates to address
-  const reverseGeocode = async (lat, lng) => {
-    if (Platform.OS === 'web') return;
+  const isValidCoordinate = (lat, lng) => {
+    const latNum = typeof lat === 'string' ? parseFloat(lat) : lat;
+    const lngNum = typeof lng === 'string' ? parseFloat(lng) : lng;
+    return (
+      !isNaN(latNum) &&
+      !isNaN(lngNum) &&
+      latNum >= -90 &&
+      latNum <= 90 &&
+      lngNum >= -180 &&
+      lngNum <= 180
+    );
+  };
+
+  // ✅ NEW: Real-time validation helpers
+  const validateLat = (val) => {
+    const num = parseFloat(val);
+    return !isNaN(num) && num >= -90 && num <= 90;
+  };
+
+  const validateLng = (val) => {
+    const num = parseFloat(val);
+    return !isNaN(num) && num >= -180 && num <= 180;
+  };
+
+  // ✅ Emit location using ref (not as dependency)
+  const emitLocation = useCallback((lat, lng, addr) => {
+    onLocationResolvedRef.current?.({ lat, lng, address: addr });
+  }, []);
+
+  // ✅ Reverse geocode WITHOUT circular dependencies
+  const reverseGeocode = useCallback(async (lat, lng) => {
+    if (Platform.OS === 'web') {
+      const coordStr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      setAddress(coordStr);
+      emitLocation(lat, lng, coordStr);
+      return;
+    }
+
+    setIsResolving(true);
     try {
       const result = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
       if (Array.isArray(result) && result.length > 0) {
         const addr = result[0];
-        const parts = [addr.name, addr.street, addr.city, addr.region, addr.postalCode].filter(Boolean);
-        const fullAddress = parts.length > 0 ? parts.join(', ') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        const parts = [addr.name, addr.street, addr.city].filter(Boolean);
+        const fullAddress = parts.join(', ') || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
         setAddress(fullAddress);
-        onAddressResolved?.(fullAddress);
+        emitLocation(lat, lng, fullAddress);
       } else {
-        setAddress(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+        const fallback = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        setAddress(fallback);
+        emitLocation(lat, lng, fallback);
       }
     } catch (err) {
-      console.warn('Reverse geocode failed:', err.message || err);
-      setAddress(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      console.warn('Geocode failed:', err.message);
+      const fallback = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      setAddress(fallback);
+      emitLocation(lat, lng, fallback);
+    } finally {
+      setIsResolving(false);
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
     }
-  };
+  }, [emitLocation]);
 
-  // Handle map press
-  const handleMapPress = async (event) => {
-    const { latitude, longitude } = event.nativeEvent.coordinate;
-    const newCoord = { latitude, longitude };
-    setMarkerCoord(newCoord);
-    onCoordinateSelected([longitude, latitude]); // [lng, lat]
-    await reverseGeocode(latitude, longitude);
-  };
+  // ✅ Handle region change WITHOUT reverseGeocode in deps
+  const handleRegionChangeComplete = useCallback((newRegion) => {
+    if (!isValidCoordinate(newRegion.latitude, newRegion.longitude)) return;
 
-  // Initialize map
+    setRegion(newRegion);
+    setError(null);
+
+    if (!hasInteracted) setHasInteracted(true);
+
+    const { latitude: lat, longitude: lng } = newRegion;
+    const roundedLat = parseFloat(lat.toFixed(GEOCODE_PRECISION));
+    const roundedLng = parseFloat(lng.toFixed(GEOCODE_PRECISION));
+
+    const last = lastGeocoded.current;
+    if (last.lat === roundedLat && last.lng === roundedLng) {
+      return;
+    }
+
+    lastGeocoded.current = { lat: roundedLat, lng: roundedLng };
+
+    if (debouncedGeocode.current) clearTimeout(debouncedGeocode.current);
+    debouncedGeocode.current = setTimeout(() => {
+      reverseGeocode(roundedLat, roundedLng);
+    }, 400);
+
+    Animated.sequence([
+      Animated.timing(bounceAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+      Animated.timing(bounceAnim, { toValue: 0, duration: 150, useNativeDriver: true }),
+    ]).start();
+  }, [bounceAnim, hasInteracted, reverseGeocode]);
+
+  // ✅ Context-aware fallback
+  const getFallbackCoordinate = useCallback(async () => {
+    if (Platform.OS !== 'web') {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Low,
+            timeout: 3000,
+          });
+          if (loc?.coords) {
+            return {
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+            };
+          }
+        }
+      } catch (err) {
+        console.warn('Could not get device location for fallback:', err);
+      }
+    }
+
+    Alert.alert(
+      '📍 Location Needed',
+      'Your location could not be determined. Please choose a point on the map or enter coordinates manually.',
+      [{ text: 'OK' }]
+    );
+
+    return { latitude: 0, longitude: 0 };
+  }, []);
+
+  // Initialize map with region
   useEffect(() => {
     let isMounted = true;
 
-    const initMap = async () => {
-      let initial = parseInitialCoord(initialCoordinate);
+    const init = async () => {
+      try {
+        let center = parseCoord(initialCoordinate);
 
-      if (!initial) {
-        try {
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          if (status === 'granted') {
-            // Add timeout to avoid hanging
-            const location = await Promise.race([
-              Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))
-            ]);
-            initial = {
-              latitude: location.coords.latitude,
-              longitude: location.coords.longitude,
-            };
-          }
-        } catch (e) {
-          // Permission denied or timeout
+        if (!center && schoolLocation?.latitude && schoolLocation?.longitude) {
+          center = parseCoord({
+            latitude: schoolLocation.latitude,
+            longitude: schoolLocation.longitude,
+          });
         }
-      }
-      if (!initial) {
-        initial = FALLBACK_COORD;
-      }
 
-      if (isMounted) {
-        setRegion({
-          latitude: initial.latitude,
-          longitude: initial.longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        });
-        setMarkerCoord(initial);
-        await reverseGeocode(initial.latitude, initial.longitude);
-        setLoading(false);
+        if (!center && Platform.OS !== 'web') {
+          try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status === 'granted') {
+              const loc = await Location.getCurrentPositionAsync({
+                accuracy: Location.Accuracy.Balanced,
+                timeout: 5000,
+              });
+              if (loc?.coords) {
+                center = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+              }
+            }
+          } catch (locErr) {
+            console.warn('Device location unavailable:', locErr.message);
+          }
+        }
+
+        if (!center) {
+          center = await getFallbackCoordinate();
+        }
+
+        if (!isValidCoordinate(center.latitude, center.longitude)) {
+          center = await getFallbackCoordinate();
+        }
+
+        if (isMounted) {
+          const region = {
+            ...center,
+            latitudeDelta: 0.01,
+            longitudeDelta: 0.01,
+          };
+          setRegion(region);
+          setManualLat(center.latitude.toString());
+          setManualLng(center.longitude.toString());
+
+          const initialAddr = `${center.latitude.toFixed(5)}, ${center.longitude.toFixed(5)}`;
+          setAddress(initialAddr);
+
+          lastGeocoded.current = {
+            lat: parseFloat(center.latitude.toFixed(GEOCODE_PRECISION)),
+            lng: parseFloat(center.longitude.toFixed(GEOCODE_PRECISION)),
+          };
+
+          reverseGeocode(center.latitude, center.longitude);
+          setLoading(false);
+          setError(null);
+        }
+      } catch (err) {
+        console.error('Map initialization error:', err);
+        if (isMounted) {
+          setError(err.message);
+          const fallback = { latitude: 0, longitude: 0 };
+          const region = {
+            ...fallback,
+            latitudeDelta: 0.01,
+            longitudeDelta: 0.01,
+          };
+          setRegion(region);
+          setManualLat(fallback.latitude.toString());
+          setManualLng(fallback.longitude.toString());
+
+          const initialAddr = `${fallback.latitude.toFixed(5)}, ${fallback.longitude.toFixed(5)}`;
+          setAddress(initialAddr);
+
+          lastGeocoded.current = {
+            lat: parseFloat(fallback.latitude.toFixed(GEOCODE_PRECISION)),
+            lng: parseFloat(fallback.longitude.toFixed(GEOCODE_PRECISION)),
+          };
+
+          reverseGeocode(fallback.latitude, fallback.longitude);
+          setLoading(false);
+        }
       }
     };
 
-    initMap();
+    init();
+
+    initTimeoutRef.current = setTimeout(() => {
+      if (isMounted && loading) {
+        console.warn('Map init timeout – forcing fallback');
+        const fallback = { latitude: 0, longitude: 0 };
+        const region = {
+          ...fallback,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
+        };
+        setRegion(region);
+        setManualLat(fallback.latitude.toString());
+        setManualLng(fallback.longitude.toString());
+
+        const initialAddr = `${fallback.latitude.toFixed(5)}, ${fallback.longitude.toFixed(5)}`;
+        setAddress(initialAddr);
+
+        reverseGeocode(fallback.latitude, fallback.longitude);
+        setLoading(false);
+      }
+    }, MAP_INIT_TIMEOUT);
 
     return () => {
       isMounted = false;
+      if (initTimeoutRef.current) clearTimeout(initTimeoutRef.current);
+      if (debouncedGeocode.current) clearTimeout(debouncedGeocode.current);
     };
-  }, []);
+  }, [initialCoordinate, schoolLocation, reverseGeocode, getFallbackCoordinate]);
 
-  // Optional: Add place search (requires Google Places API or Mapbox)
-  // For simplicity, we'll skip full autocomplete, but you can integrate:
-  // - react-native-google-places-autocomplete
-  // - expo-location + forward geocoding
+  // ✅ NEW: Handle school marker tap
+  const handleSchoolMarkerPress = useCallback(() => {
+    const lat = parseFloat(schoolLocation.latitude);
+    const lng = parseFloat(schoolLocation.longitude);
+    if (!isNaN(lat) && !isNaN(lng) && isValidCoordinate(lat, lng)) {
+      reverseGeocode(lat, lng);
+    }
+  }, [schoolLocation, reverseGeocode]);
 
-  if (Platform.OS === 'web') {
-    // Use web version
-    const MapPickerWeb = require('./MapPicker.web').default;
-    return <MapPickerWeb />;
-  }
+  const handleManualCoordinates = useCallback(() => {
+    const lat = parseFloat(manualLat);
+    const lng = parseFloat(manualLng);
 
-  if (loading) {
+    if (!isValidCoordinate(lat, lng)) {
+      setError('Invalid coordinates. Latitude: -90 to 90, Longitude: -180 to 180');
+      return;
+    }
+
+    setRegion({
+      latitude: lat,
+      longitude: lng,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    });
+
+    lastGeocoded.current = { lat: null, lng: null };
+    reverseGeocode(lat, lng);
+    setError(null);
+  }, [manualLat, manualLng, reverseGeocode]);
+
+  if (error && !region) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color="#1e40af" />
-        <Text style={styles.loadingText}>Loading map...</Text>
+      <View style={[styles.centered, style]}>
+        <Text style={styles.errorText}>⚠️ Map Error</Text>
+        <Text style={styles.errorDetails}>{error}</Text>
       </View>
     );
   }
 
+  if (loading || !region) {
+    return (
+      <View style={[styles.centered, style]}>
+        <ActivityIndicator size="large" color="#1e40af" />
+        <Text style={styles.loadingText}>Finding your location...</Text>
+      </View>
+    );
+  }
+
+  if (Platform.OS === 'web') {
+    return (
+      <View style={[styles.container, style]}>
+        <View style={styles.webFallback}>
+          <Text style={styles.webTitle}>📍 Select Location</Text>
+          <Text style={styles.webSubtitle}>Enter coordinates or use a map service</Text>
+
+          <View style={styles.webForm}>
+            <View style={styles.webInputGroup}>
+              <Text style={styles.webLabel}>Latitude</Text>
+              <TextInput
+                style={[styles.webInput, !isLatValid && styles.webInputError]}
+                placeholder="-1.286389"
+                value={manualLat}
+                onChangeText={(text) => {
+                  setManualLat(text);
+                  setIsLatValid(validateLat(text));
+                }}
+                keyboardType="decimal-pad"
+                placeholderTextColor="#9ca3af"
+              />
+              {!isLatValid && manualLat && (
+                <Text style={styles.webValidationError}>Invalid latitude</Text>
+              )}
+            </View>
+
+            <View style={styles.webInputGroup}>
+              <Text style={styles.webLabel}>Longitude</Text>
+              <TextInput
+                style={[styles.webInput, !isLngValid && styles.webInputError]}
+                placeholder="36.817223"
+                value={manualLng}
+                onChangeText={(text) => {
+                  setManualLng(text);
+                  setIsLngValid(validateLng(text));
+                }}
+                keyboardType="decimal-pad"
+                placeholderTextColor="#9ca3af"
+              />
+              {!isLngValid && manualLng && (
+                <Text style={styles.webValidationError}>Invalid longitude</Text>
+              )}
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[
+              styles.webButton,
+              (!isLatValid || !isLngValid) && styles.webButtonDisabled
+            ]}
+            onPress={handleManualCoordinates}
+            disabled={!isLatValid || !isLngValid}
+          >
+            <Text style={styles.webButtonText}>Set Location</Text>
+          </TouchableOpacity>
+
+          {address && (
+            <View style={styles.webAddressBox}>
+              <Text style={styles.webAddressLabel}>Selected:</Text>
+              <Text style={styles.webAddressText}>{address}</Text>
+            </View>
+          )}
+
+          {error && (
+            <View style={styles.webErrorBox}>
+              <Text style={styles.webErrorText}>{error}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const pinScale = bounceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.2],
+  });
+
   return (
     <View style={[styles.container, style]}>
-      {/* Optional: Search input (commented out for simplicity) */}
-      {/* 
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search address or place"
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-      />
-      */}
-
       <MapView
         ref={mapRef}
         style={styles.map}
         region={region}
-        onRegionChangeComplete={(newRegion) => setRegion(newRegion)}
-        onPress={handleMapPress}
+        onRegionChangeComplete={handleRegionChangeComplete}
         showsUserLocation={true}
         showsMyLocationButton={true}
         provider={PROVIDER_GOOGLE}
+        loadingEnabled={true}
+        moveOnMarkerPress={false}
+        loadingIndicatorColor="#1e40af"
       >
-        {markerCoord && (
+        {/* ✅ Interactive School Marker */}
+        {schoolLocation?.latitude && schoolLocation?.longitude && (
           <Marker
-            coordinate={markerCoord}
-            title="Selected Location"
-            description={address}
-            draggable
-            onDragEnd={(e) => {
-              const { latitude, longitude } = e.nativeEvent.coordinate;
-              setMarkerCoord({ latitude, longitude });
-              onCoordinateSelected([longitude, latitude]);
-              reverseGeocode(latitude, longitude);
+            coordinate={{
+              latitude: parseFloat(schoolLocation.latitude),
+              longitude: parseFloat(schoolLocation.longitude),
             }}
+            title="🏫 School"
+            pinColor="blue"
+            draggable={false}
+            onPress={handleSchoolMarkerPress}
           />
         )}
       </MapView>
 
-      {markerCoord && (
-        <View style={styles.addressContainer}>
-          <Text numberOfLines={2} style={styles.addressText}>
-            {address || `${markerCoord.latitude.toFixed(4)}, ${markerCoord.longitude.toFixed(4)}`}
-          </Text>
+      <Animated.View
+        style={[
+          styles.fixedPinContainer,
+          { transform: [{ scale: pinScale }] }
+        ]}
+        pointerEvents="none"
+      >
+        <View style={styles.pinShadow} />
+        <View style={styles.pin}>
+          <View style={styles.pinDot} />
         </View>
-      )}
+      </Animated.View>
+
+      <View style={styles.addressBanner}>
+        <Text style={styles.addressText} numberOfLines={2}>
+          {isResolving ? 'Resolving address...' : !hasInteracted ? 'Drag map to choose location' : address}
+        </Text>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    height: 300,
-    borderRadius: 8,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  center: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 8,
-    color: '#475569',
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    minHeight: 200,
   },
   map: {
     flex: 1,
   },
-  webNotice: {
+  centered: {
     flex: 1,
-    padding: 16,
-    color: '#dc2626',
-    textAlign: 'center',
-    backgroundColor: '#fee',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    minHeight: 200,
   },
-  // searchInput: {
-  //   height: 40,
-  //   paddingHorizontal: 12,
-  //   fontSize: 16,
-  //   backgroundColor: 'white',
-  //   zIndex: 1,
-  //   margin: 8,
-  //   borderRadius: 6,
-  //   borderWidth: 1,
-  //   borderColor: '#e2e8f0',
-  // },
-  addressContainer: {
+  loadingText: {
+    marginTop: 8,
+    color: '#475569',
+    fontSize: 14,
+  },
+  errorText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#dc2626',
+    marginBottom: 8,
+  },
+  errorDetails: {
+    fontSize: 12,
+    color: '#991b1b',
+    textAlign: 'center',
+    paddingHorizontal: 20,
+  },
+  fixedPinContainer: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    padding: 8,
+    top: '50%',
+    left: '50%',
+    marginLeft: -20,
+    marginTop: -40,
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  pinShadow: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#000',
+    opacity: 0.1,
+    position: 'absolute',
+    top: 10,
+  },
+  pin: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#1e40af',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'white',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+  },
+  pinDot: {
+    width: 12,
+    height: 12,
     borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    backgroundColor: 'white',
+  },
+  addressBanner: {
+    position: 'absolute',
+    bottom: 20,
+    left: 20,
+    right: 20,
+    backgroundColor: 'white',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+    zIndex: 50,
   },
   addressText: {
     fontSize: 14,
+    fontWeight: '500',
     color: '#1e293b',
+    textAlign: 'center',
+  },
+  webFallback: {
+    flex: 1,
+    padding: 24,
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  webTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1e293b',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  webSubtitle: {
+    fontSize: 14,
+    color: '#64748b',
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  webForm: {
+    marginBottom: 16,
+  },
+  webInputGroup: {
+    marginBottom: 12,
+  },
+  webLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+    marginBottom: 4,
+  },
+  webInput: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#1e293b',
+    backgroundColor: 'white',
+  },
+  webInputError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+  },
+  webValidationError: {
+    fontSize: 12,
+    color: '#dc2626',
+    marginTop: 4,
+  },
+  webButton: {
+    backgroundColor: '#1e40af',
+    borderRadius: 8,
+    paddingVertical: 12,
+    marginBottom: 16,
+  },
+  webButtonDisabled: {
+    backgroundColor: '#9ca3af',
+  },
+  webButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  webAddressBox: {
+    backgroundColor: '#dbeafe',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+  },
+  webAddressLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0369a1',
+    marginBottom: 4,
+  },
+  webAddressText: {
+    fontSize: 14,
+    color: '#0c4a6e',
+  },
+  webErrorBox: {
+    backgroundColor: '#fee2e2',
+    borderRadius: 8,
+    padding: 12,
+  },
+  webErrorText: {
+    fontSize: 14,
+    color: '#991b1b',
   },
 });
 

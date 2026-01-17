@@ -4,7 +4,7 @@
     "slug": "L-Track",
     "version": "1.0.0",
     "scheme": "school360",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
