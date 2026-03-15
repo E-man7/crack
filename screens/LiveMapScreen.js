@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Alert, ActivityIndicator } from 'react-native';
-import MapView, { Marker, Circle } from 'react-native-maps';
+import { View, Text, Alert, ActivityIndicator, Platform } from 'react-native';
 import supabase from '../supabase';
 import tw from 'twrnc';
+
+// Conditionally import maps only for native platforms
+let MapView, Marker, Circle;
+if (Platform.OS !== 'web') {
+  const MapsModule = require('react-native-maps');
+  MapView = MapsModule.default;
+  Marker = MapsModule.Marker;
+  Circle = MapsModule.Circle;
+}
 
 const LiveMapScreen = ({ routeId }) => {
   const [busLocation, setBusLocation] = useState(null);
@@ -132,64 +140,72 @@ const LiveMapScreen = ({ routeId }) => {
 
   return (
     <View style={tw`flex-1 bg-white`}>
-      <MapView
-        style={tw`flex-1`}
-        initialRegion={{
-          latitude: -1.286389,
-          longitude: 36.817223,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        }}
-      >
-        {/* Bus Marker */}
-        {busLocation && (
-          <Marker
-            coordinate={busLocation}
-            title="🚌 Bus"
-            pinColor="blue"
-          />
-        )}
+      {MapView && Marker && Circle ? (
+        <>
+          <MapView
+            style={tw`flex-1`}
+            initialRegion={{
+              latitude: -1.286389,
+              longitude: 36.817223,
+              latitudeDelta: 0.02,
+              longitudeDelta: 0.02,
+            }}
+          >
+            {/* Bus Marker */}
+            {busLocation && (
+              <Marker
+                coordinate={busLocation}
+                title="🚌 Bus"
+                pinColor="blue"
+              />
+            )}
 
-        {/* Stop Markers with Geofence Circles */}
-        {stops.map((stop) => (
-          <View key={stop.id}>
-            {/* Geofence Circle */}
-            <Circle
-              center={{ latitude: stop.latitude, longitude: stop.longitude }}
-              radius={stop.geofence_radius || 100}
-              strokeColor={stop.is_school ? '#4ade80' : '#f87171'}
-              fillColor={stop.is_school ? 'rgba(74, 222, 128, 0.1)' : 'rgba(248, 113, 113, 0.1)'}
-              strokeWidth={2}
-            />
-            {/* Marker */}
-            <Marker
-              coordinate={{ latitude: stop.latitude, longitude: stop.longitude }}
-              title={stop.stop_name}
-              description={`${stop.geofence_radius}m radius`}
-              pinColor={stop.is_school ? 'green' : 'red'}
-            />
-          </View>
-        ))}
-      </MapView>
+            {/* Stop Markers with Geofence Circles */}
+            {stops.map((stop) => (
+              <View key={stop.id}>
+                {/* Geofence Circle */}
+                <Circle
+                  center={{ latitude: stop.latitude, longitude: stop.longitude }}
+                  radius={stop.geofence_radius || 100}
+                  strokeColor={stop.is_school ? '#4ade80' : '#f87171'}
+                  fillColor={stop.is_school ? 'rgba(74, 222, 128, 0.1)' : 'rgba(248, 113, 113, 0.1)'}
+                  strokeWidth={2}
+                />
+                {/* Marker */}
+                <Marker
+                  coordinate={{ latitude: stop.latitude, longitude: stop.longitude }}
+                  title={stop.stop_name}
+                  description={`${stop.geofence_radius}m radius`}
+                  pinColor={stop.is_school ? 'green' : 'red'}
+                />
+              </View>
+            ))}
+          </MapView>
 
-      {/* Recent Alerts */}
-      {alerts.length > 0 && (
-        <View style={tw`absolute top-4 left-4 right-4 bg-yellow-100 p-3 rounded-lg border border-yellow-300`}>
-          <View style={tw`flex-row items-center mb-1`}>
-            <Text style={tw`font-bold text-yellow-800`}>📍 Latest Alert:</Text>
+          {/* Recent Alerts */}
+          {alerts.length > 0 && (
+            <View style={tw`absolute top-4 left-4 right-4 bg-yellow-100 p-3 rounded-lg border border-yellow-300`}>
+              <View style={tw`flex-row items-center mb-1`}>
+                <Text style={tw`font-bold text-yellow-800`}>📍 Latest Alert:</Text>
+              </View>
+              <Text style={tw`text-yellow-700 text-sm`}>
+                {alerts[0].event_type.replace(/_/g, ' ')}
+              </Text>
+            </View>
+          )}
+
+          {/* Route Status Footer */}
+          <View style={tw`bg-green-600 p-3 flex-row items-center`}>
+            <View style={tw`w-2 h-2 bg-white rounded-full mr-2`} />
+            <Text style={tw`text-white font-medium flex-1`}>Route Active</Text>
+            <Text style={tw`text-white text-xs`}>{stops.length} stops</Text>
           </View>
-          <Text style={tw`text-yellow-700 text-sm`}>
-            {alerts[0].event_type.replace(/_/g, ' ')}
-          </Text>
+        </>
+      ) : (
+        <View style={tw`flex-1 items-center justify-center bg-gray-100`}>
+          <Text style={tw`text-gray-600 text-center`}>Maps not available on web</Text>
         </View>
       )}
-
-      {/* Route Status Footer */}
-      <View style={tw`bg-green-600 p-3 flex-row items-center`}>
-        <View style={tw`w-2 h-2 bg-white rounded-full mr-2`} />
-        <Text style={tw`text-white font-medium flex-1`}>Route Active</Text>
-        <Text style={tw`text-white text-xs`}>{stops.length} stops</Text>
-      </View>
     </View>
   );
 };

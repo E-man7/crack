@@ -4,7 +4,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import supabase from '../../supabase';
 import * as Clipboard from 'expo-clipboard';
-import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
+import { useTheme } from '../../../lib/ThemeContext'; // <-- Import useTheme
 
 // Payment provider color mapping
 const PAYMENT_PROVIDER_COLORS = {
