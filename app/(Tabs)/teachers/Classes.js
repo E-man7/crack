@@ -447,9 +447,9 @@ const ClassesTab = () => {
       marginHorizontal: 2,
     },
     gradeBadge: {
-      width: badgeSize,
-      height: badgeSize,
-      borderRadius: badgeSize / 2,
+      width: Platform.OS === 'web' ? 32 : badgeSize,
+      height: Platform.OS === 'web' ? 32 : badgeSize,
+      borderRadius: Platform.OS === 'web' ? 16 : badgeSize / 2,
       justifyContent: 'center',
       alignItems: 'center',
       marginHorizontal: 'auto',
@@ -672,6 +672,19 @@ const ClassesTab = () => {
       alignItems: 'center',
       backgroundColor: '#0984e3',
       overflow: 'hidden',
+    },
+    webStudentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: '#e0e0e0',
+      backgroundColor: '#fff',
+    },
+    webStudentRowSelected: {
+      backgroundColor: '#e0f2fe',
+      borderLeftWidth: 4,
+      borderLeftColor: '#0984e3',
     },
   });
 
@@ -1420,132 +1433,44 @@ const ClassesTab = () => {
       )}
 
       {selectedClass && (
-        <View style={styles.section}>
-          <View className="classHeader" style={styles.classHeader}>
-            {/* Dropdown for class/grade selection */}
-            <View style={{ flex: 1, marginRight: 8, marginBottom: 16 }}>
-              <Picker
-                selectedValue={selectedClass}
-                style={styles.picker}
-                onValueChange={(itemValue) => {
-                  setSelectedClass(itemValue);
-                  fetchStudentsByClass(itemValue);
-                }}
-                dropdownIconColor="#0984e3"
-              >
-                {classes.map((item) => (
-                  <Picker.Item
-                    key={item}
-                    label={`Grade ${item}`}
-                    value={item}
-                    color={teacherClass === item ? '#0984e3' : undefined}
-                  />
-                ))}
-              </Picker>
-            </View>
-            {teacherClass === selectedClass && (
-              <View style={styles.attendanceButtonsContainer}>
-                <TouchableOpacity
-                  style={[styles.markAttendanceButton, { marginRight: 8 }]}
-                  onPress={() => setShowAttendanceModal(true)}
-                >
-                  <MaterialIcons name="event-available" size={20} color="#fff" />
-                  <Text style={styles.markAttendanceButtonText}>Mark Attendance</Text>
-                </TouchableOpacity>
+        Platform.OS === 'web' ? (
+          <View style={{ flexDirection: 'row', gap: 16, padding: 16, alignItems: 'flex-start' }}>
+            {/* LEFT: class picker + student list */}
+            <View style={{ width: 260, flexShrink: 0, backgroundColor: '#fff', borderRadius: 12, 
+                           borderWidth: 1, borderColor: '#e0e0e0', overflow: 'hidden' }}>
+              {/* class picker header + Mark Attendance button */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: '#e0e0e0' }}>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Picker
+                    selectedValue={selectedClass}
+                    style={{ height: 32, color: '#212529' }}
+                    onValueChange={(itemValue) => {
+                      setSelectedClass(itemValue);
+                      fetchStudentsByClass(itemValue);
+                    }}
+                    dropdownIconColor="#0984e3"
+                  >
+                    {classes.map((item) => (
+                      <Picker.Item
+                        key={item}
+                        label={`Grade ${item}`}
+                        value={item}
+                        color={teacherClass === item ? '#0984e3' : undefined}
+                      />
+                    ))}
+                  </Picker>
+                </View>
+                {teacherClass === selectedClass && (
+                  <TouchableOpacity
+                    style={[styles.markAttendanceButton, { height: 32, paddingVertical: 4 }]}
+                    onPress={() => setShowAttendanceModal(true)}
+                  >
+                    <MaterialIcons name="event-available" size={16} color="#fff" />
+                    <Text style={[styles.markAttendanceButtonText, { fontSize: 12 }]}>Mark</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-            )}
-          </View>
-          <View style={styles.searchContainer}>
-            <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Name/AdmNo"
-              placeholderTextColor="#888"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-          {/* Collapse all except selected student when a student is selected */}
-          <FlatList
-            style={{ maxHeight: 220 }}
-            data={students.filter(student =>
-              student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
-            )}
-            keyExtractor={(item) => item.adm_no}
-            renderItem={({ item }) => {
-              // If a student is selected, only show the selected student fully, others collapsed
-              const isSelected = selectedStudent?.adm_no === item.adm_no;
-              const isCollapsed = !!selectedStudent && !isSelected;
-              return (
-                <TouchableOpacity
-                  style={[
-                    styles.studentItem,
-                    isSelected && styles.selectedItem,
-                    isCollapsed && {
-                      height: 0,
-                      opacity: 0,
-                      marginBottom: 0,
-                      paddingVertical: 0,
-                      paddingHorizontal: 0,
-                      borderWidth: 0,
-                      overflow: 'hidden'
-                    }
-                  ]}
-                  onPress={() => setSelectedStudent(item)}
-                  disabled={isSelected}
-                >
-                  <Text style={styles.studentName}>{item.name}</Text>
-                  <Text style={[
-                    styles.studentAdmNo,
-                    isSelected && { color: '#fff' }
-                  ]}>
-                    {item.adm_no}
-                  </Text>
-                </TouchableOpacity>
-              );
-            }}
-            contentContainerStyle={styles.listContent}
-          />
-          {/* Button to open modal with all students */}
-          {selectedStudent && (
-            <TouchableOpacity
-              style={{
-                alignSelf: 'center',
-                marginTop: 4,
-                marginBottom: 8,
-                paddingVertical: 4,
-                paddingHorizontal: 16,
-                borderRadius: 16,
-                backgroundColor: isDarkMode ? '#23262F' : '#e0f2fe',
-                borderWidth: 1,
-                borderColor: isDarkMode ? '#0984e3' : '#037f8c'
-              }}
-              onPress={() => setShowStudentListModal(true)}
-            >
-              <Text style={{
-                color: isDarkMode ? '#0984e3' : '#037f8c',
-                fontWeight: 'bold',
-                fontSize: 14
-              }}>
-                Show All Students
-              </Text>
-            </TouchableOpacity>
-          )}
-          {/* Modal for all students */}
-          <Modal
-            visible={showStudentListModal}
-            animationType="slide"
-            transparent={false}
-            onRequestClose={() => setShowStudentListModal(false)}
-          >
-            <SafeAreaView style={styles.modalContainer}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>All Students</Text>
-                <TouchableOpacity onPress={() => setShowStudentListModal(false)}>
-                  <MaterialIcons name="close" size={24} color="#0984e3" />
-                </TouchableOpacity>
-              </View>
+              {/* search bar */}
               <View style={styles.searchContainer}>
                 <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
                 <TextInput
@@ -1556,30 +1481,400 @@ const ClassesTab = () => {
                   onChangeText={setSearchQuery}
                 />
               </View>
-              <ScrollView style={{ flex: 1 }}>
+              {/* FULL student list — always visible, no collapse */}
+              <ScrollView style={{ maxHeight: 480 }}>
                 {students.filter(student =>
                   student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                   student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
                 ).map(student => (
-                  <TouchableOpacity
-                    key={student.adm_no}
-                    style={styles.studentItem}
-                    onPress={() => {
-                      setSelectedStudent(student);
-                      setShowStudentListModal(false);
-                    }}
+                  <TouchableOpacity key={student.adm_no}
+                    style={[styles.webStudentRow, selectedStudent?.adm_no === student.adm_no && styles.webStudentRowSelected]}
+                    onPress={() => setSelectedStudent(student)}
                   >
                     <Text style={styles.studentName}>{student.name}</Text>
                     <Text style={styles.studentAdmNo}>{student.adm_no}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-            </SafeAreaView>
-          </Modal>
-        </View>
+            </View>
+            {/* RIGHT: student details */}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {selectedStudent && (
+                <ScrollView style={styles.detailsContainer}>
+                  <View style={styles.studentHeader}>
+                    {renderAvatar(selectedStudent, avatarSizeLarge)}
+                    <View style={styles.studentHeaderInfo}>
+                      <Text style={styles.studentHeaderName}>{selectedStudent.name}</Text>
+                      <Text style={styles.studentHeaderDetails}>
+                        {selectedStudent.adm_no} • {selectedClass}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.tabsContainer}>
+                    <TouchableOpacity
+                      style={[
+                        styles.tabButton,
+                        displayOption === 'progress' && styles.activeTab
+                      ]}
+                      onPress={() => setDisplayOption('progress')}
+                    >
+                      <Text style={[
+                        styles.tabText,
+                        displayOption === 'progress' && styles.activeTabText
+                      ]}>
+                        Progress
+                      </Text>
+                    </TouchableOpacity>
+                    {teacherClass === selectedClass && (
+                      <TouchableOpacity
+                        style={[
+                          styles.tabButton,
+                          displayOption === 'fees' && styles.activeTab
+                        ]}
+                        onPress={() => setDisplayOption('fees')}
+                      >
+                        <Text style={[
+                          styles.tabText,
+                          displayOption === 'fees' && styles.activeTabText
+                        ]}>
+                          Fees
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[
+                        styles.tabButton,
+                        displayOption === 'contacts' && styles.activeTab
+                      ]}
+                      onPress={() => setDisplayOption('contacts')}
+                    >
+                      <Text style={[
+                        styles.tabText,
+                        displayOption === 'contacts' && styles.activeTabText
+                      ]}>
+                        Emergency Contacts
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {displayOption === 'progress' && (
+                    <>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', 
+                                     padding: 10, backgroundColor: '#fff', borderRadius: 8, marginBottom: 12 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '500', color: '#495057', marginRight: 10 }}>Term:</Text>
+                        <View style={{ maxWidth: 200, flex: 1, borderRadius: 6, borderWidth: 1, borderColor: '#ccc', overflow: 'hidden' }}>
+                          <Picker
+                            selectedValue={selectedTerm}
+                            style={{ height: 32, color: '#212529' }}
+                            onValueChange={(itemValue) => {
+                              setSelectedTerm(itemValue);
+                              if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
+                            }}
+                            dropdownIconColor="#0984e3"
+                          >
+                            <Picker.Item label="Term 1" value="Term 1" />
+                            <Picker.Item label="Term 2" value="Term 2" />
+                            <Picker.Item label="Term 3" value="Term 3" />
+                          </Picker>
+                        </View>
+                      </View>
+
+                      {renderAttendanceSection()}
+                      {renderAcademicPerformance()}
+                      {renderReportsSection()}
+                    </>
+                  )}
+
+                  {displayOption === 'fees' && teacherClass === selectedClass && (
+                    <View style={styles.card}>
+                      <View style={styles.cardHeader}>
+                        <MaterialIcons name="attach-money" size={20} color="#0984e3" />
+                        <Text style={styles.cardTitle}>Fees Information</Text>
+                      </View>
+                      {studentDetails.fees.length > 0 ? (
+                        studentDetails.fees.map((fee, index) => (
+                          <View key={index} style={styles.feeItem}>
+                            <View style={styles.feeInfo}>
+                              <Text style={styles.feeLabel}>Total Fees:</Text>
+                              <Text style={styles.feeAmount}>${fee.total_fees}</Text>
+                            </View>
+                            <View style={styles.feeInfo}>
+                              <Text style={styles.feeLabel}>Paid:</Text>
+                              <Text style={styles.feeAmount}>${fee.paid_fees}</Text>
+                            </View>
+                            <View style={styles.feeInfo}>
+                              <Text style={styles.feeLabel}>Balance:</Text>
+                              <Text style={[
+                                styles.feeAmount,
+                                { color: fee.total_fees - fee.paid_fees > 0 ? '#E53935' : '#4CAF50' }
+                              ]}>
+                                ${fee.total_fees - fee.paid_fees}
+                              </Text>
+                            </View>
+                            <View style={styles.progressContainer}>
+                              <View style={styles.progressBar}>
+                                <View style={[
+                                  styles.progressFill,
+                                  { 
+                                    width: `${(fee.paid_fees / fee.total_fees) * 100}%`,
+                                    backgroundColor: fee.paid_fees / fee.total_fees >= 1 ? '#4CAF50' : '#5D3FD3'
+                                  }
+                                ]} />
+                              </View>
+                              <Text style={styles.progressText}>
+                                {Math.round((fee.paid_fees / fee.total_fees) * 100)}% paid
+                              </Text>
+                            </View>
+                          </View>
+                        ))
+                      ) : (
+                        <Text style={styles.noDataText}>No fees records found</Text>
+                      )}
+                    </View>
+                  )}
+
+                  {displayOption === 'contacts' && (
+                    <View style={styles.card}>
+                      <View style={styles.cardHeader}>
+                        <MaterialIcons name="contacts" size={20} color="#0984e3" />
+                        <Text style={styles.cardTitle}>Emergency Contacts</Text>
+                      </View>
+                      {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
+                        studentDetails.emergency_contacts.map((contact, index) => (
+                          <View
+                            key={contact.id}
+                            style={{
+                              marginBottom: 12,
+                              padding: 10,
+                              borderRadius: 8,
+                              backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa'
+                            }}
+                          >
+                            <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
+                              {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
+                            </Text>
+                            <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
+                            {contact.alternate_phone_number && (
+                              <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
+                            )}
+                            {contact.email && (
+                              <Text style={{ color: '#888' }}>{contact.email}</Text>
+                            )}
+                            {/* Actions */}
+                            <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
+                              {/* Copy phone number */}
+                              <TouchableOpacity
+                                onPress={() => {
+                                  Clipboard.setStringAsync(contact.phone_number);
+                                  Alert.alert('Copied', 'Phone number copied to clipboard');
+                                }}
+                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                              >
+                                <MaterialIcons name="content-copy" size={18} color="#0984e3" />
+                                <Text style={{ color: '#0984e3', marginLeft: 4 }}>Copy</Text>
+                              </TouchableOpacity>
+                              {/* Call */}
+                              <TouchableOpacity
+                                onPress={() => Linking.openURL(`tel:${contact.phone_number.replace(/\s/g, '')}`)}
+                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                              >
+                                <MaterialIcons name="call" size={18} color="#0984e3" />
+                                <Text style={{ color: '#0984e3', marginLeft: 4 }}>Call</Text>
+                              </TouchableOpacity>
+                              {/* WhatsApp */}
+                              <TouchableOpacity
+                                onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/\D/g, '')}`)}
+                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                              >
+                                <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
+                                <Text style={{ color: '#25D366', marginLeft: 4 }}>WhatsApp</Text>
+                              </TouchableOpacity>
+                              {/* Email */}
+                              {contact.email ? (
+                                <TouchableOpacity
+                                  onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+                                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                                >
+                                  <MaterialIcons name="email" size={18} color="#0984e3" />
+                                  <Text style={{ color: '#0984e3', marginLeft: 4 }}>Email</Text>
+                                </TouchableOpacity>
+                              ) : null}
+                            </View>
+                          </View>
+                        ))
+                      ) : (
+                        <Text style={styles.noDataText}>No emergency contacts found</Text>
+                      )}
+                    </View>
+                  )}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        ) : (
+          // existing mobile layout unchanged
+          <View style={styles.section}>
+            <View className="classHeader" style={styles.classHeader}>
+              {/* Dropdown for class/grade selection */}
+              <View style={{ flex: 1, marginRight: 8, marginBottom: 16 }}>
+                <Picker
+                  selectedValue={selectedClass}
+                  style={styles.picker}
+                  onValueChange={(itemValue) => {
+                    setSelectedClass(itemValue);
+                    fetchStudentsByClass(itemValue);
+                  }}
+                  dropdownIconColor="#0984e3"
+                >
+                  {classes.map((item) => (
+                    <Picker.Item
+                      key={item}
+                      label={`Grade ${item}`}
+                      value={item}
+                      color={teacherClass === item ? '#0984e3' : undefined}
+                    />
+                  ))}
+                </Picker>
+              </View>
+              {teacherClass === selectedClass && (
+                <View style={styles.attendanceButtonsContainer}>
+                  <TouchableOpacity
+                    style={[styles.markAttendanceButton, { marginRight: 8 }]}
+                    onPress={() => setShowAttendanceModal(true)}
+                  >
+                    <MaterialIcons name="event-available" size={20} color="#fff" />
+                    <Text style={styles.markAttendanceButtonText}>Mark Attendance</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+            <View style={styles.searchContainer}>
+              <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Name/AdmNo"
+                placeholderTextColor="#888"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+            </View>
+            {/* Collapse all except selected student when a student is selected */}
+            <FlatList
+              style={{ maxHeight: 220 }}
+              data={students.filter(student =>
+                student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
+              )}
+              keyExtractor={(item) => item.adm_no}
+              renderItem={({ item }) => {
+                // If a student is selected, only show the selected student fully, others collapsed
+                const isSelected = selectedStudent?.adm_no === item.adm_no;
+                const isCollapsed = !!selectedStudent && !isSelected;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.studentItem,
+                      isSelected && styles.selectedItem,
+                      isCollapsed && {
+                        height: 0,
+                        opacity: 0,
+                        marginBottom: 0,
+                        paddingVertical: 0,
+                        paddingHorizontal: 0,
+                        borderWidth: 0,
+                        overflow: 'hidden'
+                      }
+                    ]}
+                    onPress={() => setSelectedStudent(item)}
+                    disabled={isSelected}
+                  >
+                    <Text style={styles.studentName}>{item.name}</Text>
+                    <Text style={[
+                      styles.studentAdmNo,
+                      isSelected && { color: '#fff' }
+                    ]}>
+                      {item.adm_no}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }}
+              contentContainerStyle={styles.listContent}
+            />
+            {/* Button to open modal with all students */}
+            {selectedStudent && (
+              <TouchableOpacity
+                style={{
+                  alignSelf: 'center',
+                  marginTop: 4,
+                  marginBottom: 8,
+                  paddingVertical: 4,
+                  paddingHorizontal: 16,
+                  borderRadius: 16,
+                  backgroundColor: isDarkMode ? '#23262F' : '#e0f2fe',
+                  borderWidth: 1,
+                  borderColor: isDarkMode ? '#0984e3' : '#037f8c'
+                }}
+                onPress={() => setShowStudentListModal(true)}
+              >
+                <Text style={{
+                  color: isDarkMode ? '#0984e3' : '#037f8c',
+                  fontWeight: 'bold',
+                  fontSize: 14
+                }}>
+                  Show All Students
+                </Text>
+              </TouchableOpacity>
+            )}
+            {/* Modal for all students */}
+            <Modal
+              visible={showStudentListModal}
+              animationType="slide"
+              transparent={false}
+              onRequestClose={() => setShowStudentListModal(false)}
+            >
+              <SafeAreaView style={styles.modalContainer}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>All Students</Text>
+                  <TouchableOpacity onPress={() => setShowStudentListModal(false)}>
+                    <MaterialIcons name="close" size={24} color="#0984e3" />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.searchContainer}>
+                  <MaterialIcons name="search" size={20} color="#0984e3" style={styles.searchIcon} />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Name/AdmNo"
+                    placeholderTextColor="#888"
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                  />
+                </View>
+                <ScrollView style={{ flex: 1 }}>
+                  {students.filter(student =>
+                    student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
+                  ).map(student => (
+                    <TouchableOpacity
+                      key={student.adm_no}
+                      style={styles.studentItem}
+                      onPress={() => {
+                        setSelectedStudent(student);
+                        setShowStudentListModal(false);
+                      }}
+                    >
+                      <Text style={styles.studentName}>{student.name}</Text>
+                      <Text style={styles.studentAdmNo}>{student.adm_no}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </SafeAreaView>
+            </Modal>
+          </View>
+        )
       )}
 
-      {selectedStudent && (
+      {selectedStudent && Platform.OS !== 'web' && (
         <ScrollView style={styles.detailsContainer}>
           <View style={styles.studentHeader}>
             {renderAvatar(selectedStudent, avatarSizeLarge)}
@@ -1647,7 +1942,7 @@ const ClassesTab = () => {
                   onValueChange={(itemValue) => {
                     setSelectedTerm(itemValue);
                     // Use selectedStudent.adm_no only
-                    if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
+                    if ( selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
                   }}
                   dropdownIconColor="#0984e3"
                 >
@@ -1998,7 +2293,7 @@ const ClassesTab = () => {
   // Only return one wrapper based on platform
   return Platform.OS === 'web' ? (
     <ScrollView style={{ flex: 1, backgroundColor: isDarkMode ? '#181A20' : '#49AAAE' }}>
-      <View style={{ minHeight: '100vh', flex: 1 }}>{MainContent}</View>
+      <View style={{ flex: 1 }}>{MainContent}</View>
     </ScrollView>
   ) : (
     <SafeAreaView style={styles.container}>

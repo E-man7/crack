@@ -1,26 +1,18 @@
-// NOTE: This file does not reference '<anonymous>' or attempt to open any such file.
-// If you see an ENOENT error for '<anonymous>', it is not caused by this file.
-
-import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable, Platform, Dimensions } from 'react-native';
+import React, { useEffect, useState, useMemo } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Notifications from 'expo-notifications';
 import * as FileSystem from 'expo-file-system';
-import * as IntentLauncher from 'expo-intent-launcher';
+// Conditionally import IntentLauncher to avoid including it in web bundle
+let IntentLauncher;
+if (Platform.OS === 'android') {
+  IntentLauncher = require('expo-intent-launcher');
+}
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
-
-const { width: windowWidth } = Dimensions.get('window');
-const RECENT_CARD_WIDTH = Math.max(180, Math.round(windowWidth * 0.6));
-const RECENT_CARD_MARGIN = Math.max(10, windowWidth * 0.03);
-const ALL_CARD_WEB_WIDTH = Math.max(220, Math.min(400, windowWidth * 0.9));
-const WEB_CARD_GAP = Math.max(12, windowWidth * 0.03);
-const WEB_CARD_WIDTH = Math.max(220, Math.min(820, windowWidth * 0.98));
-const WEB_CARD_MIN_WIDTH = Math.max(140, Math.min(320, windowWidth * 0.5));
-const WEB_CARD_MAX_WIDTH = Math.max(220, Math.min(800, windowWidth * 0.98));
 
 const AssignmentsScreen = () => {
   const [assignments, setAssignments] = useState([]);
@@ -80,6 +72,16 @@ const AssignmentsScreen = () => {
   });
 
   const { isDarkMode } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+
+  // Compute derived constants dynamically
+  const RECENT_CARD_WIDTH = useMemo(() => Math.max(180, Math.round(windowWidth * 0.6)), [windowWidth]);
+  const RECENT_CARD_MARGIN = useMemo(() => Math.max(10, windowWidth * 0.03), [windowWidth]);
+  const ALL_CARD_WEB_WIDTH = useMemo(() => Math.max(220, Math.min(400, windowWidth * 0.9)), [windowWidth]);
+  const WEB_CARD_GAP = useMemo(() => Math.max(12, windowWidth * 0.03), [windowWidth]);
+  const WEB_CARD_WIDTH = useMemo(() => Math.max(220, Math.min(820, windowWidth * 0.98)), [windowWidth]);
+  const WEB_CARD_MIN_WIDTH = useMemo(() => Math.max(140, Math.min(320, windowWidth * 0.5)), [windowWidth]);
+  const WEB_CARD_MAX_WIDTH = useMemo(() => Math.max(220, Math.min(800, windowWidth * 0.98)), [windowWidth]);
 
   useEffect(() => {
     const fetchCurrentUser = async () => {
@@ -377,11 +379,16 @@ const AssignmentsScreen = () => {
 
         const { uri } = await downloadResumable.downloadAsync();
         
-        await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-          data: uri,
-          flags: 1,
-          type: getMimeType(fileExtension),
-        });
+        // Guard IntentLauncher for Android only
+        if (Platform.OS === 'android' && IntentLauncher) {
+          await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+            data: uri,
+            flags: 1,
+            type: getMimeType(fileExtension),
+          });
+        } else {
+          await Linking.openURL(publicUrl);
+        }
       } catch (systemError) {
         console.log('System viewer failed, trying browser...');
         
@@ -809,18 +816,17 @@ const AssignmentsScreen = () => {
 
     return (
       <TouchableOpacity
+        key={item.id}  // Add unique key for list rendering
         style={[
           styles.assignmentCard,
           // Web-specific card arrangement
           Platform.OS === 'web'
             ? {
-                width: fullWidth
-                  ? WEB_CARD_WIDTH
-                  : Math.max(180, Math.min(380, windowWidth * 0.45)),
-                minWidth: WEB_CARD_MIN_WIDTH,
-                maxWidth: WEB_CARD_MAX_WIDTH,
-                margin: WEB_CARD_GAP / 2,
-                alignSelf: 'flex-start',
+                width: '100%',       // fill its grid cell
+                minWidth: 280,
+                maxWidth: 520,
+                margin: 0,
+                alignSelf: 'stretch',
                 fontSize: 18,
                 ...(fullWidth
                   ? {}
@@ -837,17 +843,11 @@ const AssignmentsScreen = () => {
         ]}
         activeOpacity={0.8}
         onPress={(e) => {
-          // If the event was triggered by the Picker, do nothing
-          if (e && e._statusPickerTap) return;
+          // Simplified: No synthetic event hack; handle selection or other actions here
           if (isDeleteModalVisible) {
             toggleAssignmentSelection(item.id);
           } else {
-            setEditingAssignment({
-              ...item,
-              class: item.class || null
-            });
-            setSelectedSubjects(item.subjects || []);
-            setIsEditModalVisible(true);
+            // Could add other onPress logic if needed, but edit is now via button
           }
         }}
         onLongPress={() => toggleAssignmentSelection(item.id)}
@@ -866,6 +866,21 @@ const AssignmentsScreen = () => {
           <View style={styles.assignmentHeader}>
             <Icon name={iconName} size={20} color={iconColor} />
             <Text style={styles.assignmentTitle}>{item.name}</Text>
+            {/* Add explicit edit button */}
+            <TouchableOpacity 
+              onPress={(e) => {
+                e.stopPropagation();
+                setEditingAssignment({
+                  ...item,
+                  class: item.class || null
+                });
+                setSelectedSubjects(item.subjects || []);
+                setIsEditModalVisible(true);
+              }}
+              style={styles.editButton}
+            >
+              <Icon name="edit" size={20} color="#2196F3" />
+            </TouchableOpacity>
             <TouchableOpacity 
               onPress={(e) => {
                 e.stopPropagation();
@@ -899,15 +914,7 @@ const AssignmentsScreen = () => {
             <Text style={styles.assignmentText}>
               Status: {item.status}
             </Text>
-            <View
-              // Prevent parent TouchableOpacity onPress when Picker is touched
-              onStartShouldSetResponder={() => true}
-              onResponderGrant={e => {
-                // Mark this event as coming from the Picker
-                if (e) e._statusPickerTap = true;
-              }}
-              style={{ flex: 1 }}
-            >
+            <View style={{ flex: 1 }}>
               <Picker
                 selectedValue={item.status}
                 style={styles.statusPicker}
@@ -990,17 +997,17 @@ const AssignmentsScreen = () => {
     },
     addButton: {
       backgroundColor: '#2196F3',
-      width: Math.max(32, windowWidth * 0.09),
-      height: Math.max(32, windowWidth * 0.09),
-      borderRadius: Math.max(16, windowWidth * 0.045),
+      width: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
+      height: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
+      borderRadius: Platform.OS === 'web' ? 18 : Math.max(16, windowWidth * 0.045),
       justifyContent: 'center',
       alignItems: 'center',
-      marginLeft: Math.max(8, windowWidth * 0.02),
+      marginLeft: 8,
     },
     deleteActionButton: {
-      width: Math.max(32, windowWidth * 0.09),
-      height: Math.max(32, windowWidth * 0.09),
-      borderRadius: Math.max(16, windowWidth * 0.045),
+      width: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
+      height: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
+      borderRadius: Platform.OS === 'web' ? 18 : Math.max(16, windowWidth * 0.045),
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
@@ -1031,6 +1038,9 @@ const AssignmentsScreen = () => {
         },
         android: {
           elevation: 8,
+        },
+        web: {
+          boxShadow: '0 4px 16px rgba(3,127,140,0.28)',
         },
       }),
       borderWidth: 2,
@@ -1068,10 +1078,11 @@ const AssignmentsScreen = () => {
       marginTop: Math.max(4, windowWidth * 0.01),
     },
     statusPicker: {
-      flex: 1,
-      height: Math.max(28, windowWidth * 0.07),
+      height: Platform.OS === 'web' ? 32 : Math.max(28, windowWidth * 0.07),
       color: isDarkMode ? '#FFF' : '#222',
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
+      fontSize: 12,
+      ...(Platform.OS === 'web' ? { maxWidth: 140 } : { flex: 1 }),
     },
     deleteButton: {
       padding: Math.max(5, windowWidth * 0.012),
@@ -1509,76 +1520,35 @@ const AssignmentsScreen = () => {
       ) : (
         <>
           <Text style={styles.subSectionTitle}>Recent Assignments</Text>
-          {Platform.OS === 'web' ? (
-            <div style={{
-              display: 'flex',
-              flexDirection: 'row',
-              gap: `${WEB_CARD_GAP}px`,
-              paddingBottom: 20,
-              height: 220, // slightly increased height for the row
-              alignItems: 'stretch',
-              overflowX: 'auto',
-              overflowY: 'hidden',
-              scrollbarWidth: 'thin',
-              scrollbarColor: '#888 #eee',
-              position: 'relative',
-              marginTop: 1,
-            }}>
-              {recentAssignments.map(item =>
-                <div key={item.id} style={{ flex: '0 0 auto', height: '100%' }}>
-                  {renderAssignmentCard({ item, fullWidth: false })}
-                </div>
-              )}
-              <style>{`
-                div::-webkit-scrollbar {
-                  height: 6px;
-                  margin-top: 12px;
-                }
-                div::-webkit-scrollbar-thumb {
-                  background: #bbb;
-                  border-radius: 3px;
-                }
-                div::-webkit-scrollbar-track {
-                  background: #eee;
-                  margin-top: 12px;
-                }
-              `}</style>
-            </div>
-          ) : (
-            <FlatList
-              horizontal
-              data={recentAssignments}
-              renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: false })}
-              keyExtractor={(item) => item.id.toString()}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}
-            />
-          )}
+          {/* Replace Platform fork with ScrollView */}
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false} 
+            contentContainerStyle={[
+              styles.horizontalList,
+              Platform.OS === 'web' && { alignItems: 'flex-start' }
+            ]}
+            style={Platform.OS === 'web' ? { maxHeight: 200 } : undefined}
+          >
+            {recentAssignments.map(item => renderAssignmentCard({ item, fullWidth: false }))}
+          </ScrollView>
 
           <Text style={styles.subSectionTitle}>All Assignments</Text>
+          {/* Replace Platform fork with responsive grid on web */}
           {Platform.OS === 'web' ? (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: `${WEB_CARD_GAP}px`,
-                alignItems: 'flex-start', // Move cards to the left
-                paddingBottom: 1,
-              }}
-            >
-              {assignments.map(item =>
-                <div key={item.id} style={{ width: WEB_CARD_WIDTH, minWidth: WEB_CARD_MIN_WIDTH, maxWidth: WEB_CARD_MAX_WIDTH }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+              {assignments.map(item => (
+                <View key={item.id} style={{ width: 'calc(50% - 8px)', minWidth: 280 }}>
                   {renderAssignmentCard({ item, fullWidth: true })}
-                </div>
-              )}
-            </div>
+                </View>
+              ))}
+            </View>
           ) : (
             <FlatList 
               data={assignments} 
               renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: true })}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.verticalList}
-              {...(Platform.OS === 'web' ? {} : {})}
             />
           )}
         </>
