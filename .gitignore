@@ -38,8 +38,6 @@ yarn-error.*
 app-example
 app-example
 
-# Android
-android/
 
 app/universal.apk
 app.zip
