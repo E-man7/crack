@@ -5,4 +5,9 @@ android {
         versionName "1.0"
     }
 }
+
+dependencies {
+    // Remove Google Maps dependencies if present
+    // implementation 'com.google.android.gms:play-services-maps:YOUR_VERSION'
+}
 ```

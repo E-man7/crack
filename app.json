@@ -68,6 +68,11 @@
         {
           "locationWhenInUsePermission": "Show current location on map."
         }
+      ],
+      [
+        "@rnmapbox/maps",
+        {
+        }
       ]
     ],
     "experiments": {

@@ -1,3 +1,4 @@
+import 'mapbox-gl/dist/mapbox-gl.css';
 import { Stack } from 'expo-router';
 
 const RootLayout = () => {

@@ -1,42 +1,31 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
   Text,
   Platform,
   ActivityIndicator,
-  Animated,
-  TextInput,
-  TouchableOpacity,
   Alert,
 } from 'react-native';
-
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
+import Mapbox, { MapView, Marker } from '@rnmapbox/maps'; // Updated import
+
+// Set Mapbox access token
+Mapbox.setAccessToken('YOUR_MAPBOX_TOKEN');
 
 const MAP_INIT_TIMEOUT = 8000;
 const GEOCODE_PRECISION = 5;
+const INITIAL_FALLBACK = { latitude: 0, longitude: 0 };
 
-// Conditionally import MapView and Marker only on native
-let MapView, Marker, PROVIDER_GOOGLE;
-if (Platform.OS !== 'web') {
-  try {
-    const MapsModule = require('react-native-maps');
-    MapView = MapsModule.default;
-    Marker = MapsModule.Marker;
-    PROVIDER_GOOGLE = MapsModule.PROVIDER_GOOGLE;
-  } catch (e) {
-    console.warn('react-native-maps not available:', e.message);
-  }
-}
-
-const MapPicker = ({
-  onLocationResolved,
-  schoolLocation,
-  initialCoordinate,
-  mode = 'pickup',
-  style,
-}) => {
+// const MapPicker = ({
+//   onLocationResolved,
+//   schoolLocation,
+//   initialCoordinate,
+//   mode = 'pickup',
+//   style,
+// }) => {
+const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode = 'pickup', style }) => {
   const [region, setRegion] = useState(null);
   const [address, setAddress] = useState('Drag map to choose location');
   const [isResolving, setIsResolving] = useState(false);
@@ -208,7 +197,7 @@ const MapPicker = ({
       [{ text: 'OK' }]
     );
 
-    return { latitude: 0, longitude: 0 };
+    return INITIAL_FALLBACK;
   }, []);
 
   // Initialize map with region
@@ -277,7 +266,7 @@ const MapPicker = ({
         console.error('Map initialization error:', err);
         if (isMounted) {
           setError(err.message);
-          const fallback = { latitude: 0, longitude: 0 };
+          const fallback = INITIAL_FALLBACK;
           const region = {
             ...fallback,
             latitudeDelta: 0.01,
@@ -306,7 +295,7 @@ const MapPicker = ({
     initTimeoutRef.current = setTimeout(() => {
       if (isMounted && loading) {
         console.warn('Map init timeout – forcing fallback');
-        const fallback = { latitude: 0, longitude: 0 };
+        const fallback = INITIAL_FALLBACK;
         const region = {
           ...fallback,
           latitudeDelta: 0.01,

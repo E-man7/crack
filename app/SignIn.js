@@ -19,6 +19,7 @@ const SignIn = () => {
   const [schools, setSchools] = useState([]);
   const [availableRoles, setAvailableRoles] = useState([]);
   const [admid, setAdmid] = useState('');
+  const [loadingSchools, setLoadingSchools] = useState(true);
   const navigation = useNavigation();
 
   const window = Dimensions.get('window');
@@ -30,14 +31,18 @@ const SignIn = () => {
       try {
         const { data, error } = await supabase
           .from('schools')
-          .select('school_name');
+          .select('id, school_name');
         if (error) throw error;
-        const sortedSchools = (data || []).sort((a, b) =>
-          a.school_name.localeCompare(b.school_name)
+
+        const schoolList = Array.isArray(data) ? data : [];
+        const sortedSchools = schoolList.sort((a, b) =>
+          (a.school_name || '').localeCompare(b.school_name || '')
         );
         setSchools(sortedSchools);
       } catch (err) {
         console.error('Failed to fetch schools:', err);
+      } finally {
+        setLoadingSchools(false);
       }
     };
     fetchSchools();
@@ -304,6 +309,11 @@ const SignIn = () => {
     backgroundSize: '200% 200%',
   };
 
+  const optionStyle = {
+    backgroundColor: '#fff',
+    color: '#111827',
+  };
+
   return (
     Platform.OS === 'web' ? (
       <View style={webContainerStyle}>
@@ -389,7 +399,6 @@ const SignIn = () => {
           {Platform.OS === 'web' ? (
             <select
               data-cy="school-select"
-              placeholder="Select School"
               value={selectedSchool}
               onChange={(e) => setSelectedSchool(e.target.value)}
               style={{
@@ -398,11 +407,14 @@ const SignIn = () => {
                 width: '100%',
                 maxWidth: 320,
                 display: 'block',
+                color: '#111827',
               }}
             >
-              <option value="">Select School</option>
+              <option value="" style={optionStyle}>
+                {loadingSchools ? 'Loading schools...' : 'Select School'}
+              </option>
               {schools.map((school, idx) => (
-                <option key={idx} value={school.school_name}>
+                <option key={idx} value={school.school_name} style={optionStyle}>
                   {school.school_name}
                 </option>
               ))}
@@ -447,12 +459,13 @@ const SignIn = () => {
                 width: '100%',
                 maxWidth: 320,
                 display: 'block',
+                color: '#111827',
               }}
               disabled={!selectedSchool}
             >
-              <option value="">Select Role</option>
+              <option value="" style={optionStyle}>Select Role</option>
               {availableRoles.map((role, idx) => (
-                <option key={idx} value={role.value}>
+                <option key={idx} value={role.value} style={optionStyle}>
                   {role.label}
                 </option>
               ))}
@@ -770,7 +783,6 @@ const SignIn = () => {
           {Platform.OS === 'web' ? (
             <select
               data-cy="school-select"
-              placeholder="Select School"
               value={selectedSchool}
               onChange={(e) => setSelectedSchool(e.target.value)}
               style={{
@@ -779,11 +791,14 @@ const SignIn = () => {
                 width: '100%',
                 maxWidth: 320,
                 display: 'block',
+                color: '#111827',
               }}
             >
-              <option value="">Select School</option>
+              <option value="" style={optionStyle}>
+                {loadingSchools ? 'Loading schools...' : 'Select School'}
+              </option>
               {schools.map((school, idx) => (
-                <option key={idx} value={school.school_name}>
+                <option key={idx} value={school.school_name} style={optionStyle}>
                   {school.school_name}
                 </option>
               ))}
@@ -828,12 +843,13 @@ const SignIn = () => {
                 width: '100%',
                 maxWidth: 320,
                 display: 'block',
+                color: '#111827',
               }}
               disabled={!selectedSchool}
             >
-              <option value="">Select Role</option>
+              <option value="" style={optionStyle}>Select Role</option>
               {availableRoles.map((role, idx) => (
-                <option key={idx} value={role.value}>
+                <option key={idx} value={role.value} style={optionStyle}>
                   {role.label}
                 </option>
               ))}
