@@ -217,12 +217,12 @@ const MainTabs = ({ navigation }) => {
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
-      top: 0,
-      right: 0,
+      top: 50,
+      right: 16,
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 20,
-      padding: 8,
+      padding: 12,
       elevation: 5,
       borderWidth: isDarkMode ? 1 : 0,
       borderColor: isDarkMode ? '#444' : 'transparent',

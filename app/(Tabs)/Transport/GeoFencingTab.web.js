@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Text, Platform } from 'react-native';
+import { Animated, View, StyleSheet, Text, Platform } from 'react-native';
 import { MapView } from '@rnmapbox/maps'; // Updated import
 
 const MAPBOX_TOKEN = process.env.MAPBOX_ACCESS_TOKEN || 'YOUR_MAPBOX_ACCESS_TOKEN';

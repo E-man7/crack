@@ -1,22 +1,3 @@
-/**
- * TripsTab.tsx
- * Admin screen — schedule and monitor trips.
- *
- * Trip = a bus running a route on a specific date at a specific time.
- * Bus is assigned per trip, NOT per route.
- * Driver assignment is placeholder — wired later when driver section is built.
- *
- * Status machine (read-only here, engine drives transitions):
- *   scheduled → boarding → active → completed
- *                                 → cancelled
- *
- * DB tables:
- *   trips   (id, route_id, bus_id, driver_id, trip_type, trip_date,
- *            scheduled_start, actual_start, actual_end, status, school_id)
- *   routes  (id, name, direction, school_id)
- *   buses   (id, plate_number, capacity, status)
- */
-
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,

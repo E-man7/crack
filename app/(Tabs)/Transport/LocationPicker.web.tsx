@@ -2,22 +2,23 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   StyleSheet,
   Modal,
   Dimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import Map, {
-  Marker,
-  Source,
-  Layer,
-  MapRef,
-  MapMouseEvent,
-} from 'react-map-gl';
+import { Map, Marker, Source, Layer } from 'react-map-gl';
+import type { MapRef, MapMouseEvent } from 'react-map-gl';
 import type { CircleLayer } from 'mapbox-gl';
+// NOTE: @mapbox/search-js-react is intentionally NOT imported at the top
+// level. It's built on web components and runs browser-only code (e.g.
+// customElements.define) the moment it's imported — not just when used.
+// Expo Router's static web export prerenders routes in Node (no DOM), so a
+// static import here crashes the build with "document is not defined" even
+// though the component itself is never rendered during that pass. Loading
+// it dynamically inside a client-only useEffect (below) defers that import
+// until the app is actually running in a browser.
 
 import 'mapbox-gl/dist/mapbox-gl.css';
 
@@ -45,20 +46,18 @@ interface ControlledPickerProps extends LocationPickerProps {
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
 const DEFAULT_CENTER: Coord = { lat: -1.2921, lng: 36.8219 }; // Nairobi fallback
 
-// Rough bounding box covering Kenya: [minLng, minLat, maxLng, maxLat]
-const KENYA_BBOX = '33.5,-4.9,42.0,5.6';
+// Bounding box covering Nairobi + Kiambu counties (not all of Kenya) —
+// [minLng, minLat, maxLng, maxLat]. Nairobi County roughly spans
+// 36.65–37.10 lng / -1.44–-1.16 lat; Kiambu extends north of that up to
+// about -0.95 lat. Padded slightly on each side. Adjust if results feel
+// clipped near the edges of either county.
+const SEARCH_BBOX: [number, number, number, number] = [36.58, -1.46, 37.15, -0.95];
 
-// Build a geocoding URL restricted to Kenya and weighted toward `proximity`.
-function buildGeocodeUrl(query: string, proximity: Coord) {
-  return (
-    `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json` +
-    `?access_token=${MAPBOX_TOKEN}` +
-    `&country=ke` +
-    `&bbox=${KENYA_BBOX}` +
-    `&proximity=${proximity.lng},${proximity.lat}` +
-    `&limit=1`
-  );
-}
+// Search Box API types — broad enough to find shops, landmarks, suburbs, roads.
+// Malls, schools, estates etc. aren't separate `types` values in this API —
+// they surface under `poi`/`neighborhood`/`locality`, which is why those
+// three stay in the list rather than trying to enumerate every place kind.
+const SEARCH_TYPES = 'poi,place,locality,neighborhood,address,district,region,street';
 
 // Resolve the browser's current location. Returns null if unavailable/denied.
 function getCurrentDeviceLocation(): Promise<Coord | null> {
@@ -99,11 +98,22 @@ function LocationPickerInner({
   showSearch = true,
 }: ControlledPickerProps) {
   const mapRef = useRef<MapRef>(null);
-  const [search, setSearch] = useState('');
-  const [searching, setSearching] = useState(false);
+  const [searchValue, setSearchValue] = useState('');
   const [locating, setLocating] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [userLocation, setUserLocation] = useState<Coord>(pin ?? initialCoord ?? DEFAULT_CENTER);
+
+  // Loaded dynamically post-mount, client-side only — see note on the
+  // (removed) top-level import above for why.
+  const [SearchBoxComp, setSearchBoxComp] = useState<React.ComponentType<any> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    import('@mapbox/search-js-react').then(mod => {
+      if (!cancelled) setSearchBoxComp(() => mod.SearchBox);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const center = pin ?? initialCoord ?? userLocation;
 
@@ -126,43 +136,31 @@ function LocationPickerInner({
     (e: MapMouseEvent) => {
       const { lat, lng } = e.lngLat;
       onPinChange({ lat, lng });
+      // Clear the search text — it no longer describes the manually-placed pin.
+      setSearchValue('');
     },
     [onPinChange],
   );
 
-  // ── Geocode search ────────────────────────────────────────────────────────
+  // ── SearchBox retrieve: fires once the user picks a suggestion ───────────
+  // SearchBox handles suggest + session tokens internally; `onRetrieve`
+  // gives back a GeoJSON FeatureCollection with the resolved coordinates.
 
-  const handleSearch = async () => {
-    const query = search.trim();
-    if (!query) return;
-    setSearching(true);
-    setSearchError('');
-
-    try {
-      const res = await fetch(buildGeocodeUrl(query, userLocation));
-      const json = await res.json();
-
-      if (!json.features?.length) {
-        setSearchError('No matching places found in Kenya');
+  const handleRetrieve = useCallback(
+    (res: any) => {
+      const feature = res?.features?.[0];
+      if (!feature) {
+        setSearchError('Could not resolve that location.');
         return;
       }
-
-      const [lng, lat] = json.features[0].center as [number, number];
-      const label = json.features[0].place_name as string;
-
+      const [lng, lat] = feature.geometry.coordinates as [number, number];
+      const label = feature.properties?.full_address ?? feature.properties?.name ?? '';
+      setSearchError('');
       onPinChange({ lat, lng, label });
-
-      mapRef.current?.flyTo({
-        center: [lng, lat],
-        zoom: 15,
-        duration: 800,
-      });
-    } catch {
-      setSearchError('Search failed. Check connection.');
-    } finally {
-      setSearching(false);
-    }
-  };
+      mapRef.current?.flyTo({ center: [lng, lat], zoom: 15, duration: 800 });
+    },
+    [onPinChange],
+  );
 
   // ── Use my location ───────────────────────────────────────────────────────
 
@@ -173,6 +171,7 @@ function LocationPickerInner({
     setLocating(false);
     if (!loc) { setSearchError('Could not get your current location'); return; }
     setUserLocation(loc);
+    setSearchValue('');
     onPinChange(loc);
     mapRef.current?.flyTo({ center: [loc.lng, loc.lat], zoom: 15, duration: 800 });
   };
@@ -206,35 +205,35 @@ function LocationPickerInner({
       {/* Search bar */}
       {showSearch && (
         <View style={styles.searchRow}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder={placeholder}
-            placeholderTextColor="#9ca3af"
-            value={search}
-            onChangeText={setSearch}
-            onSubmitEditing={handleSearch}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          <TouchableOpacity
-            style={[styles.searchBtn, { backgroundColor: markerColor }]}
-            onPress={handleSearch}
-            disabled={searching}
-          >
-            {searching
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <MaterialIcons name="search" size={20} color="#fff" />
-            }
-          </TouchableOpacity>
+          <View style={styles.searchBoxWrapper}>
+            {SearchBoxComp ? (
+              <SearchBoxComp
+                accessToken={MAPBOX_TOKEN}
+                value={searchValue}
+                onChange={setSearchValue}
+                onRetrieve={handleRetrieve}
+                placeholder={placeholder}
+                options={{
+                  language: 'en',
+                  country: 'ke',
+                  bbox: SEARCH_BBOX,
+                  proximity: [userLocation.lng, userLocation.lat],
+                  types: SEARCH_TYPES as any,
+                }}
+              />
+            ) : (
+              // Brief placeholder while the client-only SearchBox module loads.
+              <View style={styles.searchLoadingPlaceholder}>
+                <Text style={styles.searchLoadingText}>{placeholder}</Text>
+              </View>
+            )}
+          </View>
           <TouchableOpacity
             style={[styles.searchBtn, { backgroundColor: '#6b7280' }]}
             onPress={handleUseMyLocation}
             disabled={locating}
           >
-            {locating
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <MaterialIcons name="my-location" size={18} color="#fff" />
-            }
+            <MaterialIcons name="my-location" size={18} color="#fff" />
           </TouchableOpacity>
         </View>
       )}
@@ -372,22 +371,31 @@ const styles = StyleSheet.create({
     zIndex: 10,
     flexDirection: 'row',
     gap: 6,
+    alignItems: 'flex-start',
   },
-  searchInput: {
+  searchBoxWrapper: {
     flex: 1,
+    // @ts-ignore — web only; SearchBox renders its own input + dropdown
+    boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  searchLoadingPlaceholder: {
     backgroundColor: '#fff',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    height: 40,
+    justifyContent: 'center',
+  },
+  searchLoadingText: {
     fontSize: 14,
-    color: '#111827',
-    // @ts-ignore — web only
-    boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
-    outline: 'none',
+    color: '#9ca3af',
   },
   searchBtn: {
     borderRadius: 8,
     width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },

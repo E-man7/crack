@@ -21,7 +21,7 @@ import Mapbox, {
 } from '@rnmapbox/maps';
 import tw from 'twrnc';
 import supabase from '../../supabase';
-import LocationPicker, { Coord } from './LocationPicker';
+import LocationPicker, { Coord } from './LocationPicker.native'; 
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN!);
@@ -29,7 +29,10 @@ Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN!);
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type RouteDirection = 'pickup' | 'dropoff';
-type RouteStatus = 'pending' | 'active' | 'ended' | 'completed' | 'cancelled';
+// Matches the DB check constraint on routes.status: draft | active | archived.
+// (Previously inserted 'pending', which isn't in that list and violated the
+// constraint — 'draft' is the correct "just created" state here.)
+type RouteStatus = 'draft' | 'active' | 'archived';
 
 interface School {
   id: string;
@@ -67,13 +70,13 @@ const DIRECTION_CONFIG: Record<RouteDirection, { label: string; icon: string; co
   dropoff: { label: 'Afternoon Dropoff', icon: 'arrow-left-circle',  color: '#7c3aed' },
 };
 
+// Only draft/active/archived are valid per the DB constraint. Kept as a
+// Record<string,...> (not Record<RouteStatus,...>) since STATUS_CONFIG is
+// looked up with a fallback for any unexpected legacy values already in
+// the table.
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  pending:   { label: 'Pending',   color: '#d97706', bg: '#fef3c7' },
-  active:    { label: 'Active',    color: '#059669', bg: '#dcfce7' },
-  ended:     { label: 'Ended',     color: '#6b7280', bg: '#f3f4f6' },
-  completed: { label: 'Completed', color: '#2563eb', bg: '#dbeafe' },
-  cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
   draft:     { label: 'Draft',     color: '#d97706', bg: '#fef3c7' },
+  active:    { label: 'Active',    color: '#059669', bg: '#dcfce7' },
   archived:  { label: 'Archived',  color: '#6b7280', bg: '#f3f4f6' },
 };
 
@@ -188,7 +191,9 @@ export default function RouteManagementTab() {
     try {
       const { data: routeData, error: routeErr } = await supabase
         .from('routes')
-        .insert({ name: routeName.trim(), direction: routeDirection, school_id: userSchoolId, status: 'pending' })
+        // status must be one of the DB constraint's allowed values
+        // (draft | active | archived) — 'pending' is not valid here.
+        .insert({ name: routeName.trim(), direction: routeDirection, school_id: userSchoolId, status: 'draft' })
         .select().single();
       if (routeErr) throw routeErr;
 
@@ -618,7 +623,7 @@ function RouteCard({
   onToggle: () => void; onDelete: () => void; onAddStop: () => void;
   onRemoveStop: (s: Stop) => void;
 }) {
-  const cfg = STATUS_CONFIG[route.status] ?? STATUS_CONFIG['pending'];
+  const cfg = STATUS_CONFIG[route.status] ?? STATUS_CONFIG['draft'];
   const dir = DIRECTION_CONFIG[route.direction] ?? DIRECTION_CONFIG['pickup'];
 
   return (

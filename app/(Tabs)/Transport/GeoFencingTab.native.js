@@ -3,30 +3,26 @@ import {
   View,
   StyleSheet,
   Text,
+  TextInput,
+  TouchableOpacity,
   Platform,
   ActivityIndicator,
   Alert,
+  Animated,
 } from 'react-native';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
-import Mapbox, { MapView, Marker } from '@rnmapbox/maps'; // Updated import
+import Mapbox, { MapView, Camera, PointAnnotation } from '@rnmapbox/maps';
 
-// Set Mapbox access token
-Mapbox.setAccessToken('YOUR_MAPBOX_TOKEN');
+// Set Mapbox access token from env, same as RouteManagementTab / TransportDashboard
+Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '');
 
 const MAP_INIT_TIMEOUT = 8000;
 const GEOCODE_PRECISION = 5;
 const INITIAL_FALLBACK = { latitude: 0, longitude: 0 };
 
-// const MapPicker = ({
-//   onLocationResolved,
-//   schoolLocation,
-//   initialCoordinate,
-//   mode = 'pickup',
-//   style,
-// }) => {
 const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode = 'pickup', style }) => {
-  const [region, setRegion] = useState(null);
+  const [region, setRegion] = useState(null); // { latitude, longitude } — center only, rnmapbox has no delta/zoom-in-region concept
   const [address, setAddress] = useState('Drag map to choose location');
   const [isResolving, setIsResolving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -37,6 +33,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
   const [isLatValid, setIsLatValid] = useState(true);
   const [isLngValid, setIsLngValid] = useState(true);
   const mapRef = useRef(null);
+  const cameraRef = useRef(null);
   const bounceAnim = useRef(new Animated.Value(0)).current;
   const debouncedGeocode = useRef(null);
   const initTimeoutRef = useRef(null);
@@ -48,7 +45,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     onLocationResolvedRef.current = onLocationResolved;
   }, [onLocationResolved]);
 
-  // ✅ NEW: Strict coordinate parser with format flexibility
+  // Strict coordinate parser with format flexibility
   const parseCoord = (coord) => {
     if (!coord) return null;
 
@@ -86,7 +83,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     );
   };
 
-  // ✅ NEW: Real-time validation helpers
+  // Real-time validation helpers
   const validateLat = (val) => {
     const num = parseFloat(val);
     return !isNaN(num) && num >= -90 && num <= 90;
@@ -97,12 +94,12 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     return !isNaN(num) && num >= -180 && num <= 180;
   };
 
-  // ✅ Emit location using ref (not as dependency)
+  // Emit location using ref (not as dependency)
   const emitLocation = useCallback((lat, lng, addr) => {
     onLocationResolvedRef.current?.({ lat, lng, address: addr });
   }, []);
 
-  // ✅ Reverse geocode WITHOUT circular dependencies
+  // Reverse geocode WITHOUT circular dependencies
   const reverseGeocode = useCallback(async (lat, lng) => {
     if (Platform.OS === 'web') {
       const coordStr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
@@ -138,16 +135,21 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     }
   }, [emitLocation]);
 
-  // ✅ Handle region change WITHOUT reverseGeocode in deps
-  const handleRegionChangeComplete = useCallback((newRegion) => {
-    if (!isValidCoordinate(newRegion.latitude, newRegion.longitude)) return;
+  // rnmapbox's MapView fires onRegionDidChange with a GeoJSON Feature:
+  // { geometry: { coordinates: [lng, lat] }, properties: {...} }
+  // — not react-native-maps' { latitude, longitude, latitudeDelta, longitudeDelta }.
+  const handleRegionDidChange = useCallback((feature) => {
+    const coords = feature?.geometry?.coordinates;
+    if (!coords || coords.length < 2) return;
+    const lng = coords[0];
+    const lat = coords[1];
+    if (!isValidCoordinate(lat, lng)) return;
 
-    setRegion(newRegion);
+    setRegion({ latitude: lat, longitude: lng });
     setError(null);
 
     if (!hasInteracted) setHasInteracted(true);
 
-    const { latitude: lat, longitude: lng } = newRegion;
     const roundedLat = parseFloat(lat.toFixed(GEOCODE_PRECISION));
     const roundedLng = parseFloat(lng.toFixed(GEOCODE_PRECISION));
 
@@ -169,7 +171,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     ]).start();
   }, [bounceAnim, hasInteracted, reverseGeocode]);
 
-  // ✅ Context-aware fallback
+  // Context-aware fallback
   const getFallbackCoordinate = useCallback(async () => {
     if (Platform.OS !== 'web') {
       try {
@@ -241,12 +243,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
         }
 
         if (isMounted) {
-          const region = {
-            ...center,
-            latitudeDelta: 0.01,
-            longitudeDelta: 0.01,
-          };
-          setRegion(region);
+          setRegion({ latitude: center.latitude, longitude: center.longitude });
           setManualLat(center.latitude.toString());
           setManualLng(center.longitude.toString());
 
@@ -267,12 +264,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
         if (isMounted) {
           setError(err.message);
           const fallback = INITIAL_FALLBACK;
-          const region = {
-            ...fallback,
-            latitudeDelta: 0.01,
-            longitudeDelta: 0.01,
-          };
-          setRegion(region);
+          setRegion({ latitude: fallback.latitude, longitude: fallback.longitude });
           setManualLat(fallback.latitude.toString());
           setManualLng(fallback.longitude.toString());
 
@@ -296,12 +288,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
       if (isMounted && loading) {
         console.warn('Map init timeout – forcing fallback');
         const fallback = INITIAL_FALLBACK;
-        const region = {
-          ...fallback,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
-        };
-        setRegion(region);
+        setRegion({ latitude: fallback.latitude, longitude: fallback.longitude });
         setManualLat(fallback.latitude.toString());
         setManualLng(fallback.longitude.toString());
 
@@ -320,7 +307,7 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
     };
   }, [initialCoordinate, schoolLocation, reverseGeocode, getFallbackCoordinate]);
 
-  // ✅ NEW: Handle school marker tap
+  // Handle school marker tap
   const handleSchoolMarkerPress = useCallback(() => {
     const lat = parseFloat(schoolLocation.latitude);
     const lng = parseFloat(schoolLocation.longitude);
@@ -338,11 +325,11 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
       return;
     }
 
-    setRegion({
-      latitude: lat,
-      longitude: lng,
-      latitudeDelta: 0.01,
-      longitudeDelta: 0.01,
+    setRegion({ latitude: lat, longitude: lng });
+    cameraRef.current?.setCamera({
+      centerCoordinate: [lng, lat],
+      zoomLevel: 15,
+      animationDuration: 300,
     });
 
     lastGeocoded.current = { lat: null, lng: null };
@@ -448,40 +435,33 @@ const MapPicker = ({ onLocationResolved, schoolLocation, initialCoordinate, mode
 
   return (
     <View style={[styles.container, style]}>
-      {MapView && Marker ? (
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          region={region}
-          onRegionChangeComplete={handleRegionChangeComplete}
-          showsUserLocation={true}
-          showsMyLocationButton={true}
-          provider={PROVIDER_GOOGLE}
-          loadingEnabled={true}
-          moveOnMarkerPress={false}
-          loadingIndicatorColor="#1e40af"
-        >
-          {/* ✅ Interactive School Marker */}
-          {schoolLocation?.latitude && schoolLocation?.longitude && (
-            <Marker
-              coordinate={{
-              latitude: parseFloat(schoolLocation.latitude),
-              longitude: parseFloat(schoolLocation.longitude),
-            }}
-            title="🏫 School"
-            pinColor="blue"
-            draggable={false}
-            onPress={handleSchoolMarkerPress}
-            />
-          )}
-        </MapView>
-      ) : (
-        <View style={[styles.map, { justifyContent: 'center', alignItems: 'center' }]}>
-          <Text style={{ color: '#666', fontSize: 16, textAlign: 'center' }}>
-            Map not available on web.{'\n'}Use a native app or development build.
-          </Text>
-        </View>
-      )}
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        styleURL={Mapbox.StyleURL.Street}
+        onRegionDidChange={handleRegionDidChange}
+        logoEnabled={false}
+        attributionEnabled={false}
+      >
+        <Camera
+          ref={cameraRef}
+          centerCoordinate={[region.longitude, region.latitude]}
+          zoomLevel={15}
+        />
+
+        {/* Interactive School Marker */}
+        {schoolLocation?.latitude && schoolLocation?.longitude && (
+          <PointAnnotation
+            id="school-marker"
+            coordinate={[parseFloat(schoolLocation.longitude), parseFloat(schoolLocation.latitude)]}
+            onSelected={handleSchoolMarkerPress}
+          >
+            <View style={styles.schoolMarker}>
+              <Text style={styles.schoolMarkerText}>🏫</Text>
+            </View>
+          </PointAnnotation>
+        )}
+      </MapView>
 
       <Animated.View
         style={[
@@ -537,6 +517,19 @@ const styles = StyleSheet.create({
     color: '#991b1b',
     textAlign: 'center',
     paddingHorizontal: 20,
+  },
+  schoolMarker: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#1e40af',
+  },
+  schoolMarkerText: {
+    fontSize: 16,
   },
   fixedPinContainer: {
     position: 'absolute',
