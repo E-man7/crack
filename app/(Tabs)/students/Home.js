@@ -85,17 +85,21 @@ async function loadScores(admNo) {
   return [...latest.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** Totals across all of the student's fee records (same as the Fee screen and teacher view). */
 async function loadFees(admNo) {
   const { data, error } = await supabase
     .from('fees')
     .select('total_fees, paid_fees')
-    .eq('adm_no', admNo)
-    .order('created_at', { ascending: false })
-    .limit(1);
+    .eq('adm_no', admNo);
   if (error) throw error;
-  const row = data?.[0];
-  if (!row) return null;
-  return { total: Number(row.total_fees) || 0, paid: Number(row.paid_fees) || 0 };
+  if (!data?.length) return null;
+  return data.reduce(
+    (sum, row) => ({
+      total: sum.total + (Number(row.total_fees) || 0),
+      paid: sum.paid + (Number(row.paid_fees) || 0),
+    }),
+    { total: 0, paid: 0 },
+  );
 }
 
 async function loadSchoolLink(schoolId) {

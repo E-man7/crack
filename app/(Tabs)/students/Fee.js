@@ -1,976 +1,781 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking } from 'react-native';
+// Student fees: balance across all fee records, how to pay, payment history
+// and the school's fee policy.
+//
+// A student can have several `fees` rows (the teacher's class view sums them),
+// so totals here are summed too. Payment history comes from each row's
+// `previous_statements` jsonb, parsed defensively because its shape is not
+// fixed by the schema.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  Pressable,
+  Linking,
+  RefreshControl,
+} from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Toast from 'react-native-toast-message';
-import supabase from '../../supabase';
 import * as Clipboard from 'expo-clipboard';
+import supabase from '../../supabase';
 import Screen from '../../../components/layout/Screen';
-import { useTheme } from '../../../lib/ThemeContext'; // <-- Import useTheme
+import { useTheme } from '../../ThemeContext';
 
-// Payment provider color mapping
-const PAYMENT_PROVIDER_COLORS = {
-  // Kenyan Banks
-  'EQUITY': '#AD500F',
-  'KCB': '#003D4C',
-  'CO-OPERATIVE BANK': '#1F4931',
-  'COOP': '#1F4931',
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const formatKsh = (n) => `Ksh ${Math.round(Number(n) || 0).toLocaleString()}`;
+
+const PROVIDER_COLORS = {
+  // Banks
+  EQUITY: '#AD500F',
+  KCB: '#003D4C',
+  'CO-OPERATIVE': '#1F4931',
+  COOP: '#1F4931',
   'STANDARD CHARTERED': '#0033A0',
-  'BARCLAYS': '#00AEEF',
-  'NCBA': '#E31937',
-  'DTB': '#FFCD00',
-  'ABSA': '#FF0000',
-  'STANBIC': '#0033A0',
-  'CBA': '#0056A3',
+  BARCLAYS: '#00AEEF',
+  NCBA: '#E31937',
+  DTB: '#FFCD00',
+  ABSA: '#DC0032',
+  STANBIC: '#0033A0',
+  CBA: '#0056A3',
   'I&M': '#E4002B',
-  'HFC': '#006838',
-  
-  // Mobile Money
+  HFC: '#006838',
+  // Mobile money
   'M-PESA': '#00A95C',
+  MPESA: '#00A95C',
   'AIRTEL MONEY': '#E21836',
+  AIRTEL: '#E21836',
   'T-KASH': '#FFC72C',
-  'T-KASH BY SAFARICOM': '#FFC72C',
-  
-  // International Providers
-  'PAYPAL': '#003087',
-  'VISA': '#1A1F71',
-  'MASTERCARD': '#EB001B',
 };
 
-const getStyles = (isDarkMode) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-    width: '100%',
-  },
-  contentContainer: {
-    paddingBottom: 20,
-    width: '100%',
-    minWidth: 0,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-    width: '100%',
-  },
-  loadingText: {
-    marginTop: 15,
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-  },
-  errorText: {
-    fontSize: 16,
-    color: '#e74c3c',
-    textAlign: 'center',
-    marginVertical: 20,
-  },
-  retryButton: {
-    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
-    paddingVertical: 12,
-    paddingHorizontal: 25,
-    borderRadius: 25,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  retryText: {
-    color: '#fff',
-    fontWeight: '600',
-    marginLeft: 10,
-  },
-  headerContainer: {
-    paddingHorizontal: '5%',
-    paddingTop: 20,
-    paddingBottom: 15,
-    marginBottom: 24, // Add gap below header
-    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
-    width: '100%',
-    minWidth: 0,
-    alignSelf: 'center',
-  },
-  headerText: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#fff',
-    textAlign: 'center',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    width: '100%',
-  },
-  subHeaderText: {
-    fontSize: 14,
-    color: '#fff',
-    textAlign: 'center',
-    marginTop: 5,
-    opacity: 0.9,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    width: '100%',
-  },
-  card: {
-    backgroundColor: isDarkMode ? '#23262F' : '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginHorizontal: '4%',
-    marginVertical: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-    width: '92%',
-    maxWidth: 600,
-    alignSelf: 'center',
-    minWidth: 0,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: isDarkMode ? '#0984e3' : '#2c3e50',
-    marginBottom: 12,
-  },
-  progressContainer: {
-    height: 10,
-    backgroundColor: isDarkMode ? '#23262F' : '#ecf0f1',
-    borderRadius: 5,
-    marginVertical: 10,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: '100%',
-    borderRadius: 5,
-    backgroundColor: '#27ae60',
-  },
-  progressTextContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  progressText: {
-    fontSize: 13,
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  outstandingText: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 10,
-  },
-  dueDateText: {
-    fontSize: 14,
-    color: isDarkMode ? '#BBB' : '#2c3e50',
-    marginLeft: 10,
-  },
-  paymentOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 15,
-    borderRadius: 10,
-    marginVertical: 8,
-    width: '100%',
-    minWidth: 0,
-    flexWrap: 'wrap',
-  },
-  selectedOption: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    marginBottom: 0,
-  },
-  paymentOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-    flexWrap: 'wrap',
-  },
-  paymentIcon: {
-    marginRight: 10,
-  },
-  paymentText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  paymentOptionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  primaryBadge: {
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginRight: 10,
-  },
-  primaryBadgeText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  paymentDetails: {
-    backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    padding: 15,
-    borderTopWidth: 0,
-    width: '100%',
-    minWidth: 0,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    marginBottom: 8,
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    width: '100%',
-    minWidth: 0,
-  },
-  detailLabel: {
-    fontWeight: '600',
-    minWidth: 80,
-    maxWidth: 120,
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-  },
-  detailValue: {
-    flex: 1,
-    color: isDarkMode ? '#FFF' : '#2c3e50',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  copyIcon: {
-    marginLeft: 10,
-  },
-  copyButton: {
-    backgroundColor: '#3498db',
-    padding: 10,
-    borderRadius: 5,
-    marginTop: 10,
-    alignSelf: 'flex-end',
-  },
-  copyText: {
-    color: '#fff',
-    fontSize: 14,
-  },
-  noPaymentOptions: {
-    alignItems: 'center',
-    padding: 20,
-  },
-  noPaymentOptionsText: {
-    marginTop: 10,
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-  },
-  dropdown: {
-    backgroundColor: isDarkMode ? '#23262F' : '#fff',
-    padding: 15,
-    borderRadius: 10,
-    marginHorizontal: '4%',
-    marginVertical: 8,
-    width: '92%',
-    minWidth: 0,
-    alignSelf: 'center',
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    width: '100%',
-    minWidth: 0,
-    flexWrap: 'wrap',
-  },
-  dropdownText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: isDarkMode ? '#0984e3' : '#2c3e50',
-    flex: 1,
-    marginLeft: 10,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  dropdownContent: {
-    backgroundColor: isDarkMode ? '#23262F' : '#fff',
-    padding: 15,
-    marginHorizontal: '4%',
-    marginBottom: 8,
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    width: '92%',
-    minWidth: 0,
-    alignSelf: 'center',
-  },
-  transactionItem: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: isDarkMode ? '#23262F' : '#ecf0f1',
-    width: '100%',
-    minWidth: 0,
-  },
-  transactionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-    width: '100%',
-    minWidth: 0,
-    flexWrap: 'wrap',
-  },
-  transactionRef: {
-    fontWeight: 'bold',
-    color: isDarkMode ? '#FFF' : '#2c3e50',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  transactionAmount: {
-    color: '#27ae60',
-    fontWeight: 'bold',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-    textAlign: 'right',
-  },
-  transactionFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    minWidth: 0,
-    flexWrap: 'wrap',
-  },
-  transactionDate: {
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-    fontSize: 12,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  transactionMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  transactionMethodText: {
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-    fontSize: 12,
-    marginLeft: 5,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  noDataText: {
-    textAlign: 'center',
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-    fontStyle: 'italic',
-    paddingVertical: 10,
-  },
-  policyText: {
-    fontSize: 14,
-    color: isDarkMode ? '#BBB' : '#555',
-    lineHeight: 20,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  contactButton: {
-    backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
-    padding: 12,
-    borderRadius: 5,
-    marginTop: 15,
-    alignItems: 'center',
-  },
-  contactText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  providerLogo: {
-    width: 24,
-    height: 24,
-    marginRight: 10,
-    resizeMode: 'contain'
-  },
-  noPolicyContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    backgroundColor: isDarkMode ? '#23262F' : '#f5f5f5',
-    borderRadius: 8,
-    marginBottom: 15,
-    width: '100%',
-    minWidth: 0,
-  },
-  noPolicyText: {
-    marginLeft: 10,
-    color: isDarkMode ? '#BBB' : '#7f8c8d',
-    flex: 1,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-    minWidth: 0,
-  },
-  contactButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  contactIcon: {
-    marginRight: 12,
-  },
-  contactDetailText: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
-    marginTop: 2,
-  },
-});
+/** Brand colour for a bank/provider name, matched loosely ("Equity Bank Kenya" → EQUITY). */
+const brandColor = (name, fallback) => {
+  const n = String(name || '').toUpperCase().replace(/\bBANK\b/g, '').trim();
+  const key = Object.keys(PROVIDER_COLORS)
+    .sort((a, b) => b.length - a.length)
+    .find(k => n === k || n.startsWith(`${k} `) || n.includes(k));
+  return key ? PROVIDER_COLORS[key] : fallback;
+};
+
+/** Black or white text, whichever reads better on `hex`. */
+const textOn = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#FFFFFF';
+  const v = parseInt(m[1], 16);
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const L = 0.2126 * lin((v >> 16) & 255) + 0.7152 * lin((v >> 8) & 255) + 0.0722 * lin(v & 255);
+  // Contrast vs white is (1.05)/(L+0.05); vs black is (L+0.05)/0.05.
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#FFFFFF' : '#111111';
+};
+
+const firstOf = (obj, keys) => {
+  for (const k of keys) {
+    const v = obj?.[k];
+    if (v !== undefined && v !== null && v !== '') return v;
+  }
+  return undefined;
+};
+
+/**
+ * Normalise `previous_statements` into [{ key, amount, date, reference, method, description }].
+ * Accepts an array, a JSON string, an object wrapping an array, or an object
+ * of entries.
+ */
+function parseStatements(raw, rowKey) {
+  let value = raw;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  if (!value || typeof value !== 'object') return [];
+  let items = value;
+  if (!Array.isArray(items)) {
+    const wrapped = firstOf(items, ['statements', 'transactions', 'payments', 'history', 'items', 'data']);
+    items = Array.isArray(wrapped) ? wrapped : Object.values(items);
+  }
+
+  return items
+    .filter(item => item && typeof item === 'object')
+    .map((item, i) => {
+      const amount = Number(firstOf(item, ['amount', 'amount_paid', 'paid', 'paid_fees', 'value', 'total']));
+      const dateRaw = firstOf(item, ['date', 'payment_date', 'paid_at', 'paid_on', 'created_at', 'timestamp']);
+      const date = dateRaw ? new Date(dateRaw) : null;
+      return {
+        key: `${rowKey}-${i}`,
+        amount: Number.isFinite(amount) ? amount : null,
+        date: date && !isNaN(date) ? date : null,
+        reference: firstOf(item, ['reference', 'ref', 'receipt', 'receipt_no', 'transaction_id', 'transaction_code', 'code']),
+        method: firstOf(item, ['method', 'payment_method', 'mode', 'channel', 'provider']),
+        description: firstOf(item, ['description', 'note', 'notes', 'term', 'period', 'narration']),
+      };
+    })
+    .filter(s => s.amount !== null || s.reference);
+}
+
+/** Split free-text contact info into callable numbers and email addresses. */
+function parseContacts(text) {
+  const s = String(text || '');
+  const emails = [...new Set(s.match(/[^\s@,;<>()]+@[^\s@,;<>()]+\.[a-z]{2,}/gi) || [])];
+  const withoutEmails = emails.reduce((acc, e) => acc.replace(e, ' '), s);
+  const phones = [...new Set(
+    (withoutEmails.match(/\+?\(?\d[\d\s\-().]{6,}\d/g) || [])
+      .map(p => p.trim())
+      .filter(p => p.replace(/\D/g, '').length >= 7),
+  )];
+  return { emails, phones };
+}
+
+const settle = (promise) =>
+  promise.then(value => ({ value }), error => {
+    console.error('Fee section failed:', error?.message || error);
+    return { error: true };
+  });
+
+// ---------------------------------------------------------------------------
+// Screen
+// ---------------------------------------------------------------------------
 
 const Fee = () => {
   const { isDarkMode } = useTheme();
-  const styles = getStyles(isDarkMode); // <-- This line is required
+  const c = useMemo(() => palette(isDarkMode), [isDarkMode]);
+  const styles = useMemo(() => getStyles(c), [c]);
 
-
-  const [feeData, setFeeData] = useState(null);
-  const [transactions, setTransactions] = useState([]);
+  const [student, setStudent] = useState(null);
+  const [fatalError, setFatalError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [expandedSections, setExpandedSections] = useState({
-    transactionHistory: false,
-    yearlySummary: false,
-    feePolicy: false,
-  });
-  const [selectedPaymentOption, setSelectedPaymentOption] = useState(null);
-  const [paymentOptions, setPaymentOptions] = useState([]);
-  const [schoolInfo, setSchoolInfo] = useState(null);
-  const [schoolId, setSchoolId] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [fees, setFees] = useState({});      // { value: rows[] } | { error }
+  const [school, setSchool] = useState({});  // { value } | { error }
+  const [options, setOptions] = useState({}); // { value: [] } | { error }
 
-  const fetchStudentData = async () => {
+  const [expanded, setExpanded] = useState({ history: false, policy: false });
+  const [openOption, setOpenOption] = useState(null);
+  const requestRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
     try {
-      setLoading(true);
-      setError(null);
-      
       const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw new Error('Authentication failed: ' + authError.message);
+      if (authError) throw authError;
+      const admNo = user?.user_metadata?.adm_no;
+      if (!admNo) throw new Error('Your account has no admission number. Please contact the school office.');
 
       const { data: studentData, error: studentError } = await supabase
         .from('students')
-        .select('*')
-        .eq('adm_no', user.user_metadata.adm_no)
-        .single(); // <-- use .single() for students
+        .select('name, class, adm_no, school_id')
+        .eq('adm_no', admNo)
+        .single();
+      if (studentError) throw studentError;
+      const schoolId = studentData.school_id;
 
-      if (studentError) throw new Error('Student data fetch failed: ' + studentError.message);
-      if (!studentData) throw new Error('No student records found');
-
-      let schoolData = null;
-      if (studentData.school_id) {
-        const { data: school, error: schoolError } = await supabase
-          .from('schools')
-          .select('fee_policy, contact_info')
-          .eq('id', studentData.school_id)
-          .maybeSingle();
-
-        if (schoolError) console.error('School data fetch error:', schoolError.message);
-        schoolData = school;
-      }
-
-      setSchoolId(studentData.school_id || null); // Add this line
-      setSchoolInfo(schoolData || null);
-      return studentData;
-    } catch (err) {
-      setError(err.message);
-      console.error('Error:', err);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchFeeData = async () => {
-    try {
-      setLoading(true);
-      const studentData = await fetchStudentData();
-      if (!studentData) return;
-
-      const { data, error: fetchError } = await supabase
-        .from('fees')
-        .select('*')
-        .eq('adm_no', studentData.adm_no)
-        .maybeSingle();
-
-      if (fetchError) throw new Error('Fee data fetch failed: ' + fetchError.message);
-
-      if (!data) {
-        setFeeData(null);
-        setError('No fee records found for this student. Please contact the school office for assistance.');
-        return;
-      }
-
-      setFeeData(data);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPaymentOptions = async () => {
-    if (!schoolId) return;
-
-    try {
-      setLoading(true);
-      
-      const [
-        { data: bankAccounts, error: bankError },
-        { data: mobilePayments, error: mobileError }
-      ] = await Promise.all([
-        supabase
-          .from('school_bank_accounts')
-          .select('*')
-          .eq('school_id', schoolId),
-        supabase
-          .from('school_mobile_payments')
-          .select('*')
-          .eq('school_id', schoolId)
+      const [feesRes, schoolRes, optionsRes] = await Promise.all([
+        settle(
+          supabase
+            .from('fees')
+            .select('id, created_at, total_fees, paid_fees, previous_statements')
+            .eq('adm_no', admNo)
+            .order('created_at', { ascending: true })
+            .then(({ data, error }) => { if (error) throw error; return data || []; }),
+        ),
+        settle(
+          schoolId
+            ? supabase.from('schools').select('school_name, fee_policy, contact_info').eq('id', schoolId).maybeSingle()
+              .then(({ data, error }) => { if (error) throw error; return data; })
+            : Promise.resolve(null),
+        ),
+        settle(schoolId ? loadPaymentOptions(schoolId) : Promise.resolve({ banks: [], mobile: [] })),
       ]);
+      if (requestId !== requestRef.current) return;
 
-      if (bankError) throw new Error(`Bank accounts: ${bankError.message}`);
-      if (mobileError) throw new Error(`Mobile payments: ${mobileError.message}`);
-
-      const options = [];
-
-      // Add bank accounts with brand-specific colors
-      bankAccounts?.forEach(account => {
-        // Normalize for matching: remove "bank", trim, and compare lower case
-        let bankName = account.bank_name?.replace(/bank/i, '').trim().toLowerCase();
-        // Try to find a color key that matches, ignoring case and "bank"
-        const colorKey = Object.keys(PAYMENT_PROVIDER_COLORS).find(
-          k => k.replace(/bank/i, '').trim().toLowerCase() === bankName
-        );
-        const brandColor = colorKey
-          ? PAYMENT_PROVIDER_COLORS[colorKey]
-          : '#0984e3';
-
-        options.push({
-          id: `bank_${account.id}`,
-          type: 'bank',
-          name: account.bank_name,
-          icon: 'bank',
-          color: brandColor,
-          is_primary: account.is_primary,
-          details: [
-            { label: 'Account Name', value: account.account_name },
-            { label: 'Account Number', value: account.account_number },
-            { label: 'Branch', value: account.branch || 'Main Branch' },
-          ]
-        });
-      });
-
-      // Add mobile payments with brand-specific colors
-      mobilePayments?.forEach(payment => {
-        // Normalize for matching: trim and lower case
-        let providerName = payment.provider?.trim().toLowerCase();
-        const colorKey = Object.keys(PAYMENT_PROVIDER_COLORS).find(
-          k => k.trim().toLowerCase() === providerName
-        );
-        const brandColor = colorKey
-          ? PAYMENT_PROVIDER_COLORS[colorKey]
-          : '#00A95C';
-
-        options.push({
-          id: `mobile_${payment.id}`,
-          type: 'mobile',
-          name: `${payment.provider} Paybill`,
-          icon: payment.provider === 'M-PESA' ? 'cellphone' : 'cellphone-message',
-          color: brandColor,
-          is_primary: payment.is_primary,
-          details: [
-            { label: 'Paybill Number', value: payment.paybill_number },
-            { label: 'Account Reference', 
-              value: payment.account_reference || feeData?.adm_no || 'Your Admission No' 
-            },
-          ]
-        });
-      });
-
-      setPaymentOptions(options.sort((a, b) => (b.is_primary - a.is_primary)));
-    } catch (err) {
-      console.error('Error fetching payment options:', err);
-      setError('Failed to load payment options. Please try again later.');
-    } finally {
-      setLoading(false);
+      setStudent(studentData);
+      setFees(feesRes);
+      setSchool(schoolRes);
+      setOptions(optionsRes);
+      setFatalError(null);
+    } catch (error) {
+      if (requestId !== requestRef.current) return;
+      console.error('Error loading fees:', error?.message || error);
+      setFatalError(error?.message?.includes('admission number')
+        ? error.message
+        : "We couldn't load your fee information.");
     }
-  };
-
-  const copyToClipboard = (details) => {
-    try {
-      const textToCopy = details.map(d => `${d.label}: ${d.value}`).join('\n');
-      Clipboard.setString(textToCopy);  // This is the updated API
-      
-      Toast.show({
-        type: 'success',
-        text1: 'Copied to clipboard',
-        text2: 'Payment details are ready to paste',
-        visibilityTime: 2000,
-      });
-    } catch (err) {
-      console.error('Failed to copy:', err);
-      Toast.show({
-        type: 'error',
-        text1: 'Copy failed',
-        text2: 'Could not copy payment details',
-      });
-    }
-  };
-
-  const fetchTransactions = async () => {
-    if (!feeData) return;
-    
-    try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('adm_no', feeData.adm_no)
-        .order('date', { ascending: false });
-      
-      if (!error) setTransactions(data || []);
-    } catch (err) {
-      console.error('Error fetching transactions:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleSection = (section) => {
-    setExpandedSections(prev => ({
-      ...prev,
-      [section]: !prev[section],
-    }));
-  };
-
-  const handlePaymentOptionClick = (option) => {
-    setSelectedPaymentOption(option === selectedPaymentOption ? null : option);
-  };
-
-  useEffect(() => {
-    fetchFeeData();
   }, []);
 
   useEffect(() => {
-    if (schoolId && feeData) {
-      fetchPaymentOptions();
-    }
-  }, [schoolId, feeData]); 
+    load().finally(() => setLoading(false));
+  }, [load]);
 
-  useEffect(() => {
-    if (expandedSections.transactionHistory) {
-      fetchTransactions();
-    }
-  }, [expandedSections.transactionHistory]);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
 
-  const handleContactPress = () => {
-    if (!schoolInfo?.contact_info) return;
-    
-    // Check if contact info is a phone number
-    if (/^[\d\s+]+$/.test(schoolInfo.contact_info)) {
-      const phoneNumber = schoolInfo.contact_info.replace(/[^\d+]/g, '');
-      Linking.openURL(`tel:${phoneNumber}`);
-    } 
-    // Check if it's an email
-    else if (schoolInfo.contact_info.includes('@')) {
-      Linking.openURL(`mailto:${schoolInfo.contact_info}`);
-    }
-    // Otherwise just show it as text
-    else {
-      Toast.show({
-        type: 'info',
-        text1: 'Contact Information',
-        text2: schoolInfo.contact_info,
-      });
+  const retry = useCallback(async () => {
+    setLoading(true);
+    await load();
+    setLoading(false);
+  }, [load]);
+
+  // --- Actions ---------------------------------------------------------------
+
+  const copy = async (text, what) => {
+    try {
+      await Clipboard.setStringAsync(String(text));
+      Toast.show({ type: 'success', text1: 'Copied', text2: `${what} copied to clipboard`, visibilityTime: 2000 });
+    } catch (err) {
+      console.error('Copy failed:', err);
+      Toast.show({ type: 'error', text1: 'Copy failed', text2: `Couldn't copy ${what.toLowerCase()}` });
     }
   };
 
-  if (loading && !feeData) {
+  const open = async (url, fallbackText) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Toast.show({ type: 'info', text1: "Can't open on this device", text2: fallbackText });
+    }
+  };
+
+  // --- States ------------------------------------------------------------------
+
+  const screenProps = { maxWidth: 900, background: c.gradient[0], topColor: c.gradient[0] };
+
+  if (loading) {
     return (
-      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'}>
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#037f8c" />
-        <Text style={styles.loadingText}>Loading fee information...</Text>
-      </View>
+      <Screen {...screenProps}>
+        <LinearGradient colors={c.gradient} style={styles.fill}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={c.accent} />
+          <Text style={styles.muted}>Loading fee information...</Text>
+        </View>
+        </LinearGradient>
       </Screen>
     );
   }
 
-  if (error) {
+  if (fatalError || !student) {
     return (
-      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'}>
-      <View style={styles.errorContainer}>
-        <Icon name="alert-circle" size={50} color="#e74c3c" />
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity 
-          style={styles.retryButton}
-          onPress={fetchFeeData}
+      <Screen {...screenProps}>
+        <LinearGradient colors={c.gradient} style={styles.fill}>
+        <View style={styles.center}>
+          <Icon name="alert-circle-outline" size={48} color={c.danger} />
+          <Text style={styles.errorText}>{fatalError || "We couldn't load your fee information."}</Text>
+          <Pressable onPress={retry} style={styles.primaryButton} accessibilityRole="button">
+            <Icon name="refresh" size={18} color="#FFFFFF" />
+            <Text style={styles.primaryButtonText}>Try again</Text>
+          </Pressable>
+        </View>
+        </LinearGradient>
+      </Screen>
+    );
+  }
+
+  // --- Derived -------------------------------------------------------------------
+
+  const feeRows = fees.value || [];
+  const totalFees = feeRows.reduce((s, r) => s + (Number(r.total_fees) || 0), 0);
+  const paidFees = feeRows.reduce((s, r) => s + (Number(r.paid_fees) || 0), 0);
+  const balance = totalFees - paidFees;
+  const paidRatio = totalFees > 0 ? Math.min(1, Math.max(0, paidFees / totalFees)) : (feeRows.length ? 1 : 0);
+
+  const statements = feeRows
+    .flatMap(r => parseStatements(r.previous_statements, r.id))
+    .sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
+
+  const paymentOptions = buildOptions(options.value, student.adm_no, c);
+  const contacts = parseContacts(school.value?.contact_info);
+
+  // --- Pieces ----------------------------------------------------------------------
+
+  const amountTile = (label, amount, color) => (
+    <View style={styles.amountTile} key={label}>
+      <Text style={styles.amountLabel}>{label}</Text>
+      <Text style={[styles.amountValue, color && { color }]} numberOfLines={1} adjustsFontSizeToFit>
+        {formatKsh(amount)}
+      </Text>
+    </View>
+  );
+
+  const summaryCard = (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Fee summary</Text>
+      {fees.error ? (
+        <Text style={styles.muted}>Couldn't load your fee balance. Pull down to try again.</Text>
+      ) : feeRows.length === 0 ? (
+        <Text style={styles.muted}>
+          No fee record yet. The payment options below still work; contact the school office for your fee amount.
+        </Text>
+      ) : (
+        <>
+          <View style={styles.amountRow}>
+            {amountTile('Total', totalFees)}
+            {amountTile('Paid', paidFees, c.good)}
+            {amountTile(balance < 0 ? 'Credit' : 'Balance', Math.abs(balance), balance > 0 ? c.danger : c.good)}
+          </View>
+          <View
+            style={styles.track}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Fees paid"
+            accessibilityValue={{ min: 0, max: 100, now: Math.round(paidRatio * 100) }}
+          >
+            <View style={[styles.trackFill, { width: `${paidRatio * 100}%` }]} />
+          </View>
+          <View style={styles.statusRow}>
+            <Icon
+              name={balance > 0 ? 'alert-circle' : 'check-circle'}
+              size={20}
+              color={balance > 0 ? c.danger : c.good}
+            />
+            <Text style={[styles.statusText, { color: balance > 0 ? c.danger : c.good }]}>
+              {balance > 0
+                ? `${Math.round(paidRatio * 100)}% paid · ${formatKsh(balance)} outstanding`
+                : balance < 0
+                  ? `Fully paid, with ${formatKsh(-balance)} in credit`
+                  : 'All fees paid'}
+            </Text>
+          </View>
+          {feeRows.length > 1 ? (
+            <View style={styles.breakdown}>
+              {feeRows.map((r, i) => {
+                const t = Number(r.total_fees) || 0;
+                const p = Number(r.paid_fees) || 0;
+                return (
+                  <View key={r.id ?? i} style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel} numberOfLines={1}>
+                      Fee record {i + 1}
+                      {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                    </Text>
+                    <Text style={[styles.breakdownValue, { color: t - p > 0 ? c.danger : c.good }]}>
+                      {t - p > 0 ? `${formatKsh(t - p)} due` : 'Paid'}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+
+  const optionsCard = (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>How to pay</Text>
+      {options.error ? (
+        <Text style={styles.muted}>Couldn't load payment options. Pull down to try again.</Text>
+      ) : paymentOptions.length === 0 ? (
+        <View style={styles.emptyRow}>
+          <Icon name="information-outline" size={22} color={c.muted} />
+          <Text style={[styles.muted, { flex: 1 }]}>
+            The school hasn't added payment options yet. Please contact the school office.
+          </Text>
+        </View>
+      ) : (
+        paymentOptions.map(option => {
+          const isOpen = openOption === option.id;
+          return (
+            <View key={option.id} style={styles.option}>
+              <Pressable
+                onPress={() => setOpenOption(isOpen ? null : option.id)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isOpen }}
+                accessibilityLabel={`${option.name}${option.is_primary ? ', primary' : ''}. ${isOpen ? 'Hide' : 'Show'} details`}
+                style={({ pressed }) => [
+                  styles.optionHeader,
+                  { backgroundColor: option.color },
+                  isOpen && styles.optionHeaderOpen,
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Icon name={option.icon} size={24} color={option.textColor} />
+                <Text style={[styles.optionName, { color: option.textColor }]} numberOfLines={2}>
+                  {option.name}
+                </Text>
+                {option.is_primary ? (
+                  <View style={[styles.primaryBadge, { borderColor: option.textColor }]}>
+                    <Text style={[styles.primaryBadgeText, { color: option.textColor }]}>PRIMARY</Text>
+                  </View>
+                ) : null}
+                <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={24} color={option.textColor} />
+              </Pressable>
+
+              {isOpen ? (
+                <View style={styles.optionBody}>
+                  {option.details.map(detail => (
+                    <View key={detail.label} style={styles.detailRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.detailLabel}>{detail.label}</Text>
+                        <Text style={styles.detailValue} selectable>{detail.value}</Text>
+                      </View>
+                      {detail.copyable ? (
+                        <Pressable
+                          onPress={() => copy(detail.value, detail.label)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Copy ${detail.label}`}
+                          hitSlop={8}
+                          style={({ pressed }) => [styles.copyButton, pressed && { opacity: 0.6 }]}
+                        >
+                          <Icon name="content-copy" size={20} color={c.accent} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ))}
+                  {option.note ? <Text style={styles.note}>{option.note}</Text> : null}
+                  <Pressable
+                    onPress={() => copy(
+                      [option.name, ...option.details.map(d => `${d.label}: ${d.value}`)].join('\n'),
+                      'Payment details',
+                    )}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.secondaryButton, pressed && { opacity: 0.7 }]}
+                  >
+                    <Icon name="content-copy" size={16} color={c.accent} />
+                    <Text style={styles.secondaryButtonText}>Copy all details</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+
+  const section = (key, icon, title, body) => (
+    <View style={styles.card}>
+      <Pressable
+        onPress={() => setExpanded(prev => ({ ...prev, [key]: !prev[key] }))}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: expanded[key] }}
+        style={({ pressed }) => [styles.sectionHeader, pressed && { opacity: 0.6 }]}
+      >
+        <Icon name={icon} size={22} color={c.accent} />
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Icon name={expanded[key] ? 'chevron-up' : 'chevron-down'} size={22} color={c.muted} />
+      </Pressable>
+      {expanded[key] ? <View style={styles.sectionBody}>{body}</View> : null}
+    </View>
+  );
+
+  const historyBody = fees.error ? (
+    <Text style={styles.muted}>Couldn't load payment history.</Text>
+  ) : statements.length === 0 ? (
+    <Text style={styles.muted}>No payments recorded yet.</Text>
+  ) : (
+    statements.map((s, i) => (
+      <View key={s.key} style={[styles.txn, i === statements.length - 1 && { borderBottomWidth: 0 }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.txnTitle} numberOfLines={2}>
+            {s.description || s.reference || 'Payment'}
+          </Text>
+          <Text style={styles.txnMeta} numberOfLines={2}>
+            {[
+              s.date ? s.date.toLocaleDateString() : null,
+              s.method ? String(s.method).toUpperCase() : null,
+              s.description && s.reference ? `Ref ${s.reference}` : null,
+            ].filter(Boolean).join(' · ') || 'Date not recorded'}
+          </Text>
+        </View>
+        {s.amount !== null ? (
+          <Text style={styles.txnAmount} numberOfLines={1}>{formatKsh(s.amount)}</Text>
+        ) : null}
+      </View>
+    ))
+  );
+
+  const policyBody = (
+    <>
+      {school.error ? (
+        <Text style={styles.muted}>Couldn't load the fee policy.</Text>
+      ) : school.value?.fee_policy ? (
+        <Text style={styles.policyText} selectable>{school.value.fee_policy}</Text>
+      ) : (
+        <Text style={styles.muted}>No fee policy has been published. Please contact the school for details.</Text>
+      )}
+
+      {contacts.phones.map(phone => (
+        <Pressable
+          key={phone}
+          onPress={() => open(`tel:${phone.replace(/[^\d+]/g, '')}`, phone)}
+          accessibilityRole="link"
+          style={({ pressed }) => [styles.contactButton, pressed && { opacity: 0.8 }]}
         >
-          <Text style={styles.retryText}>Try Again</Text>
-        </TouchableOpacity>
-      </View>
-      </Screen>
-    );
-  }
-
-  const totalFees = Number(feeData?.total_fees) || 0;
-  const paidFees = Number(feeData?.paid_fees) || 0;
-  const outstandingFees = totalFees - paidFees;
-  const paymentProgress = totalFees > 0 ? (paidFees / totalFees) * 100 : 0;
+          <Icon name="phone" size={18} color="#FFFFFF" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.contactText}>Call finance office</Text>
+            <Text style={styles.contactDetail}>{phone}</Text>
+          </View>
+        </Pressable>
+      ))}
+      {contacts.emails.map(email => (
+        <Pressable
+          key={email}
+          onPress={() => open(`mailto:${email}`, email)}
+          accessibilityRole="link"
+          style={({ pressed }) => [styles.contactButton, pressed && { opacity: 0.8 }]}
+        >
+          <Icon name="email" size={18} color="#FFFFFF" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.contactText}>Email finance office</Text>
+            <Text style={styles.contactDetail}>{email}</Text>
+          </View>
+        </Pressable>
+      ))}
+      {school.value?.contact_info && !contacts.phones.length && !contacts.emails.length ? (
+        <Text style={[styles.policyText, { marginTop: 12 }]} selectable>
+          Contact: {school.value.contact_info}
+        </Text>
+      ) : null}
+    </>
+  );
 
   return (
-    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'} topColor={isDarkMode ? '#0984e3' : '#037f8c'}>
-    <>
-      <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-        <View style={styles.headerContainer}>
-          <Text style={styles.headerText}>Fee Management</Text>
-          <Text style={styles.subHeaderText}>Admission No: {feeData?.adm_no || 'N/A'}</Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Fee Summary</Text>
-          
-          <View style={styles.progressContainer}>
-            <View style={[styles.progressBar, {width: `${paymentProgress}%`}]} />
-          </View>
-          
-          <View style={styles.progressTextContainer}>
-            <Text style={styles.progressText}>Paid: {paidFees.toLocaleString()} Ksh</Text>
-            <Text style={styles.progressText}>Total: {totalFees.toLocaleString()} Ksh</Text>
-          </View>
-          
-          <View style={styles.summaryRow}>
-            <Icon 
-              name={outstandingFees > 0 ? 'alert-circle' : 'check-circle'} 
-              size={20} 
-              color={outstandingFees > 0 ? '#e74c3c' : '#27ae60'} 
-            />
-            <Text style={[
-              styles.outstandingText,
-              {color: outstandingFees > 0 ? '#e74c3c' : '#27ae60'}
-            ]}>
-              {outstandingFees > 0 ? 
-                `Outstanding: ${outstandingFees.toLocaleString()} Ksh` : 
-                'All fees paid'}
-            </Text>
-          </View>
-          
-          <View style={styles.summaryRow}>
-            <Icon name="calendar-clock" size={20} color="#037f8c" />
-            <Text style={styles.dueDateText}>
-              Due Date: {feeData?.due_date || 'N/A'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Payment Options</Text>
-          
-          {loading && paymentOptions.length === 0 ? (
-            <ActivityIndicator size="small" color="#037f8c" />
-          ) : paymentOptions.length > 0 ? (
-            paymentOptions.map((option) => (
-              <React.Fragment key={option.id}>
-                <TouchableOpacity
-                  style={[
-                    styles.paymentOption,
-                    {backgroundColor: option.color},
-                    selectedPaymentOption === option.id && styles.selectedOption
-                  ]}
-                  onPress={() => handlePaymentOptionClick(option.id)}
-                >
-                  <View style={styles.paymentOptionLeft}>
-                  {option.type === 'mobile' && option.name.includes('M-PESA') && (
-                    <Image 
-                      source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/M-PESA_LOGO-01.svg/1200px-M-PESA_LOGO-01.svg.png' }}
-                      style={styles.providerLogo}
-                    />
-                  )}
-                  {option.type === 'bank' && option.name.includes('Equity') && (
-                    <Image 
-                      source={{ uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Equity_Bank_%28Kenya%29_Logo.svg/1200px-Equity_Bank_%28Kenya%29_Logo.svg.png' }}
-                      style={styles.providerLogo}
-                    />
-                  )}
-                  {!option.name.includes('M-PESA') && !option.name.includes('Equity') && (
-                    <Icon 
-                      name={option.icon} 
-                      size={24} 
-                      color="#fff" 
-                      style={styles.paymentIcon} 
-                    />
-                  )}
-                    <Text style={styles.paymentText}>{option.name}</Text>
-                  </View>
-                  <View style={styles.paymentOptionRight}>
-                    {option.is_primary && (
-                      <View style={styles.primaryBadge}>
-                        <Text style={styles.primaryBadgeText}>PRIMARY</Text>
-                      </View>
-                    )}
-                    <Icon 
-                      name={selectedPaymentOption === option.id ? 'chevron-up' : 'chevron-down'} 
-                      size={24} 
-                      color="#fff" 
-                    />
-                  </View>
-                </TouchableOpacity>
-                
-                {selectedPaymentOption === option.id && (
-                  <View style={styles.paymentDetails}>
-                    {option.details.map((detail, i) => (
-                      <View key={i} style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>{detail.label}:</Text>
-                        <Text style={styles.detailValue}>{detail.value}</Text>
-                        <TouchableOpacity 
-                          onPress={() => copyToClipboard([detail])}
-                          style={styles.copyIcon}
-                        >
-                          <Icon name="content-copy" size={16} color="#3498db" />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                    <TouchableOpacity 
-                      style={styles.copyButton}
-                      onPress={() => copyToClipboard(option.details)}
-                    >
-                      <Text style={styles.copyText}>Copy All Details</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </React.Fragment>
-            ))
-          ) : (
-            <View style={styles.noPaymentOptions}>
-              <Icon name="alert-circle-outline" size={30} color="#7f8c8d" />
-              <Text style={styles.noPaymentOptionsText}>No payment options available</Text>
-            </View>
-          )}
-        </View>
-
-        <TouchableOpacity
-          style={styles.dropdown}
-          onPress={() => toggleSection('transactionHistory')}
-        >
-          <View style={styles.dropdownHeader}>
-            <Icon name="history" size={20} color="#2c3e50" />
-            <Text style={styles.dropdownText}>Transaction History</Text>
-            <Icon 
-              name={expandedSections.transactionHistory ? 'chevron-up' : 'chevron-down'} 
-              size={20} 
-              color="#555" 
-            />
-          </View>
-        </TouchableOpacity>
-
-        {expandedSections.transactionHistory && (
-          <View style={styles.dropdownContent}>
-            {loading ? (
-              <ActivityIndicator size="small" color="#037f8c" />
-            ) : transactions.length > 0 ? (
-              transactions.map((txn) => (
-                <View key={txn.id} style={styles.transactionItem}>
-                  <View style={styles.transactionHeader}>
-                    <Text style={styles.transactionRef}>{txn.reference}</Text>
-                    <Text style={styles.transactionAmount}>
-                      +{txn.amount?.toLocaleString() || '0'} Ksh
-                    </Text>
-                  </View>
-                  <View style={styles.transactionFooter}>
-                    <Text style={styles.transactionDate}>
-                      {txn.date ? new Date(txn.date).toLocaleDateString() : 'N/A'}
-                    </Text>
-                    <View style={styles.transactionMethod}>
-                      <Icon 
-                        name={txn.method === 'mpesa' ? 'cellphone' : 'bank'} 
-                        size={14} 
-                        color="#7f8c8d" 
-                      />
-                      <Text style={styles.transactionMethodText}>
-                        {txn.method?.toUpperCase() || 'UNKNOWN'}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.noDataText}>No transactions found</Text>
-            )}
-          </View>
-        )}
-
-<TouchableOpacity
-  style={styles.dropdown}
-  onPress={() => toggleSection('feePolicy')}
->
-  <View style={styles.dropdownHeader}>
-    <Icon name="file-document" size={20} color="#2c3e50" />
-    <Text style={styles.dropdownText}>Fee Policy</Text>
-    <Icon 
-      name={expandedSections.feePolicy ? 'chevron-up' : 'chevron-down'} 
-      size={20} 
-      color="#555" 
-    />
-  </View>
-</TouchableOpacity>
-
-{expandedSections.feePolicy && (
-  <View style={styles.dropdownContent}>
-    {schoolInfo?.fee_policy ? (
-      <Text style={styles.policyText}>{schoolInfo.fee_policy}</Text>
-    ) : (
-      <View style={styles.noPolicyContainer}>
-        <Icon name="information-outline" size={24} color="#7f8c8d" />
-        <Text style={styles.noPolicyText}>
-          No fee policy available. Please contact the school for more information.
-        </Text>
-      </View>
-    )}
-    
-    {schoolInfo?.contact_info && (
-      <TouchableOpacity 
-        style={styles.contactButton}
-        onPress={handleContactPress}
+    <Screen {...screenProps}>
+      <LinearGradient colors={c.gradient} style={styles.fill}>
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
       >
-        <View style={styles.contactButtonContent}>
-          <Icon name="email" size={18} color="#fff" style={styles.contactIcon} />
-          <View>
-            <Text style={styles.contactText}>Contact Finance Office</Text>
-            <Text style={styles.contactDetailText}>
-              {schoolInfo.contact_info}
-            </Text>
-          </View>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Fees</Text>
+          <Text style={styles.headerSub} numberOfLines={2}>
+            {[student.name, student.class && `Class ${student.class}`, `ADM ${student.adm_no}`].filter(Boolean).join(' · ')}
+          </Text>
         </View>
-      </TouchableOpacity>
-    )}
-  </View>
-)}
-
+        <View style={styles.body}>
+          {summaryCard}
+          {optionsCard}
+          {section('history', 'history', 'Payment history', historyBody)}
+          {section('policy', 'file-document-outline', 'Fee policy & contacts', policyBody)}
+        </View>
       </ScrollView>
-      <Toast />
-    </>
+      </LinearGradient>
     </Screen>
   );
 };
+
+// ---------------------------------------------------------------------------
+// Payment options
+// ---------------------------------------------------------------------------
+
+async function loadPaymentOptions(schoolId) {
+  const [banksRes, mobileRes] = await Promise.all([
+    supabase.from('school_bank_accounts').select('*').eq('school_id', schoolId),
+    supabase.from('school_mobile_payments').select('*').eq('school_id', schoolId),
+  ]);
+  if (banksRes.error) throw banksRes.error;
+  if (mobileRes.error) throw mobileRes.error;
+  return { banks: banksRes.data || [], mobile: mobileRes.data || [] };
+}
+
+function buildOptions(data, admNo, c) {
+  if (!data) return [];
+  const out = [];
+
+  data.banks.forEach(a => {
+    const color = brandColor(a.bank_name, c.accent);
+    out.push({
+      id: `bank_${a.id}`,
+      name: a.bank_name,
+      icon: 'bank',
+      color,
+      textColor: textOn(color),
+      is_primary: !!a.is_primary,
+      details: [
+        { label: 'Account name', value: a.account_name, copyable: true },
+        { label: 'Account number', value: a.account_number, copyable: true },
+        a.branch ? { label: 'Branch', value: a.branch } : null,
+        { label: 'Payment reference', value: admNo, copyable: true },
+      ].filter(d => d && d.value),
+      note: "Use the student's admission number as the payment reference so the school can match your payment.",
+    });
+  });
+
+  data.mobile.forEach(m => {
+    const color = brandColor(m.provider, '#00A95C');
+    const schoolRef = String(m.account_reference || '').trim();
+    out.push({
+      id: `mobile_${m.id}`,
+      name: `${m.provider} Paybill`,
+      icon: /m-?pesa/i.test(m.provider || '') ? 'cellphone' : 'cellphone-message',
+      color,
+      textColor: textOn(color),
+      is_primary: !!m.is_primary,
+      details: [
+        { label: 'Paybill number', value: m.paybill_number, copyable: true },
+        { label: 'Account number', value: admNo, copyable: true },
+      ].filter(d => d.value),
+      // A school-wide reference is shown as guidance rather than replacing the
+      // student's admission number, which is what identifies the payer.
+      note: schoolRef && schoolRef !== admNo ? `School instructions: ${schoolRef}` : null,
+    });
+  });
+
+  return out.sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+}
+
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
+
+const palette = (dark) => ({
+  bg: dark ? '#181A20' : '#49AAAE',
+  // Same background gradient as the student Home screen.
+  gradient: dark ? ['#181A20', '#23262F'] : ['#49AAAE', '#AEF5F8'],
+  card: dark ? '#23262F' : '#FFFFFF',
+  inset: dark ? '#1C1F26' : '#F3F6F7',
+  border: dark ? '#353945' : '#E6EBEE',
+  track: dark ? '#353945' : '#E3E9EC',
+  text: dark ? '#F5F6FA' : '#1F2933',
+  muted: dark ? '#A0A4AE' : '#5F6B76',
+  accent: dark ? '#0984e3' : '#037f8c',
+  good: dark ? '#4ADE80' : '#2E7D32',
+  danger: dark ? '#FF6B6B' : '#C62828',
+});
+
+const getStyles = (c) => StyleSheet.create({
+  fill: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
+  muted: { fontSize: 14, color: c.muted, lineHeight: 20 },
+  errorText: { fontSize: 16, color: c.text, textAlign: 'center' },
+  scrollContent: { paddingBottom: 32 },
+
+  // Header sits directly on the gradient, like the Home screen's welcome text.
+  header: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  headerSub: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginTop: 4,
+    textShadowColor: 'rgba(0,0,0,0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+
+  body: { paddingHorizontal: 16, paddingTop: 16, gap: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  card: {
+    backgroundColor: c.card,
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardTitle: { fontSize: 18, fontWeight: '800', color: c.text, marginBottom: 12 },
+
+  amountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  // Three across on most phones; wraps on very narrow screens or large text.
+  amountTile: { flexGrow: 1, flexBasis: 96, minWidth: 0, backgroundColor: c.inset, borderRadius: 12, padding: 12 },
+  amountLabel: { fontSize: 12, fontWeight: '600', color: c.muted, marginBottom: 2 },
+  amountValue: { fontSize: 16, fontWeight: '800', color: c.text },
+  track: { height: 10, borderRadius: 5, backgroundColor: c.track, overflow: 'hidden' },
+  trackFill: { height: '100%', borderRadius: 5, backgroundColor: c.good },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  statusText: { flex: 1, fontSize: 15, fontWeight: '600' },
+  breakdown: { marginTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, paddingTop: 8 },
+  breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  breakdownLabel: { flex: 1, fontSize: 14, color: c.muted },
+  breakdownValue: { fontSize: 14, fontWeight: '700' },
+
+  emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  option: { marginBottom: 10 },
+  optionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  optionHeaderOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  optionName: { flex: 1, fontSize: 16, fontWeight: '700' },
+  primaryBadge: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
+  primaryBadgeText: { fontSize: 10, fontWeight: '800' },
+  optionBody: {
+    backgroundColor: c.inset,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    padding: 14,
+    gap: 10,
+  },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailLabel: { fontSize: 12, fontWeight: '600', color: c.muted },
+  detailValue: { fontSize: 16, fontWeight: '600', color: c.text },
+  copyButton: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  note: { fontSize: 13, color: c.muted, lineHeight: 18 },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: c.accent,
+  },
+  secondaryButtonText: { fontSize: 15, fontWeight: '700', color: c.accent },
+
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
+  sectionTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: c.text },
+  sectionBody: { marginTop: 12 },
+  txn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  txnTitle: { fontSize: 15, fontWeight: '600', color: c.text },
+  txnMeta: { fontSize: 12, color: c.muted, marginTop: 2 },
+  txnAmount: { fontSize: 15, fontWeight: '700', color: c.good, flexShrink: 0 },
+  policyText: { fontSize: 14, color: c.text, lineHeight: 21 },
+  contactButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    backgroundColor: c.accent,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 12,
+  },
+  contactText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  contactDetail: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 2 },
+
+  primaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: c.accent,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+  },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+});
 
 export default Fee;

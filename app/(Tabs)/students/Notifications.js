@@ -329,7 +329,6 @@ const NotificationsScreen = () => {
         </Pressable>
       </Modal>
 
-      <Toast />
     </Screen>
   );
 };

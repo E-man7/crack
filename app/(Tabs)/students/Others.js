@@ -198,7 +198,6 @@ const ExtracurricularScreen = () => {
           )}
         </TouchableOpacity>
       </View>
-      <Toast />
     </ScrollView>
     </Screen>
   );
