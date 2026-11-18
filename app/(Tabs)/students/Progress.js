@@ -1,18 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Dimensions,
-  TouchableOpacity,
-  Modal,
-  TextInput,
-  Alert,
-  Platform,
-  useWindowDimensions
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, useWindowDimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { LineChart } from 'react-native-chart-kit';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -24,6 +11,7 @@ import * as Print from 'expo-print';
 import * as MediaLibrary from 'expo-media-library';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Screen from '../../../components/layout/Screen';
 
 const ProgressScreen = () => {
   const { isDarkMode } = useTheme();
@@ -719,14 +707,17 @@ const ProgressScreen = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#037f8c'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
         <Text style={styles.loadingText}>Loading {selectedTerm} data...</Text>
       </View>
+      </Screen>
     );
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#037f8c'} keyboard>
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.headerContainer}>
@@ -1046,6 +1037,7 @@ const ProgressScreen = () => {
         {renderDownloadModal()}
       </ScrollView>
     </View>
+    </Screen>
   );
 };
 
@@ -1055,7 +1047,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     flex: 1,
     backgroundColor: isDarkMode ? '#181A20' : '#037f8c',
     paddingHorizontal: '3%',
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingTop: 8, // status bar space comes from <Screen maxWidth={900}>
     width: '100%',
   },
   loadingContainer: {
@@ -1121,7 +1113,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   picker: {
     width: '100%',
-    height: 50,
+    minHeight: 50,
     color: isDarkMode ? '#FFF' : '#2C3E50',
     backgroundColor: isDarkMode ? '#23262F' : '#fff', // dark in dark mode, white in light
   },

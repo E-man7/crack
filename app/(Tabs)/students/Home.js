@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, ActivityIndicator, TouchableOpacity, Linking, StatusBar, RefreshControl, useWindowDimensions, Alert, Platform, I18nManager } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, ActivityIndicator, TouchableOpacity, Linking, RefreshControl, useWindowDimensions, Alert, Platform, I18nManager } from 'react-native';
 import supabase from '../../supabase';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { BarChart, ProgressChart } from 'react-native-chart-kit';
@@ -11,6 +11,9 @@ import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import profileUpload from '../../profileUpload';
 import { Svg, Polyline, Circle, Path } from 'react-native-svg';
 import { Animated } from 'react-native';
+import FocusAwareStatusBar from '../../../components/layout/FocusAwareStatusBar';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../../../components/layout/Screen';
 
 const Home = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
@@ -20,6 +23,7 @@ const Home = ({ navigation }) => {
   const [subjects, setSubjects] = useState([]);
   const [scoresData, setScoresData] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const { width } = useWindowDimensions();
   const [showImagePickerModal, setShowImagePickerModal] = useState(false);
   const [avatars, setAvatars] = useState([]);
@@ -581,17 +585,21 @@ const Home = ({ navigation }) => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#FFFFFF'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
+      </Screen>
     );
   }
 
   if (!userData) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#FFFFFF'}>
       <View style={styles.loadingContainer}>
         <Text style={styles.errorText}>Failed to load user data.</Text>
       </View>
+      </Screen>
     );
   }
 
@@ -640,14 +648,12 @@ const Home = ({ navigation }) => {
       colors={isDarkMode ? ['#181A20', '#23262F'] : ['#49AAAE', '#AEF5F8']}
       style={styles.container}
     >
-      {/* Set the status bar color to match the theme at the very top */}
-      <StatusBar
-        backgroundColor="#037f8c"
-        barStyle={isDarkMode ? "light-content" : "dark-content"}
-        translucent={false}
-      />
-      {/* Static Header Section */}
-      <View style={styles.staticHeader}>
+      {/* Gradient continues behind the status bar; icons follow its top colour */}
+      <FocusAwareStatusBar style={isDarkMode ? 'light' : 'dark'} />
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+      {/* Static Header Section (measured, so larger device fonts never hide content) */}
+      <View style={styles.staticHeader} onLayout={e => setHeaderHeight(e.nativeEvent.layout.height)}>
         {/* Remove dashboardHeader */}
         <View style={styles.welcomeHeader}>
           <Text style={styles.welcomeText}>
@@ -674,7 +680,7 @@ const Home = ({ navigation }) => {
 
       {/* Scrollable Content Section */}
       <ScrollView
-        style={Platform.OS === 'web' ? scrollContentStyle : styles.scrollContent}
+        style={Platform.OS === 'web' ? scrollContentStyle : [styles.scrollContent, headerHeight ? { marginTop: headerHeight } : null]}
         contentContainerStyle={styles.scrollContentContainer}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -986,6 +992,8 @@ const Home = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+      </View>
+      </SafeAreaView>
     </LinearGradient>
   );
 };
@@ -1034,7 +1042,7 @@ const getStyles = (isDarkMode) => StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: isDarkMode ? '#0984e3' : '#037f8c',
     padding: 15,
-    paddingTop: 50,
+    paddingTop: 15, // the status bar space now comes from the safe area
     alignItems: 'center',
     borderRadius: 30,
     shadowColor: '#000',

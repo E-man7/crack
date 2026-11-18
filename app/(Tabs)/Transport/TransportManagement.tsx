@@ -17,14 +17,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  SafeAreaView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import tw from 'twrnc';
 
@@ -32,6 +25,7 @@ import TransportDashboard  from './TransportDashboard';
 import RouteManagementTab  from './RouteManagementTab';
 import BusesTab            from './BusesTab';
 import TripsTab            from './TripsTab';
+import Screen from '../../../components/layout/Screen';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -65,8 +59,7 @@ export default function TransportManagement() {
   };
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-gray-50`}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+    <Screen maxWidth={900} background="#F9FAFB">
 
       {/* Screen content */}
       <View style={tw`flex-1`}>
@@ -102,7 +95,7 @@ export default function TransportManagement() {
           );
         })}
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

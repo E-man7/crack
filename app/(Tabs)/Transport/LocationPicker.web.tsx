@@ -1,12 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Modal,
-  Dimensions,
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Map, Marker, Source, Layer } from 'react-map-gl';
 import type { MapRef, MapMouseEvent } from 'react-map-gl';
@@ -306,6 +299,7 @@ function LocationPickerInner({
 // ── Export — controlled pin + fullscreen wrapper ──────────────────────────────
 
 export default function LocationPicker(props: LocationPickerProps) {
+  const { height: windowHeight } = useWindowDimensions(); // follows browser resizing
   const [pin, setPin] = useState<Coord | null>(props.initialCoord ?? null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -347,7 +341,7 @@ export default function LocationPicker(props: LocationPickerProps) {
           <View style={{ flex: 1 }}>
             <LocationPickerInner
               {...controlledProps}
-              height={Dimensions.get('window').height - 120}
+              height={windowHeight - 120}
             />
           </View>
         </View>

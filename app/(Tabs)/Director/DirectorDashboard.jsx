@@ -1,17 +1,9 @@
 // DirectorDashboard.jsx
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  SafeAreaView,
-  RefreshControl,
-  TouchableOpacity,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
 import { useTheme } from '../../ThemeContext'; // Optional: if you use theme
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 // --- UI Components (Inline for simplicity) ---
 
@@ -37,10 +29,17 @@ const QuickActionCard = ({ title, icon, color = '#4F46E5', onPress }) => (
   </TouchableOpacity>
 );
 
+// Dot colour per activity type (used by ActivityItem and the dashboard list).
+const TYPE_COLORS = {
+  info: '#4F46E5',
+  warning: '#F59E0B',
+  success: '#10B981',
+};
+
 const ActivityItem = ({ title, time, type = 'info' }) => {
   return (
     <View style={styles.activityItem}>
-      <View style={[styles.activityDot, { backgroundColor: typeColors[type] }]} />
+      <View style={[styles.activityDot, { backgroundColor: TYPE_COLORS[type] || TYPE_COLORS.info }]} />
       <View style={styles.activityContent}>
         <Text style={styles.activityTitle}>{title}</Text>
         <Text style={styles.activityTime}>{time}</Text>
@@ -57,12 +56,7 @@ const DirectorDashboard = () => {
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Define typeColors in the main component scope
-  const typeColors = {
-    info: '#4F46E5',
-    warning: '#F59E0B',
-    success: '#10B981',
-  };
+  const typeColors = TYPE_COLORS;
 
   // Keep your original data fetch logic
   const fetchDashboardData = useCallback(async () => {
@@ -143,20 +137,20 @@ const DirectorDashboard = () => {
 
   if (loading && !schoolData)
     return (
-      <SafeAreaView style={styles.center}>
+      <Screen maxWidth={900} style={styles.center}>
         <ActivityIndicator size="large" color="#4F46E5" />
         <Text style={styles.loadingText}>Loading dashboard...</Text>
-      </SafeAreaView>
+      </Screen>
     );
 
   if (error)
     return (
-      <SafeAreaView style={styles.center}>
+      <Screen maxWidth={900} style={styles.center}>
         <Text style={styles.error}>⚠️ {error}</Text>
         <TouchableOpacity onPress={fetchDashboardData}>
           <Text style={styles.retryText}>Tap to retry</Text>
         </TouchableOpacity>
-      </SafeAreaView>
+      </Screen>
     );
 
   const data = schoolData || {
@@ -195,7 +189,7 @@ const DirectorDashboard = () => {
   const textColor = isDarkMode ? '#E2E8F0' : '#1E293B';
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc' }]}>
+    <Screen maxWidth={900} background={isDarkMode ? '#0f172a' : '#f8fafc'} style={[styles.safeArea, { backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc' }]}>
       <ScrollView
         style={styles.container}
         showsVerticalScrollIndicator={false}
@@ -275,7 +269,7 @@ const DirectorDashboard = () => {
           ))}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

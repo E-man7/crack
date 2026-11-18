@@ -9,6 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
+import Screen from '../../../components/layout/Screen';
 
 type FeesSummary = {
   expected: number;
@@ -74,6 +75,7 @@ const FinancialOversight: React.FC = () => {
   };
 
   return (
+    <Screen maxWidth={900} background={"#f8fafc"}>
     <ScrollView style={styles.container}>
       <Text style={styles.heading}>Financial Oversight</Text>
 
@@ -184,6 +186,7 @@ const FinancialOversight: React.FC = () => {
         ))}
       </View>
     </ScrollView>
+    </Screen>
   );
 };
 

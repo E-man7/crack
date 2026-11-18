@@ -1,24 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  Dimensions,
-  TextInput,
-  SafeAreaView,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import PinchZoomView from 'react-native-pinch-zoom-view';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import Screen from '../../../components/layout/Screen';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HEADER_HEIGHT = Platform.OS === 'ios' ? 88 : 60; // iOS status bar + header
 
 // Generate consistent color from string
@@ -363,7 +352,7 @@ const ScheduleManagement = ({ navigation }) => {
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 15,
-      height: 50,
+      minHeight: 50,
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff',
       borderBottomWidth: 1,
       borderBottomColor: isDarkMode ? '#333' : '#e2e8f0',
@@ -372,7 +361,7 @@ const ScheduleManagement = ({ navigation }) => {
     tabContainer: { 
       flexDirection: 'row', 
       backgroundColor: isDarkMode ? '#23262F' : '#ffffff', 
-      height: 45,
+      minHeight: 45,
       borderBottomWidth: 1,
       borderBottomColor: isDarkMode ? '#333' : '#e2e8f0',
     },
@@ -545,7 +534,7 @@ const ScheduleManagement = ({ navigation }) => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} style={styles.container} keyboard>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
@@ -557,7 +546,7 @@ const ScheduleManagement = ({ navigation }) => {
               paddingVertical: 6, 
               paddingHorizontal: 12, 
               marginLeft: 'auto',
-              height: 36,
+              minHeight: 36,
               borderRadius: 18
             }]}
             onPress={() => setActiveTab('create')}
@@ -836,7 +825,7 @@ const ScheduleManagement = ({ navigation }) => {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

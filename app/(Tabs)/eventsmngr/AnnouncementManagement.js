@@ -1,21 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  Modal,
-  Platform,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal, Platform, useWindowDimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
+import Screen from '../../../components/layout/Screen';
 
 const AnnouncementManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -39,7 +29,7 @@ const AnnouncementManagement = ({ navigation }) => {
     { label: 'Urgent', value: 'urgent', color: '#ef4444' },
   ];
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: screenWidth } = useWindowDimensions(); // updates on rotation / resize
   const modalContentWidth = Math.min(screenWidth - 40, 500);
 
   useEffect(() => {
@@ -458,7 +448,7 @@ const AnnouncementManagement = ({ navigation }) => {
       backgroundColor: isDarkMode ? '#181A20' : '#ffffff',
     },
     textArea: {
-      height: 100,
+      minHeight: 100,
       textAlignVertical: 'top',
     },
     picker: {
@@ -524,6 +514,7 @@ const AnnouncementManagement = ({ navigation }) => {
   });
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -715,6 +706,7 @@ const AnnouncementManagement = ({ navigation }) => {
         </View>
       </Modal>
     </View>
+    </Screen>
   );
 };
 

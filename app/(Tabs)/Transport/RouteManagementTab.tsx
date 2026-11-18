@@ -20,6 +20,7 @@ import RoutePreviewMap from '../../../components/transport/RoutePreviewMap';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { fetchRoadPath, formatDistance, formatDuration, LngLat } from '../../../utils/routePath';
 
+import ModalScreen from '../../../components/layout/ModalScreen';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type RouteDirection = 'pickup' | 'dropoff';
@@ -569,7 +570,7 @@ export default function RouteManagementTab() {
       </ScrollView>
 
       {/* ── MODAL: Set school location ── */}
-      <Modal visible={showSetSchool} animationType="slide" onRequestClose={() => setShowSetSchool(false)}>
+      <ModalScreen visible={showSetSchool} animationType="slide" onRequestClose={() => setShowSetSchool(false)} background="#FFFFFF">
         <View style={tw`flex-1 bg-white`}>
           <ModalHeader title="Set School Location" onClose={() => setShowSetSchool(false)} />
           <Text style={tw`px-5 pt-3 pb-2 text-sm text-gray-500`}>
@@ -603,10 +604,10 @@ export default function RouteManagementTab() {
             </View>
           </View>
         </View>
-      </Modal>
+      </ModalScreen>
 
       {/* ── MODAL: Create / edit route ── */}
-      <Modal visible={!!routeForm} animationType="slide" onRequestClose={() => setRouteForm(null)}>
+      <ModalScreen visible={!!routeForm} animationType="slide" onRequestClose={() => setRouteForm(null)} background="#FFFFFF">
         <View style={tw`flex-1 bg-white`}>
           <ModalHeader title={editingRoute ? 'Edit Route' : 'Create Route'} onClose={() => setRouteForm(null)} />
 
@@ -699,7 +700,7 @@ export default function RouteManagementTab() {
             onConfirm={handleSaveRoute}
           />
         </View>
-      </Modal>
+      </ModalScreen>
 
       {/* ── MODAL: Assign bus ── */}
       <Modal visible={!!busPickerRoute} transparent animationType="slide" onRequestClose={() => setBusPickerRoute(null)}>
@@ -771,7 +772,7 @@ export default function RouteManagementTab() {
       </Modal>
 
       {/* ── MODAL: Add / edit stop ── */}
-      <Modal visible={!!stopForm} animationType="slide" onRequestClose={() => setStopForm(null)}>
+      <ModalScreen visible={!!stopForm} animationType="slide" onRequestClose={() => setStopForm(null)} background="#FFFFFF">
         <View style={tw`flex-1 bg-white`}>
           <ModalHeader title={stopForm?.mode === 'edit' ? 'Edit Stop' : 'Add Stop'} onClose={() => setStopForm(null)} />
 
@@ -862,7 +863,7 @@ export default function RouteManagementTab() {
             onConfirm={handleSaveStop}
           />
         </View>
-      </Modal>
+      </ModalScreen>
     </View>
   );
 }

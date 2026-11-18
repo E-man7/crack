@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator, Alert, Modal, ScrollView, Switch, Text, TextInput, TouchableOpacity, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import tw from 'twrnc';
 import supabase from '../../app/supabase';
@@ -10,6 +8,7 @@ import {
   BusOption, ChipRow, DriverOption, FieldLabel, ModalHeader, RouteOption, SelectList,
   TIME_PRESETS, TRIP_TYPE_CONFIG, TimeField, TripType, WEEKDAYS, rpc, tripTypesFor,
 } from './tripShared';
+import ModalScreen from '../layout/ModalScreen';
 
 interface Schedule {
   id: string;
@@ -144,7 +143,7 @@ export default function RecurringSchedulesModal(props: Props) {
   });
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={props.onClose}>
+    <ModalScreen visible={visible} animationType="slide" onRequestClose={props.onClose} background="#FFFFFF">
       <View style={tw`flex-1 bg-white`}>
         <ModalHeader title="Recurring Schedules" onClose={props.onClose} />
 
@@ -290,6 +289,6 @@ export default function RecurringSchedulesModal(props: Props) {
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </ModalScreen>
   );
 }

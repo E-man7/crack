@@ -15,6 +15,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 import { useTheme } from '../../ThemeContext';
+import Screen from '../../../components/layout/Screen';
 
 type Teacher = {
   id: number;
@@ -169,14 +170,17 @@ const StaffManagement = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900}>
       <View style={styles.center}>
         <ActivityIndicator size="large" color="#1976d2" />
         <Text style={{ marginTop: 12, color: textColor }}>Loading staff...</Text>
       </View>
+      </Screen>
     );
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#0f172a' : '#f8fafc'} keyboard>
     <ScrollView style={[styles.container, { backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc' }]}>
       <Text style={[styles.heading, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>Staff Management</Text>
 
@@ -329,6 +333,7 @@ const StaffManagement = () => {
         ))}
       </View>
     </ScrollView>
+    </Screen>
   );
 };
 
@@ -430,7 +435,7 @@ const styles = StyleSheet.create({
   pickerWrapper: {
     flex: 1,
     minWidth: 140,
-    height: 50,
+    minHeight: 50,
     borderWidth: 1,
     borderColor: '#cbd5e1',
     borderRadius: 10,
@@ -438,7 +443,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   picker: {
-    height: 50,
+    minHeight: 50,
     width: '100%',
   },
   assignButton: {
@@ -448,7 +453,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     minWidth: 80,
-    height: 50,
+    minHeight: 50,
     alignItems: 'center',
   },
   announcementRow: {

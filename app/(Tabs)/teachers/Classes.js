@@ -2,10 +2,7 @@
 // Phone: class screen (overview + student list) -> student screen (back button).
 // Web:   class overview + student list on the left, student details on the right.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator,
-  ScrollView, TextInput, Platform, RefreshControl, BackHandler, Linking,
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, ScrollView, TextInput, Platform, RefreshControl, BackHandler, Linking } from 'react-native';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import supabase from '../../supabase';
@@ -18,6 +15,8 @@ import {
   matchesSearch, byName, initials, avatarColor, classLabel, toWhatsAppNumber, formatMoney,
   notify, palette,
 } from '../../../utils/classroom';
+import Screen from '../../../components/layout/Screen';
+import { MAX_SCALE } from '../../../constants/typography';
 
 const isWeb = Platform.OS === 'web';
 const ATTENDANCE_FILTERS = [
@@ -49,7 +48,7 @@ const Chip = ({ label, active, onPress, icon }) => {
   return (
     <TouchableOpacity onPress={onPress} style={[s.chip, active && s.chipActive]} accessibilityState={{ selected: !!active }}>
       {icon ? <MaterialIcons name={icon} size={16} color={active ? '#fff' : c.primary} style={{ marginRight: 4 }} /> : null}
-      <Text style={[s.chipText, active && s.chipTextActive]}>{label}</Text>
+      <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.chipText, active && s.chipTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
 };
@@ -61,7 +60,7 @@ const StatusPill = ({ status, small }) => {
   return (
     <View style={[s.statusPill, { backgroundColor: meta.color }, small && { paddingHorizontal: 6, paddingVertical: 2 }]}>
       <MaterialIcons name={meta.icon} size={small ? 12 : 14} color="#fff" />
-      <Text style={[s.statusPillText, small && { fontSize: 11 }]}>{meta.label}</Text>
+      <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.statusPillText, small && { fontSize: 11 }]}>{meta.label}</Text>
     </View>
   );
 };
@@ -478,7 +477,7 @@ const ClassesTab = () => {
             style={[s.segmentItem, classMode === opt.key && s.segmentItemActive]}
             onPress={() => switchClassMode(opt.key)}
           >
-            <Text style={[s.segmentText, classMode === opt.key && s.segmentTextActive]}>{opt.label}</Text>
+            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.segmentText, classMode === opt.key && s.segmentTextActive]}>{opt.label}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -610,7 +609,7 @@ const ClassesTab = () => {
             <Text style={[s.mutedText, { fontSize: 11 }]}>Not marked</Text>
           )}
           {isClassTeacher && balance > 0 ? (
-            <View style={s.feeFlag}><Text style={s.feeFlagText}>{formatMoney(balance)} due</Text></View>
+            <View style={s.feeFlag}><Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.feeFlagText}>{formatMoney(balance)} due</Text></View>
           ) : null}
         </View>
         {!isWeb && <MaterialIcons name="chevron-right" size={22} color={c.muted} />}
@@ -776,7 +775,7 @@ const ClassesTab = () => {
                 <Text style={[s.bodyText, { flex: 1 }]}>{g.subjects?.subject_name || 'Subject'}</Text>
                 {score != null ? <Text style={[s.mutedText, { marginRight: 8 }]}>{score}%</Text> : null}
                 <View style={[s.gradeBadge, { backgroundColor: gradeColor(g.grade) }]}>
-                  <Text style={s.gradeText}>{g.grade || '—'}</Text>
+                  <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.gradeText}>{g.grade || '—'}</Text>
                 </View>
                 <View style={{ width: 28, alignItems: 'center' }}>
                   {prev && gradeRank(prev) >= 0 && gradeRank(g.grade) >= 0 ? (
@@ -854,7 +853,7 @@ const ClassesTab = () => {
                 <Text style={[s.strong, { flex: 1 }]}>
                   {ct.full_name || 'Unnamed contact'}{ct.relationship ? ` · ${ct.relationship}` : ''}
                 </Text>
-                {primary && <View style={s.primaryBadge}><Text style={s.primaryBadgeText}>Primary</Text></View>}
+                {primary && <View style={s.primaryBadge}><Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.primaryBadgeText}>Primary</Text></View>}
               </View>
               <Text style={[s.bodyText, !phone && { color: c.muted }]}>{phone || 'No phone number'}</Text>
               {ct.alternate_phone_number ? <Text style={s.mutedText}>Alt: {ct.alternate_phone_number}</Text> : null}
@@ -927,7 +926,7 @@ const ClassesTab = () => {
         <View style={s.tabs}>
           {tabs.map(t => (
             <TouchableOpacity key={t.key} style={[s.tab, displayOption === t.key && s.tabActive]} onPress={() => setDisplayOption(t.key)}>
-              <Text style={[s.tabText, displayOption === t.key && s.tabTextActive]}>{t.label}</Text>
+              <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.tabText, displayOption === t.key && s.tabTextActive]}>{t.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -1019,7 +1018,7 @@ const ClassesTab = () => {
   if (phoneView === 'student' && selectedStudent) {
     return (
       <StyleCtx.Provider value={styleValue}>
-      <SafeAreaView style={s.screen}>
+      <Screen background={c.screen}>
         <TouchableOpacity style={s.backBar} onPress={() => setPhoneView('class')} accessibilityLabel="Back to class">
           <MaterialIcons name="arrow-back" size={24} color="#fff" />
           <Text style={s.backText}>{classLabel(selectedClass)}</Text>
@@ -1041,7 +1040,7 @@ const ClassesTab = () => {
           {renderStudentDetails()}
         </ScrollView>
         {attendanceModal}
-      </SafeAreaView>
+      </Screen>
       </StyleCtx.Provider>
     );
   }
@@ -1049,7 +1048,7 @@ const ClassesTab = () => {
   // ---- Phone: class screen ----
   return (
     <StyleCtx.Provider value={styleValue}>
-    <SafeAreaView style={s.screen}>
+    <Screen background={c.screen}>
       {body ? (
         <ScrollView
           contentContainerStyle={{ padding: 12 }}
@@ -1083,7 +1082,7 @@ const ClassesTab = () => {
         />
       )}
       {attendanceModal}
-    </SafeAreaView>
+    </Screen>
     </StyleCtx.Provider>
   );
 };

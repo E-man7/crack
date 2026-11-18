@@ -1,23 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  Modal,
-  Platform,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal, Platform } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
-const screenWidth = Dimensions.get('window').width;
-const modalContentWidth = Math.min(screenWidth - 40, 500);
 
 // Utility: Format date
 const formatDate = (date) => {
@@ -565,6 +553,7 @@ const CalendarManagement = ({ navigation }) => {
   };
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -775,7 +764,7 @@ const CalendarManagement = ({ navigation }) => {
             <View style={styles.formGroup}>
               <Text style={styles.label}>Description</Text>
               <TextInput
-                style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
+                style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
                 value={formData.description}
                 onChangeText={(text) => setFormData({ ...formData, description: text })}
                 placeholder="Optional description for this term"
@@ -847,6 +836,7 @@ const CalendarManagement = ({ navigation }) => {
         />
       )}
     </View>
+    </Screen>
   );
 };
 

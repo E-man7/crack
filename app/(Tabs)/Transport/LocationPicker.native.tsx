@@ -1,17 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  StyleSheet,
-  Modal,
-  Dimensions,
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
+import ModalScreen from '../../../components/layout/ModalScreen';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
 Mapbox.setAccessToken(MAPBOX_TOKEN);
@@ -507,7 +499,7 @@ export default function LocationPicker({
         <MaterialIcons name="fullscreen" size={18} color="#374151" />
       </TouchableOpacity>
 
-      <Modal visible={fullscreen} animationType="slide" onRequestClose={() => setFullscreen(false)}>
+      <ModalScreen visible={fullscreen} animationType="slide" onRequestClose={() => setFullscreen(false)} background="#FFFFFF">
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Pick a location</Text>
@@ -522,7 +514,7 @@ export default function LocationPicker({
             {renderMap(fullscreenCameraRef)}
           </View>
         </View>
-      </Modal>
+      </ModalScreen>
     </View>
   );
 }

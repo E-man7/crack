@@ -1,21 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  Modal,
-  TextInput,
-  ActivityIndicator,
-  FlatList,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, FlatList, useWindowDimensions } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 const TermEventsManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -49,7 +38,7 @@ const TermEventsManagement = ({ navigation }) => {
     { color: '#84cc16', name: 'Lime' },
   ];
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: screenWidth } = useWindowDimensions(); // updates on rotation / resize
   const modalContentWidth = Math.min(screenWidth - 40, 500);
   const modalContentMaxHeight = Math.min(screenWidth > 600 ? 600 : screenWidth * 0.9, 600);
 
@@ -541,7 +530,7 @@ const TermEventsManagement = ({ navigation }) => {
       backgroundColor: isDarkMode ? '#1f2937' : '#ffffff',
     },
     textArea: {
-      height: 80,
+      minHeight: 80,
       textAlignVertical: 'top',
     },
     dateButton: {
@@ -636,6 +625,7 @@ const TermEventsManagement = ({ navigation }) => {
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -874,6 +864,7 @@ const TermEventsManagement = ({ navigation }) => {
         />
       )}
     </View>
+    </Screen>
   );
 };
 

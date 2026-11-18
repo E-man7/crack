@@ -34,32 +34,31 @@ export function ThemedText({
 }
 
 const styles = StyleSheet.create({
+  // Body text uses the device's system font (respects the user's font choice);
+  // only titles use the brand font.
   default: {
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'CalifornianFB',
   },
   defaultSemiBold: {
     fontSize: 16,
     lineHeight: 24,
     fontWeight: '600',
-    fontFamily: 'CalifornianFB',
   },
   title: {
     fontSize: 32,
     fontWeight: 'bold',
-    lineHeight: 32,
+    lineHeight: 38,
     fontFamily: 'CalifornianFB',
   },
   subtitle: {
     fontSize: 20,
+    lineHeight: 26,
     fontWeight: 'bold',
-    fontFamily: 'CalifornianFB',
   },
   link: {
     lineHeight: 30,
     fontSize: 16,
     color: '#0a7ea4',
-    fontFamily: 'CalifornianFB',
   },
 });

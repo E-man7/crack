@@ -3,6 +3,7 @@ import { Text, View, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import supabase from './supabase';
+import Screen from '../components/layout/Screen';
 
 export default function NotFound() {
   const router = useRouter();
@@ -61,8 +62,10 @@ export default function NotFound() {
   }, []);
 
   return (
+    <Screen background="#FFFFFF">
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
       <Text>Loading...</Text>
     </View>
+    </Screen>
   );
 }

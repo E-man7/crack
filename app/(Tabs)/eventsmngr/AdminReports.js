@@ -1,16 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Dimensions,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, useWindowDimensions } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 const AdminReports = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -23,7 +16,7 @@ const AdminReports = ({ navigation }) => {
   });
   const [loading, setLoading] = useState(true);
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: screenWidth } = useWindowDimensions(); // updates on rotation / resize
   const cardGridItemWidth = Math.floor((screenWidth - 15 * 2 - 10) / 2); // padding:15*2, margin:10
 
   useEffect(() => {
@@ -451,14 +444,17 @@ const AdminReports = ({ navigation }) => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900}>
       <View style={styles.loadingContainer}>
         <Icon name="loading" size={40} color={isDarkMode ? '#94a3b8' : '#64748b'} />
         <Text style={styles.loadingText}>Loading reports...</Text>
       </View>
+      </Screen>
     );
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -536,6 +532,7 @@ const AdminReports = ({ navigation }) => {
         </View>
       </ScrollView>
     </View>
+    </Screen>
   );
 };
 

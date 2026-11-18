@@ -3,6 +3,7 @@ import supabase from "../../supabase";
 import { Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getPeriodTime, dayName } from '../../../utils/lessonReminders';
+import Screen from '../../../components/layout/Screen';
 
 const days = ["Monday","Tuesday","Wednesday","Thursday","Friday"]; // Only weekdays
 const DEFAULT_PERIODS = 8;
@@ -222,6 +223,7 @@ const Timetable = () => {
 
   // Native (mobile/tablet) view
   return (
+    <Screen maxWidth={900} background="#f8f9fa" keyboard>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Lesson Timetable</Text>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -335,6 +337,7 @@ const Timetable = () => {
         </View>
       )}
     </ScrollView>
+    </Screen>
   );
 };
 
@@ -368,7 +371,7 @@ const styles = StyleSheet.create({
   saveBtn: { backgroundColor: '#0369a1', padding: 8, borderRadius: 6, alignItems: 'center' },
   maxLessonsSection: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, backgroundColor: '#fff', padding: 10, borderRadius: 8, elevation: 1 },
   maxLessonsLabel: { fontWeight: 'bold', fontSize: 15, marginRight: 8 },
-  maxLessonsInput: { width: 40, height: 32, borderWidth: 1, borderColor: '#ccc', borderRadius: 6, textAlign: 'center', marginRight: 8, backgroundColor: '#e0e7ff' },
+  maxLessonsInput: { minWidth: 48, minHeight: 44, paddingHorizontal: 6, borderWidth: 1, borderColor: '#ccc', borderRadius: 6, textAlign: 'center', marginRight: 8, backgroundColor: '#e0e7ff' },
 });
 
 export default Timetable;

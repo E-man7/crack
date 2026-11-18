@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import tw from 'twrnc';
 import { dateRange, formatDisplayDate, localTimeHM } from '../../utils/transportTime';
 import {
   BusOption, ChipRow, DriverOption, FieldLabel, ModalFooter, ModalHeader, RouteOption,
   SelectList, TIME_PRESETS, TRIP_TYPE_CONFIG, TimeField, TripType, rpc, tripTypesFor,
 } from './tripShared';
+import ModalScreen from '../layout/ModalScreen';
 
 interface Props {
   visible: boolean;
@@ -92,7 +93,7 @@ export default function ScheduleTripModal(props: Props) {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={props.onClose}>
+    <ModalScreen visible={visible} animationType="slide" onRequestClose={props.onClose} background="#FFFFFF">
       <View style={tw`flex-1 bg-white`}>
         <ModalHeader title="Schedule Trip" onClose={props.onClose} />
 
@@ -172,6 +173,6 @@ export default function ScheduleTripModal(props: Props) {
           loading={submitting}
         />
       </View>
-    </Modal>
+    </ModalScreen>
   );
 }

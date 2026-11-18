@@ -1,22 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  FlatList, 
-  TouchableOpacity, 
-  ActivityIndicator, 
-  RefreshControl,
-  Modal,
-  ScrollView,
-  Linking,
-  Dimensions,
-  Pressable,
-  StatusBar
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, Modal, ScrollView, Linking, Pressable } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { format } from 'date-fns';
+import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 
 interface Assignment {
@@ -47,7 +34,6 @@ interface AssignmentFile {
   teacher_comments: string | null;
 }
 
-const windowHeight = Dimensions.get('window').height;
 
 const getStyles = (isDarkMode: boolean) => StyleSheet.create({
   container: {
@@ -201,7 +187,7 @@ const getStyles = (isDarkMode: boolean) => StyleSheet.create({
     width: '96%',
     maxWidth: 500,
     minWidth: 0,
-    maxHeight: windowHeight * 0.85,
+    maxHeight: '85%', // of the screen, also after rotation
     backgroundColor: isDarkMode ? '#23262F' : 'white',
     borderRadius: 12,
     padding: 18,
@@ -379,6 +365,8 @@ const AssignmentScreen = () => {
         .from('assignments')
         .select('*')
         .contains('class', [classValue])
+        // Teachers' drafts are private (NULL status = older assignments, still shown)
+        .or('status.is.null,status.neq.Draft')
         .order('deadline', { ascending: true });
 
       // If no results, try the text approach
@@ -387,6 +375,7 @@ const AssignmentScreen = () => {
           .from('assignments')
           .select('*')
           .eq('class', classValue)
+          .or('status.is.null,status.neq.Draft')
           .order('deadline', { ascending: true });
         
         data = textData;
@@ -554,18 +543,17 @@ const AssignmentScreen = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
+      </Screen>
     );
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'} topColor={isDarkMode ? '#0984e3' : '#037f8c'}>
     <View style={styles.container}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#0984e3' : '#037f8c'}
-      />
       <View style={[styles.headerContainer, { backgroundColor: isDarkMode ? '#0984e3' : '#037f8c' }]}>
         <Text style={styles.headerText}>Assignments</Text>
       </View>
@@ -710,6 +698,7 @@ const AssignmentScreen = () => {
         </View>
       </Modal>
     </View>
+    </Screen>
   );
 };
 

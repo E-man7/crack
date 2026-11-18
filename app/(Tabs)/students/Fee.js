@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Image, Linking } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import supabase from '../../supabase';
 import * as Clipboard from 'expo-clipboard';
+import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../../lib/ThemeContext'; // <-- Import useTheme
 
 // Payment provider color mapping
@@ -442,11 +443,6 @@ const Fee = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); // <-- This line is required
 
-  // Set StatusBar to match header color
-  useEffect(() => {
-    StatusBar.setBarStyle('light-content');
-    StatusBar.setBackgroundColor(isDarkMode ? '#0984e3' : '#037f8c');
-  }, [isDarkMode]);
 
   const [feeData, setFeeData] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -711,15 +707,18 @@ const Fee = () => {
 
   if (loading && !feeData) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#037f8c" />
         <Text style={styles.loadingText}>Loading fee information...</Text>
       </View>
+      </Screen>
     );
   }
 
   if (error) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'}>
       <View style={styles.errorContainer}>
         <Icon name="alert-circle" size={50} color="#e74c3c" />
         <Text style={styles.errorText}>{error}</Text>
@@ -730,6 +729,7 @@ const Fee = () => {
           <Text style={styles.retryText}>Try Again</Text>
         </TouchableOpacity>
       </View>
+      </Screen>
     );
   }
 
@@ -739,8 +739,8 @@ const Fee = () => {
   const paymentProgress = totalFees > 0 ? (paidFees / totalFees) * 100 : 0;
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'} topColor={isDarkMode ? '#0984e3' : '#037f8c'}>
     <>
-      {/* StatusBar is set via useEffect above */}
       <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
         <View style={styles.headerContainer}>
           <Text style={styles.headerText}>Fee Management</Text>
@@ -969,6 +969,7 @@ const Fee = () => {
       </ScrollView>
       <Toast />
     </>
+    </Screen>
   );
 };
 

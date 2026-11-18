@@ -3,6 +3,7 @@ import { View, Text, TextInput, Alert, TouchableOpacity } from 'react-native';
 import { Link } from 'expo-router';
 import tw from 'twrnc';
 import supabase from './supabase';
+import Screen from '../components/layout/Screen';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -20,6 +21,7 @@ export default function ForgotPassword() {
   };
 
   return (
+    <Screen maxWidth={900} background="#FFFFFF" keyboard>
     <View style={tw`flex-1 p-4 justify-center`}>
       <Text style={tw`text-2xl font-bold mb-6`}>Reset Password</Text>
       
@@ -43,5 +45,6 @@ export default function ForgotPassword() {
         Back to Login
       </Link>
     </View>
+    </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StatusBar, Alert, Platform, Image, ActivityIndicator, StyleSheet, ScrollView, Dimensions } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, Platform, Image, ActivityIndicator, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import tw from 'twrnc';
@@ -7,6 +7,7 @@ import supabase from './supabase';
 import * as Device from 'expo-device';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import Screen from '../components/layout/Screen';
 
 const SignIn = () => {
   const [selectedSchool, setSelectedSchool] = useState('');
@@ -22,7 +23,7 @@ const SignIn = () => {
   const [loadingSchools, setLoadingSchools] = useState(true);
   const navigation = useNavigation();
 
-  const window = Dimensions.get('window');
+  const window = useWindowDimensions(); // updates on rotation / resize
   const contentRef = useRef(null);
   const [contentHeight, setContentHeight] = useState(0);
 
@@ -317,10 +318,6 @@ const SignIn = () => {
   return (
     Platform.OS === 'web' ? (
       <View style={webContainerStyle}>
-        {/* Only show StatusBar on native platforms */}
-        {Platform.OS !== 'web' && (
-          <StatusBar backgroundColor="black" barStyle="light-content" />
-        )}
 
         {/* Animated Logo */}
         <Animated.View
@@ -686,6 +683,7 @@ const SignIn = () => {
         }} />
       </View>
     ) : (
+      <Screen maxWidth={900} background="#111827" statusBarStyle="light" keyboard>
       <ScrollView
         contentContainerStyle={[
           tw`px-5 bg-gray-900`,
@@ -701,10 +699,6 @@ const SignIn = () => {
         bounces={true}
         alwaysBounceVertical={true}
       >
-        {/* Only show StatusBar on native platforms */}
-        {Platform.OS !== 'web' && (
-          <StatusBar backgroundColor="black" barStyle="light-content" />
-        )}
 
         {/* Animated Logo */}
         <Animated.View
@@ -1056,6 +1050,7 @@ const SignIn = () => {
         </Text>
         <View style={{ height: 180, backgroundColor: '#111827', width: '100%' }} />
       </ScrollView>
+      </Screen>
     )
   );
 };
@@ -1088,7 +1083,7 @@ const styles = StyleSheet.create({
   },
   glassSelect: {
     width: '100%',
-    height: 56,
+    minHeight: 56,
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.3)',

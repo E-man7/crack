@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, ActivityIndicator, Platform, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import Screen from '../../../components/layout/Screen';
 
 const CalendarViewer = () => {
   const navigation = useNavigation();
@@ -205,7 +206,7 @@ const CalendarViewer = () => {
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 20,
-      paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight + 10 : 50,
+      paddingTop: 12, // status bar space comes from <Screen maxWidth={900}>
       paddingBottom: 15,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       elevation: 2,
@@ -406,6 +407,7 @@ const CalendarViewer = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? '#0984e3' : '#037f8c'} />
         <Text style={styles.loadingText}>Loading calendar...</Text>
@@ -417,15 +419,12 @@ const CalendarViewer = () => {
           </View>
         )}
       </View>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#23262F' : '#fff'}
-      />
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'} topColor={isDarkMode ? '#23262F' : '#fff'} keyboard style={styles.container}>
       
       {/* Header */}
       <View style={styles.header}>
@@ -663,7 +662,7 @@ const CalendarViewer = () => {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

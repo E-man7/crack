@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, StatusBar, ScrollView, Modal, FlatList, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Modal, FlatList, Alert } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useTheme } from '../../ThemeContext';
 import TermExamEvents from './TermExamEvents';
 import TermEventsView from './TermEventsView';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 export default function MyTerm({ navigation }) {
   const [activeTab, setActiveTab] = useState('calendar');
@@ -308,11 +309,7 @@ export default function MyTerm({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#2d2d2d' : '#ffffff'}
-      />
+    <Screen maxWidth={900} background={isDarkMode ? '#1e1e1e' : '#f5f5f5'} topColor={isDarkMode ? '#2d2d2d' : '#ffffff'} keyboard style={styles.container}>
       
       {/* Header */}
       <View style={styles.header}>
@@ -474,7 +471,7 @@ export default function MyTerm({ navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -832,7 +829,7 @@ const SimpleCalendar = ({ isDarkMode, selectedTerm }) => {
     },
     dayCell: {
       flex: 1,
-      height: 44,
+      minHeight: 44,
       justifyContent: 'center',
       alignItems: 'center',
       marginHorizontal: 2,

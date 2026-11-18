@@ -1,18 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  Modal,
-  TextInput,
-  ActivityIndicator,
-  Platform,
-  StatusBar
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -20,6 +7,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import Screen from '../../../components/layout/Screen';
 
 const Calendar = () => {
   const navigation = useNavigation();
@@ -487,12 +475,14 @@ const Calendar = () => {
       console.log('Current user:', user?.user_metadata?.tsc_number, userError);
       
       // Test 3: Check if TSC number exists in teachers table
+      let teacherData = null;
       if (tscNumber) {
-        const { data: teacherData, error: teacherError } = await supabase
+        const { data: teacherRows, error: teacherError } = await supabase
           .from('teachers')
           .select('*')
           .eq('tsc_number', tscNumber);
-        console.log('Teacher lookup result:', teacherData, teacherError);
+        teacherData = teacherRows;
+        console.log('Teacher lookup result:', teacherRows, teacherError);
       }
       
       // Test 4: Try a simple insert test (then delete)
@@ -633,7 +623,7 @@ const Calendar = () => {
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 20,
-      paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight + 10 : 50,
+      paddingTop: 12, // status bar space comes from <Screen maxWidth={900}>
       paddingBottom: 15,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       elevation: 2,
@@ -840,27 +830,27 @@ const Calendar = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? '#0984e3' : '#037f8c'} />
         <Text style={styles.loadingText}>Loading...</Text>
       </View>
+      </Screen>
     );
   }
 
   if (!isAdmin) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'}>
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Access Denied</Text>
       </View>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#23262F' : '#fff'}
-      />
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f5f5f5'} topColor={isDarkMode ? '#23262F' : '#fff'} keyboard style={styles.container}>
       
       {/* Header */}
       <View style={styles.header}>
@@ -1144,7 +1134,7 @@ const Calendar = () => {
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Description</Text>
                 <TextInput
-                  style={[styles.input, { height: 80 }]}
+                  style={[styles.input, { minHeight: 80 }]}
                   value={calendarForm.description}
                   onChangeText={(text) => setCalendarForm(prev => ({ ...prev, description: text }))}
                   placeholder="Optional description"
@@ -1211,7 +1201,7 @@ const Calendar = () => {
             <View style={styles.formGroup}>
               <Text style={styles.label}>Description</Text>
               <TextInput
-                style={[styles.input, { height: 80 }]}
+                style={[styles.input, { minHeight: 80 }]}
                 value={eventForm.event_description}
                 onChangeText={(text) => setEventForm(prev => ({ ...prev, event_description: text }))}
                 placeholder="Optional description"
@@ -1307,7 +1297,7 @@ const Calendar = () => {
             <View style={styles.formGroup}>
               <Text style={styles.label}>Description</Text>
               <TextInput
-                style={[styles.input, { height: 80 }]}
+                style={[styles.input, { minHeight: 80 }]}
                 value={examForm.exam_description}
                 onChangeText={(text) => setExamForm(prev => ({ ...prev, exam_description: text }))}
                 placeholder="Optional description"
@@ -1349,7 +1339,7 @@ const Calendar = () => {
           onChange={onDateChange}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 };
 

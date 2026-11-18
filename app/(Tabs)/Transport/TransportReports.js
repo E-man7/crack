@@ -8,6 +8,7 @@ import {
   DEFAULT_SCHOOL_TZ, addDaysISO, formatDisplayDate, formatTimeInTz, localDateISO,
 } from '../../../utils/transportTime';
 import { formatDistance, formatDuration } from '../../../utils/routePath';
+import Screen from '../../../components/layout/Screen';
 
 // All figures come from trips (and the tables hanging off trips), scoped to
 // the signed-in user's school. "Today" and the week/month windows use the
@@ -135,6 +136,7 @@ const TransportReports = () => {
   }
 
   return (
+    <Screen maxWidth={900} background="#F9FAFB" keyboard>
     <View style={tw`flex-1 bg-gray-50`}>
       <ScrollView
         style={tw`flex-1`}
@@ -259,6 +261,7 @@ const TransportReports = () => {
         )}
       </ScrollView>
     </View>
+    </Screen>
   );
 };
 

@@ -5,6 +5,7 @@ import GeoFencingTab from './GeoFencingTab';
 import RouteManagementTab from './RouteManagementTab';
 import BusesTab from './BusesTab';
 import TripsTab from './TripsTab';
+import Screen from '../../../components/layout/Screen';
 
 export const TAB_GEOFENCING = 'Geo-Fencing';
 export const TAB_ROUTE_MANAGEMENT = 'Route Management';
@@ -28,6 +29,7 @@ const TransportRoutes = ({ route }) => {
   }, [route?.params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <Screen maxWidth={900} background="#F9FAFB" keyboard>
     <View style={tw`flex-1 bg-gray-50`}>
       {/* Top Tabs Navigation */}
       <View style={tw`bg-white border-b border-gray-200`}>
@@ -69,6 +71,7 @@ const TransportRoutes = ({ route }) => {
         {activeTab === TAB_TRIPS && <TripsTab />}
       </View>
     </View>
+    </Screen>
   );
 };
 

@@ -1,9 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { 
-  View, Text, StyleSheet, SafeAreaView, Image, FlatList, TouchableOpacity, 
-  Modal, ActivityIndicator, Alert, Switch, StatusBar, ScrollView, Platform,
-  Dimensions, Linking
-} from 'react-native';
+import { View, Text, StyleSheet, Image, FlatList, TouchableOpacity, Modal, ActivityIndicator, Alert, Switch, ScrollView, Platform, Linking, useWindowDimensions } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { LineChart } from 'react-native-chart-kit';
 import supabase from '../../supabase';
@@ -16,24 +12,24 @@ import {
 } from '../../../utils/lessonReminders';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../ThemeContext';
+import { BRAND_FONT } from '../../../constants/typography';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import FocusAwareStatusBar from '../../../components/layout/FocusAwareStatusBar';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-const screenWidth = Dimensions.get('window').width;
-const chartWidth = Math.max(Math.min(screenWidth - 40, 600), 250); // min 250, max 600
-const modalWidth = Math.min(screenWidth * 0.95, 400);
-const profileImageSize = Math.min(90, screenWidth * 0.22);
-const avatarImageSize = Math.min(70, screenWidth * 0.16);
+// Fixed sizes (they used to be computed from the screen width once at
+// startup, which went stale on rotation, split screen and foldables).
+const profileImageSize = 84;
+const avatarImageSize = 64;
 
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    fontFamily: 'CaliforniaFB',
     backgroundColor: '#49AAAE',
   },
   safeArea: {
     flex: 1,
-    fontFamily: 'CaliforniaFB',
     backgroundColor: 'transparent',
   },
   headerContainer: {
@@ -52,7 +48,7 @@ const styles = StyleSheet.create({
   dashboardHeader: {
     fontSize: 26,
     color: '#212529', // match Home dark
-    fontFamily: 'CaliforniaFB',
+    fontFamily: BRAND_FONT,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -69,7 +65,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     overflow: 'hidden',
     marginTop: 12,
-    fontFamily: 'CaliforniaFB',
   },
   scrollContent: {
     padding: 16,
@@ -87,7 +82,7 @@ const styles = StyleSheet.create({
     elevation: 10,
     borderLeftWidth: 0,
     borderLeftColor: 'transparent',
-    minHeight: Math.max(180, screenWidth * 0.35),
+    minHeight: 180,
   },
   scheduleList: {
     // Add vertical spacing for the lesson cards
@@ -111,7 +106,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#037f8c',
     marginBottom: 4,
-    fontFamily: 'CaliforniaFB',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -119,13 +113,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#333',
     marginBottom: 4,
-    fontFamily: 'CaliforniaFB',
     fontWeight: '600',
   },
   lessonTime: {
     fontSize: 14,
     color: '#666',
-    fontFamily: 'CaliforniaFB',
     fontStyle: 'italic',
   },
   analysisSection: {
@@ -145,7 +137,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     marginBottom: 12,
     color: '#037f8c',
-    fontFamily: 'CaliforniaFB',
     letterSpacing: 0.3,
     position: 'relative',
     paddingBottom: 8,
@@ -186,11 +177,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 6,
     color: '#FFF', // match Home dark
-    fontFamily: 'CaliforniaFB',
   },
   value: {
     color: '#FFF',
-    fontFamily: 'CaliforniaFB',
     fontSize: 20,
     fontWeight: '800',
   },
@@ -210,19 +199,16 @@ const styles = StyleSheet.create({
     fontSize: 18,
     marginBottom: 8,
     color: '#037f8c', // match Home dark
-    fontFamily: 'CaliforniaFB',
     letterSpacing: 0.3,
   },
   notificationCardText: {
     fontSize: 14,
     color: '#555',
-    fontFamily: 'CaliforniaFB',
     lineHeight: 20,
   },
   errorText: {
     color: '#FF6B6B',
     fontSize: 14,
-    fontFamily: 'CaliforniaFB',
     textAlign: 'center',
     paddingVertical: 8,
   },
@@ -233,7 +219,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.7)',
   },
   modalContent: {
-    width: modalWidth,
+    width: '95%',
+    maxWidth: 400,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 20,
@@ -250,7 +237,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     textAlign: 'center',
     color: '#037f8c', // match Home dark
-    fontFamily: 'CaliforniaFB',
     paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F5F5F5', // match Home dark
@@ -265,7 +251,6 @@ const styles = StyleSheet.create({
   modalOptionText: {
     marginLeft: 15,
     fontSize: 16,
-    fontFamily: 'CaliforniaFB',
     color: '#2C3E50', // match Home dark
   },
   avatarSectionTitle: {
@@ -273,7 +258,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     fontSize: 16,
     color: '#037f8c', // match Home dark
-    fontFamily: 'CaliforniaFB',
     textAlign: 'center',
   },
   avatarList: {
@@ -302,7 +286,6 @@ const styles = StyleSheet.create({
   modalCloseButtonText: {
     color: 'white',
     fontSize: 16,
-    fontFamily: 'CaliforniaFB',
     letterSpacing: 0.5,
   },
   reminderToggleContainer: {
@@ -313,7 +296,6 @@ const styles = StyleSheet.create({
     marginRight: 8,
     color: '#037f8c',
     fontSize: 14,
-    fontFamily: 'CaliforniaFB',
   },
   lessonHeader: {
     flexDirection: 'row',
@@ -347,7 +329,7 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 17,
     color: '#FFF',
-    fontFamily: 'CaliforniaFB',
+    fontFamily: BRAND_FONT,
     textAlign: 'left',
     lineHeight: 26,
     textShadowColor: 'rgba(0,0,0,0.1)', // match Home dark
@@ -395,6 +377,8 @@ const dynamicStyles = {
 };
 
 const ProfileScreen = () => {
+  const { width: screenWidth } = useWindowDimensions();
+  const chartWidth = Math.max(Math.min(screenWidth - 40, 600), 250); // live: follows rotation / resize
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const [teacher, setTeacher] = useState(null);
@@ -1030,7 +1014,6 @@ const ProfileScreen = () => {
               >
                 <Text style={{
                   color: isDarkMode ? '#0984e3' : '#037f8c',
-                  fontFamily: 'CaliforniaFB',
                   fontWeight: 'bold',
                   fontSize: 15,
                   marginRight: 4
@@ -1229,11 +1212,8 @@ const ProfileScreen = () => {
       colors={isDarkMode ? ['#23262F', '#181A20'] : ['#49AAAE', '#AEF5F8']} 
       style={[styles.container, dynamicStyles.container]}
     >
-      <StatusBar 
-        backgroundColor={isDarkMode ? "#23262F" : "#037f8c"}
-        barStyle={isDarkMode ? "light-content" : "dark-content"}
-      />
-      <SafeAreaView style={[styles.safeArea, dynamicStyles.safeArea]}>
+      <FocusAwareStatusBar style={isDarkMode ? 'light' : 'dark'} />
+      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, dynamicStyles.safeArea]}>
         {/* Welcome Message */}
         <View style={styles.welcomeContainer}>
           <Text style={[styles.welcomeText, dynamicStyles.welcomeText]}>

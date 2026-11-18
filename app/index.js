@@ -13,6 +13,7 @@ import { UserProvider } from './context/UserContext';
 import { ThemeProvider } from './ThemeContext'; 
 import * as Font from 'expo-font';
 import { PrivacyPolicyText } from './PrivacyPolicy';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
 
@@ -145,6 +146,8 @@ export default function App() {
       end={{ x: 0.5, y: 1 }}
       style={styles.container}
     >
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeFill}>
+      <ScrollView contentContainerStyle={styles.splashContent} showsVerticalScrollIndicator={false}>
       <Animated.View entering={FadeIn.duration(800)} exiting={FadeOut}>
         {Platform.OS === 'web' ? (
           <img
@@ -182,6 +185,9 @@ export default function App() {
           <Text style={styles.buttonText}>Get Started</Text>
         </TouchableOpacity>
       </Animated.View>
+
+      </ScrollView>
+      </SafeAreaView>
 
       {/* Privacy Policy Modal */}
       <Modal
@@ -222,6 +228,13 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  safeFill: {
+    flex: 1,
+    alignSelf: 'stretch',
+  },
+  splashContent: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,

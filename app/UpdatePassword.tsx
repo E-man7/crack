@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { View, Text, TextInput, Alert } from 'react-native';
+import { View, Text, TextInput, Alert, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import tw from 'twrnc';
 import supabase from './supabase';
+import Screen from '../components/layout/Screen';
 
 export default function UpdatePassword() {
   const [password, setPassword] = useState('');
@@ -31,6 +32,7 @@ export default function UpdatePassword() {
   };
 
   return (
+    <Screen maxWidth={900} background="#FFFFFF" keyboard>
     <View style={tw`flex-1 p-4 justify-center`}>
       <Text style={tw`text-2xl font-bold mb-6`}>New Password</Text>
       
@@ -50,11 +52,14 @@ export default function UpdatePassword() {
         onChangeText={setConfirmPassword}
       />
 
-      <Button 
-        title="Update Password" 
+      <TouchableOpacity
+        style={tw`bg-blue-500 py-3 rounded-lg`}
         onPress={handleSubmit}
-        style={tw`bg-blue-500 py-3 rounded-lg`} 
-      />
+        accessibilityRole="button"
+      >
+        <Text style={tw`text-white text-center font-bold`}>Update Password</Text>
+      </TouchableOpacity>
     </View>
+    </Screen>
   );
 }

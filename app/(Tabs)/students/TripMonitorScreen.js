@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Alert, TouchableOpacity } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTheme } from '../../ThemeContext';
+import Screen from '../../../components/layout/Screen';
 
 const getStyles = (isDarkMode) => StyleSheet.create({
   container: {
@@ -128,6 +129,7 @@ const TripMonitorScreen = () => {
   };
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#fff'} topColor={isDarkMode ? '#181A20' : '#037f8c'}>
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Trip Monitor</Text>
@@ -180,6 +182,7 @@ const TripMonitorScreen = () => {
         <View style={styles.blurOverlay} pointerEvents="none" />
       </View>
     </View>
+    </Screen>
   );
 };
 

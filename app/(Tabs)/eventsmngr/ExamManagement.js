@@ -1,22 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  Modal,
-  Platform,
-  Dimensions,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal, Platform, RefreshControl, useWindowDimensions } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 const ExamManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -449,7 +438,7 @@ const ExamManagement = ({ navigation }) => {
     return diffDays === 1 ? '1 day' : `${diffDays} days`;
   };
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: screenWidth } = useWindowDimensions(); // updates on rotation / resize
   const colorOptionSize = 28; // Reduced size for color picker circles
   const checkboxItemWidth = Math.floor((screenWidth - 20 * 2 - 10) / 2); // 2 columns
 
@@ -646,7 +635,7 @@ const ExamManagement = ({ navigation }) => {
       backgroundColor: isDarkMode ? '#181A20' : '#ffffff',
     },
     textArea: {
-      height: 80,
+      minHeight: 80,
       textAlignVertical: 'top',
     },
     picker: {
@@ -787,6 +776,7 @@ const ExamManagement = ({ navigation }) => {
   });
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -1200,6 +1190,7 @@ const ExamManagement = ({ navigation }) => {
         />
       )}
     </View>
+    </Screen>
   );
 };
 

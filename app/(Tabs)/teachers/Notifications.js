@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, Text, ScrollView, TouchableOpacity, 
-  StyleSheet, Modal, TextInput, ActivityIndicator,
-  ToastAndroid, Alert, Platform, Dimensions
-} from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput, ActivityIndicator, ToastAndroid, Alert, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import Screen from '../../../components/layout/Screen';
 
-const { width: windowWidth } = Dimensions.get('window');
+// Spacing is sized for a typical phone width. It used to scale with the
+// screen width read once at startup, which gave huge padding on tablets and
+// stale values after rotation; layout now adapts through flex instead.
+const windowWidth = 390;
 
 const NotificationsScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
@@ -543,11 +543,11 @@ const NotificationsScreen = () => {
       color: isDarkMode ? '#FFF' : '#212529',
     },
     multilineInput: {
-      height: 120,
+      minHeight: 120,
       textAlignVertical: 'top',
     },
     picker: {
-      height: 50,
+      minHeight: 50,
       width: '100%',
       marginBottom: Math.max(12, windowWidth * 0.03),
       backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
@@ -600,6 +600,7 @@ const NotificationsScreen = () => {
   });
 
   return (
+    <Screen maxWidth={900} keyboard>
     <View style={styles.container}>
       <Text style={styles.header}>Notifications</Text>
       
@@ -789,6 +790,7 @@ const NotificationsScreen = () => {
         </View>
       </Modal>
     </View>
+    </Screen>
   );
 };
 

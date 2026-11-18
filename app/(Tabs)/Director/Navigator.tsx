@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { View, TouchableOpacity, StyleSheet, StatusBar, Modal, Text, Alert, Platform } from "react-native";
+import { View, TouchableOpacity, StyleSheet, Modal, Text, Alert, Platform } from "react-native";
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import { useTheme } from '../../ThemeContext';
@@ -14,6 +16,12 @@ const Tab = createBottomTabNavigator();
 
 const Navigator: React.FC = () => {
   const { isDarkMode, toggleTheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  // Grows with the home indicator / Android nav bar and the user's font size.
+  const tabBarStyle = useTabBarStyle({
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    borderTopColor: isDarkMode ? '#181A20' : '#eee',
+  });
   const [modalVisible, setModalVisible] = useState(false);
   const [userInfo, setUserInfo] = useState(null);
   const [currentTab, setCurrentTab] = useState('Dashboard');
@@ -67,7 +75,7 @@ const Navigator: React.FC = () => {
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
-      top: 0,
+      top: insets.top + 8, // below the status bar / notch
       right: 0,
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
@@ -84,7 +92,7 @@ const Navigator: React.FC = () => {
       alignItems: 'flex-end',
     },
     modalContent: {
-      marginTop: (StatusBar.currentHeight || 0) + 20,
+      marginTop: insets.top + 12, // below the status bar / notch
       marginRight: 20,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 15,
@@ -146,10 +154,6 @@ const Navigator: React.FC = () => {
 
   return (
     <>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#181A20' : '#ffffff'}
-      />
 
       {/* Floating Hamburger Menu - Only show on Dashboard tab */}
       {currentTab === 'Dashboard' && (
@@ -164,6 +168,8 @@ const Navigator: React.FC = () => {
       <Modal
         visible={modalVisible}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setModalVisible(false)}
       >
@@ -237,12 +243,8 @@ const Navigator: React.FC = () => {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarStyle: {
-            backgroundColor: isDarkMode ? '#23262F' : '#fff',
-            borderTopColor: isDarkMode ? '#181A20' : '#eee',
-            height: 60,
-            paddingBottom: 5,
-          },
+          tabBarStyle,
+          tabBarLabel: renderTabLabel,
           tabBarIcon: ({ focused, color, size }) => {
             const icons = {
               Dashboard: focused ? 'home' : 'home-outline',

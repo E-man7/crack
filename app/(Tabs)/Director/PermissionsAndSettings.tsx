@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity } from "react-native";
 import { Picker } from "@react-native-picker/picker";
+import Screen from '../../../components/layout/Screen';
 
 type Role = "Admin" | "Transport Manager" | "Accountant" | "Teacher" | "Student";
 type User = { id: number; name: string; role: Role; accessLevel: string };
@@ -17,7 +18,7 @@ const styles = StyleSheet.create({
   subheading: { fontSize: 16, fontWeight: "bold", marginBottom: 8, color: "#333" },
   label: { fontSize: 15, marginBottom: 4 },
   input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 4, padding: 8, marginLeft: 8, marginBottom: 8, width: 200 },
-  picker: { height: 40, width: 180, marginLeft: 8 },
+  picker: { minHeight: 40, width: 180, marginLeft: 8 },
   userRow: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
   button: { backgroundColor: "#1976d2", padding: 8, borderRadius: 4, marginRight: 8, marginTop: 8 },
   buttonText: { color: "#fff", fontWeight: "bold" },
@@ -46,6 +47,7 @@ const PermissionsAndSettings: React.FC = () => {
   };
 
   return (
+    <Screen maxWidth={900} background={"#f8fafc"} keyboard>
     <ScrollView style={styles.container}>
       <Text style={styles.heading}>Permissions & Settings</Text>
       <View style={styles.section}>
@@ -117,6 +119,7 @@ const PermissionsAndSettings: React.FC = () => {
         </View>
       </View>
     </ScrollView>
+    </Screen>
   );
 };
 

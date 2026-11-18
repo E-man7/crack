@@ -5,8 +5,7 @@
 //  - The term is worked out from the date; the session defaults by time of day.
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, TextInput, Modal, SafeAreaView,
-  ActivityIndicator, Platform, StyleSheet,
+  View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Platform, StyleSheet,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -19,6 +18,8 @@ import {
   REASON_PRESETS, matchesSearch, byName, initials, avatarColor, classLabel, csvCell,
   notify, confirmAsync, palette,
 } from '../../utils/classroom';
+import ModalScreen from '../layout/ModalScreen';
+import { MAX_SCALE } from '../../constants/typography';
 
 const SESSIONS = ['Morning', 'Afternoon'];
 
@@ -279,8 +280,8 @@ export default function AttendanceModal({
   const submitDisabled = saving || loadingExisting || outsideTerm || (allMarked && !editMarked);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={requestClose}>
-      <SafeAreaView style={s.container}>
+    <ModalScreen visible={visible} animationType="slide" onRequestClose={requestClose} background={c.card}>
+      <View style={s.container}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={requestClose} style={s.iconButton} accessibilityLabel="Close">
@@ -326,7 +327,7 @@ export default function AttendanceModal({
                   style={[s.segmentItem, session === opt && s.segmentItemActive]}
                   onPress={() => setSession(opt)}
                 >
-                  <Text style={[s.segmentText, session === opt && s.segmentTextActive]}>{opt}</Text>
+                  <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.segmentText, session === opt && s.segmentTextActive]}>{opt}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -361,7 +362,7 @@ export default function AttendanceModal({
           {STATUS_ORDER.map(key => (
             <View key={key} style={s.countItem}>
               <MaterialIcons name={STATUS_META[key].icon} size={16} color={STATUS_META[key].color} />
-              <Text style={s.countText}>{counts[key]} {STATUS_META[key].label.toLowerCase()}</Text>
+              <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.countText}>{counts[key]} {STATUS_META[key].label.toLowerCase()}</Text>
             </View>
           ))}
         </View>
@@ -405,7 +406,7 @@ export default function AttendanceModal({
                         {saved && (
                           <View style={s.savedBadge}>
                             <MaterialIcons name="done" size={12} color={STATUS_META.present.color} />
-                            <Text style={s.savedBadgeText}>Marked</Text>
+                            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.savedBadgeText}>Marked</Text>
                           </View>
                         )}
                       </View>
@@ -418,7 +419,7 @@ export default function AttendanceModal({
                       accessibilityLabel={`${st.name}: ${meta.label}. Tap to change.`}
                     >
                       <MaterialIcons name={meta.icon} size={18} color={status === 'present' ? meta.color : '#fff'} />
-                      <Text style={[s.chipText, { color: status === 'present' ? meta.color : '#fff' }]}>{meta.label}</Text>
+                      <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.chipText, { color: status === 'present' ? meta.color : '#fff' }]}>{meta.label}</Text>
                     </TouchableOpacity>
                   </View>
                   {status !== 'present' && !locked && (
@@ -432,7 +433,7 @@ export default function AttendanceModal({
                               onPress={() => setReason(st.adm_no, active ? '' : preset)}
                               style={[s.reasonChip, active && s.reasonChipActive]}
                             >
-                              <Text style={[s.reasonChipText, active && { color: '#fff' }]}>{preset}</Text>
+                              <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.reasonChipText, active && { color: '#fff' }]}>{preset}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -467,8 +468,8 @@ export default function AttendanceModal({
             {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.submitText}>{submitLabel}</Text>}
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
-    </Modal>
+      </View>
+    </ModalScreen>
   );
 }
 

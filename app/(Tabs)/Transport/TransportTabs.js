@@ -1,6 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
 
 import TransportDashboard from './TransportDashboard';
 import TransportRoutes from './TransportRoutes';
@@ -8,17 +9,15 @@ import TransportReports from './TransportReports';
 
 const Tab = createBottomTabNavigator();
 
-// ✅ Wrap tabs in a root stack
-const TransportTabs = () => (
+const TransportTabs = () => {
+  // Grows with the home indicator / Android nav bar and the user's font size.
+  const tabBarStyle = useTabBarStyle({ backgroundColor: '#fff', borderTopColor: '#eee' });
+  return (
   <Tab.Navigator
     screenOptions={({ route }) => ({
       headerShown: false,
-      tabBarStyle: {
-        backgroundColor: '#fff', // Explicit color, no theme reference
-        borderTopColor: '#eee',
-        height: 60,
-        paddingBottom: 5,
-      },
+      tabBarStyle,
+      tabBarLabel: renderTabLabel,
       tabBarIcon: ({ focused, color, size }) => {
         const icons = {
           Dashboard: focused ? 'view-dashboard' : 'view-dashboard-outline',
@@ -35,6 +34,7 @@ const TransportTabs = () => (
     <Tab.Screen name="Routes" component={TransportRoutes} />
     <Tab.Screen name="Reports" component={TransportReports} />
   </Tab.Navigator>
-);
+  );
+};
 
 export default TransportTabs;

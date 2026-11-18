@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { StatusBar, View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
+import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,7 +32,13 @@ const tabRoutes = [
 ];
 
 const TabNavigator = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const { isDarkMode, toggleTheme } = useTheme();
+  // Grows with the home indicator / Android nav bar and the user's font size.
+  const tabBarStyle = useTabBarStyle({
+    backgroundColor: isDarkMode ? '#23262F' : '#fff',
+    borderTopColor: isDarkMode ? '#181A20' : '#eee',
+  });
 
   // All hooks must be called unconditionally at the top
   const [modalVisible, setModalVisible] = useState(false);
@@ -275,10 +283,6 @@ const TabNavigator = ({ navigation }) => {
             overflow: 'auto',
           }}
         >
-          <StatusBar
-            barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-            backgroundColor={'#037f8c'}
-          />
           {webTabIndex === -1
             ? <Profile navigation={navigation} />
             : webTabIndex === -2
@@ -292,8 +296,8 @@ const TabNavigator = ({ navigation }) => {
   const styles = StyleSheet.create({
     hamburger: {
       position: 'absolute',
-      top: 0,
-      right: 0,
+      top: insets.top + 4, // below the status bar / notch
+      right: 8,
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 20,
@@ -309,7 +313,7 @@ const TabNavigator = ({ navigation }) => {
       alignItems: 'flex-end',
     },
     modalContent: {
-      marginTop: 60,
+      marginTop: insets.top + 12, // below the status bar / notch
       marginRight: 20,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 15,
@@ -376,10 +380,6 @@ const TabNavigator = ({ navigation }) => {
 
   return (
     <>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={'#037f8c'}
-      />
       {/* Hamburger menu always visible on Home tab */}
       {(Platform.OS !== 'web' || isSmallWeb) && currentTab === 'Home' && (
         <View style={styles.hamburger}>
@@ -392,6 +392,8 @@ const TabNavigator = ({ navigation }) => {
       <Modal
         visible={modalVisible}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={closeModal}
       >
@@ -515,16 +517,9 @@ const TabNavigator = ({ navigation }) => {
           },
           tabBarActiveTintColor: isDarkMode ? '#0984e3' : '#037f8c',
           tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: 'bold',
-          },
-          tabBarStyle: {
-            height: 60,
-            justifyContent: 'center',
-            backgroundColor: isDarkMode ? '#23262F' : '#fff',
-            borderTopColor: isDarkMode ? '#181A20' : '#eee',
-          },
+          // Six tabs: small labels (capped scaling) so none are cut off.
+          tabBarLabel: renderTabLabel,
+          tabBarStyle,
           tabBarLabelPosition: 'below-icon',
           headerShown: false,
         })}

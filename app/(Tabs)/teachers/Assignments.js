@@ -1,1888 +1,605 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, Button, ScrollView, Alert, Linking, ActivityIndicator, Pressable, Platform, useWindowDimensions } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import * as DocumentPicker from 'expo-document-picker';
-import * as Notifications from 'expo-notifications';
-import * as FileSystem from 'expo-file-system';
-// Conditionally import IntentLauncher to avoid including it in web bundle
-let IntentLauncher;
-if (Platform.OS === 'android') {
-  IntentLauncher = require('expo-intent-launcher');
-}
+// Teacher "Assignments" tab.
+//  Tabs: Upcoming / Closed / Drafts, a class filter and search.
+//  Tap a card for details; ⋮ for Edit / Remind / Select / Delete.
+//  Deletes wait a few seconds so they can be undone, then remove the
+//  assignment, its file rows and its stored files.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput, ScrollView, Modal, ActivityIndicator, Platform, RefreshControl, useWindowDimensions, Pressable } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
+import AssignmentForm from '../../../components/assignments/AssignmentForm';
+import AssignmentDetail, { toneColors } from '../../../components/assignments/AssignmentDetail';
+import RemindModal from '../../../components/assignments/RemindModal';
+import { notify, confirmAsync, palette, classLabel } from '../../../utils/classroom';
+import {
+  normalizeAssignment, deleteAssignmentsFully, dueInfo, isDraft, PUBLISHED, formatDeadline,
+} from '../../../utils/assignments';
+import Screen from '../../../components/layout/Screen';
+import { MAX_SCALE } from '../../../constants/typography';
+
+const TABS = [
+  { key: 'upcoming', label: 'Upcoming', icon: 'event' },
+  { key: 'closed', label: 'Closed', icon: 'event-busy' },
+  { key: 'drafts', label: 'Drafts', icon: 'edit-note' },
+];
+const UNDO_MS = 6000;
 
 const AssignmentsScreen = () => {
-  const [assignments, setAssignments] = useState([]);
-  const [recentAssignments, setRecentAssignments] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [isAssignmentModalVisible, setIsAssignmentModalVisible] = useState(false);
-  const [isEditModalVisible, setIsEditModalVisible] = useState(false);
-  const [isReminderModalVisible, setIsReminderModalVisible] = useState(false);
-  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showReminderDatePicker, setShowReminderDatePicker] = useState(false);
-  const [fileLoading, setFileLoading] = useState(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [subjects, setSubjects] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [selectedSubjects, setSelectedSubjects] = useState([]);
-  const [selectedClass, setSelectedClass] = useState('');
-  const [selectedAssignmentsToDelete, setSelectedAssignmentsToDelete] = useState([]);
-  const [teacherComments, setTeacherComments] = useState('');
-  const [deletedAssignment, setDeletedAssignment] = useState(null);
-  const [showUndo, setShowUndo] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null);
-
-  const [newAssignment, setNewAssignment] = useState({
-    name: '',
-    description: '',
-    content: '',
-    deadline: new Date(),
-    points: '',
-    submissionType: 'file',
-    attachments: [],
-    category: '',
-    status: 'Not started',
-    class: null,
-  });
-
-  const [editingAssignment, setEditingAssignment] = useState({
-    id: null,
-    name: '',
-    description: '',
-    content: '',
-    deadline: new Date(),
-    points: '',
-    submissionType: 'file',
-    attachments: [],
-    category: '',
-    status: 'Not started',
-    class: null,
-  });
-
-  const [reminder, setReminder] = useState({
-    title: '',
-    content: '',
-    recipientType: 'all',
-    recipientId: '',
-    reminderDate: new Date(),
-  });
-
   const { isDarkMode } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
+  const c = palette(isDarkMode);
+  const s = useMemo(() => makeStyles(c), [isDarkMode]);
+  const { width } = useWindowDimensions();
+  const columns = Platform.OS === 'web' && width >= 900 ? 2 : 1;
 
-  // Compute derived constants dynamically
-  const RECENT_CARD_WIDTH = useMemo(() => Math.max(180, Math.round(windowWidth * 0.6)), [windowWidth]);
-  const RECENT_CARD_MARGIN = useMemo(() => Math.max(10, windowWidth * 0.03), [windowWidth]);
-  const ALL_CARD_WEB_WIDTH = useMemo(() => Math.max(220, Math.min(400, windowWidth * 0.9)), [windowWidth]);
-  const WEB_CARD_GAP = useMemo(() => Math.max(12, windowWidth * 0.03), [windowWidth]);
-  const WEB_CARD_WIDTH = useMemo(() => Math.max(220, Math.min(820, windowWidth * 0.98)), [windowWidth]);
-  const WEB_CARD_MIN_WIDTH = useMemo(() => Math.max(140, Math.min(320, windowWidth * 0.5)), [windowWidth]);
-  const WEB_CARD_MAX_WIDTH = useMemo(() => Math.max(220, Math.min(800, windowWidth * 0.98)), [windowWidth]);
+  // Who am I
+  const [userId, setUserId] = useState(null);
+  const [tscNumber, setTscNumber] = useState(null);
+  const [schoolId, setSchoolId] = useState(null);
 
-  useEffect(() => {
-    const fetchCurrentUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      setCurrentUser(session?.user);
-    };
+  // Data
+  const [assignments, setAssignments] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
-    fetchCurrentUser();
+  // View state
+  const [tab, setTab] = useState('upcoming');
+  const [classFilter, setClassFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [menuFor, setMenuFor] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [formState, setFormState] = useState({ visible: false, initial: null });
+  const [remindFor, setRemindFor] = useState(null);
+
+  // Delayed delete with undo
+  const pendingRef = useRef(null); // { items, timer }
+  const [hiddenIds, setHiddenIds] = useState([]);
+  const [undoInfo, setUndoInfo] = useState(null); // { text }
+
+  // ---------------------------------------------------------------------------
+  // Loading
+  // ---------------------------------------------------------------------------
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('You are signed out. Please sign in again.');
+      setUserId(user.id);
+      const tsc = user.user_metadata?.tsc_number || null;
+      setTscNumber(tsc);
+
+      let sid = null;
+      if (tsc) {
+        const { data: teacher } = await supabase.from('teachers').select('school_id').eq('tsc_number', tsc).maybeSingle();
+        sid = teacher?.school_id || null;
+      }
+      setSchoolId(sid);
+
+      const [assignRes, subjectsRes, classesRes] = await Promise.all([
+        supabase.from('assignments').select('*').eq('created_by', user.id).order('deadline', { ascending: true }),
+        supabase.from('subjects').select('subject_name').order('subject_name'),
+        // Only this school's classes (the old query downloaded every student in every school).
+        sid
+          ? supabase.from('students').select('class').eq('school_id', sid).not('class', 'is', null)
+          : Promise.resolve({ data: [] }),
+      ]);
+      if (assignRes.error) throw assignRes.error;
+      if (subjectsRes.error) console.error('Subjects error:', subjectsRes.error);
+      if (classesRes.error) console.error('Classes error:', classesRes.error);
+
+      const rows = assignRes.data || [];
+      // All files in one query instead of one per assignment.
+      let fileRows = [];
+      if (rows.length) {
+        const { data, error } = await supabase.from('assignment_files').select('*').in('assignment_id', rows.map(r => r.id));
+        if (error) console.error('Assignment files error:', error);
+        fileRows = data || [];
+      }
+      setAssignments(rows.map(r => normalizeAssignment(r, fileRows.filter(f => f.assignment_id === r.id))));
+      setSubjects([...new Set((subjectsRes.data || []).map(x => x.subject_name).filter(Boolean))]);
+      setClasses([...new Set((classesRes.data || []).map(x => x.class).filter(x => typeof x === 'string' && x))].sort());
+    } catch (error) {
+      console.error('Error loading assignments:', error);
+      setLoadError(error.message || 'Failed to load assignments.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        if (!currentUser) return;
-        setLoading(true);
+  useEffect(() => { load(); }, [load]);
 
-        // Fetch assignments created by the current user
-        const { data: assignmentsData, error: assignmentsError } = await supabase
-          .from('assignments')
-          .select('*')
-          .eq('created_by', currentUser.id)
-          .order('created_at', { ascending: false });
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
 
-        if (assignmentsError) throw assignmentsError;
+  // ---------------------------------------------------------------------------
+  // Derived lists
+  // ---------------------------------------------------------------------------
+  const visible = useMemo(() => assignments.filter(a => !hiddenIds.includes(a.id)), [assignments, hiddenIds]);
+  const now = new Date();
+  const inTab = (a, key) => {
+    if (key === 'drafts') return isDraft(a);
+    if (isDraft(a)) return false;
+    const closed = a.deadline && a.deadline < now;
+    return key === 'closed' ? closed : !closed;
+  };
+  const counts = useMemo(() => {
+    const out = {};
+    TABS.forEach(t => { out[t.key] = visible.filter(a => inTab(a, t.key)).length; });
+    return out;
+  }, [visible]);
+  const usedClasses = useMemo(() => [...new Set(visible.map(a => a.class).filter(Boolean))].sort(), [visible]);
+  const list = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const items = visible
+      .filter(a => inTab(a, tab))
+      .filter(a => classFilter === 'all' || a.class === classFilter)
+      .filter(a => !q || `${a.name} ${a.description || ''} ${a.subjects.join(' ')}`.toLowerCase().includes(q));
+    // Upcoming: soonest first. Closed: most recent first. Drafts: newest first.
+    return items.sort((a, b) => {
+      if (tab === 'upcoming') return (a.deadline || 0) - (b.deadline || 0);
+      if (tab === 'closed') return (b.deadline || 0) - (a.deadline || 0);
+      return new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0);
+    });
+  }, [visible, tab, classFilter, search]);
 
-        // Fetch files for each assignment
-        const assignmentsWithFiles = await Promise.all(
-          assignmentsData.map(async (assignment) => {
-            const { data: filesData, error: filesError } = await supabase
-              .from('assignment_files')
-              .select('*')
-              .eq('assignment_id', assignment.id);
-
-            if (filesError) throw filesError;
-
-            return {
-              ...assignment,
-              deadline: assignment.deadline ? new Date(assignment.deadline) : new Date(),
-              points: assignment.points || 'N/A',
-              subjects: Array.isArray(assignment.subjects) ? assignment.subjects : [],
-              attachments: filesData || []
-            };
-          })
-        );
-
-        setAssignments(assignmentsWithFiles);
-        setRecentAssignments(assignmentsWithFiles.slice(0, 5));
-
-        // Fetch subjects
-        const { data: subjectsData, error: subjectsError } = await supabase
-          .from('subjects')
-          .select('subject_name');
-
-        if (subjectsError) throw subjectsError;
-        setSubjects(subjectsData.map(subject => subject.subject_name));
-
-        // Fetch classes
-        const { data: classesData, error: classesError } = await supabase
-          .from('students')
-          .select('class')
-          .not('class', 'is', null);
-
-        if (classesError) throw classesError;
-
-        const classNames = classesData
-          .map(student => student.class)
-          .filter(className => className && typeof className === 'string');
-
-        const uniqueClasses = [...new Set(classNames)].sort();
-        setClasses(uniqueClasses);
-
-      } catch (error) {
-        console.error('Error fetching data:', error);
-        Alert.alert('Error', 'Failed to load data. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [currentUser]);
-
-  const handleFileUpload = async (isNewAssignment = true) => {
+  // ---------------------------------------------------------------------------
+  // Delete with undo
+  // ---------------------------------------------------------------------------
+  const commitPending = async () => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    pendingRef.current = null;
+    clearTimeout(pending.timer);
+    setUndoInfo(null);
+    const ids = pending.items.map(a => a.id);
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/*', 'application/msword', 
-              'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 
-              'application/zip'],
-        multiple: true,
-      });
-  
-      if (!result.canceled && result.assets) {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user;
-  
-        if (!user) {
-          throw new Error('User not authenticated');
-        }
-  
-        const uploadedFiles = await Promise.all(
-          result.assets.map(async (file) => {
-            setFileLoading(file.uri);
-            
-            const fileExt = file.name?.split('.').pop() || 'file';
-            const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
-            const filePath = `assignments/${user.id}/${fileName}`;
-            
-            // Read the file content
-            const fileContent = await FileSystem.readAsStringAsync(file.uri, {
-              encoding: FileSystem.EncodingType.Base64,
-            });
-            
-            // Upload file (without progress tracking)
-            const { data: uploadData, error: uploadError } = await supabase
-              .storage
-              .from('assignments')
-              .upload(filePath, fileContent, {
-                contentType: file.mimeType || 'application/octet-stream',
-                upsert: false,
-                cacheControl: '3600',
-              });
-            
-            if (uploadError) throw uploadError;
-  
-            // Get public URL
-            const { data: { publicUrl } } = supabase
-              .storage
-              .from('assignments')
-              .getPublicUrl(uploadData.path);
-  
-            return {
-              file_url: uploadData.path,
-              public_url: publicUrl,
-              file_name: file.name || 'unnamed_file',
-              mimeType: file.mimeType || 'application/octet-stream',
-              size: file.size || 0,
-            };
-          })
-        );
-  
-        if (isNewAssignment) {
-          setNewAssignment(prev => ({
-            ...prev,
-            attachments: [...prev.attachments, ...uploadedFiles]
-          }));
-        } else {
-          setEditingAssignment(prev => ({
-            ...prev,
-            attachments: [...prev.attachments, ...uploadedFiles]
-          }));
-        }
-        
-        Alert.alert('Success', 'Files uploaded successfully');
-      }
-    } catch (error) {
-      console.error('File upload error:', error);
-      Alert.alert('Error', error.message || 'Failed to upload files');
-    } finally {
-      setFileLoading(null);
-      setUploadProgress(0);
-    }
-  };
-  
-  const handleAssignmentSubmit = async () => {
-    try {
-      if (!newAssignment.name) {
-        throw new Error('Assignment name is required');
-      }
-      if (!newAssignment.content) {
-        throw new Error('Assignment content is required');
-      }
-      if (!selectedClass) {
-        throw new Error('Please select a class');
-      }
-      if (!newAssignment.deadline || isNaN(newAssignment.deadline.getTime())) {
-        throw new Error('A valid deadline is required');
-      }
-
-      const { data: { session } } = await supabase.auth.getSession();
-      const user = session?.user;
-
-      // Fetch teacher's TSC number and school_id
-      let tscNumber = user?.user_metadata?.tsc_number;
-      let teacherSchoolId = null;
-      if (tscNumber) {
-        const { data: teacherData, error: teacherError } = await supabase
-          .from('teachers')
-          .select('school_id')
-          .eq('tsc_number', tscNumber)
-          .maybeSingle();
-        if (teacherError) throw teacherError;
-        teacherSchoolId = teacherData?.school_id || null;
-      }
-
-      const { data: assignmentData, error: assignmentError } = await supabase
-        .from('assignments')
-        .insert([{
-          name: newAssignment.name,
-          description: newAssignment.description,
-          content: newAssignment.content,
-          deadline: newAssignment.deadline.toISOString(), // Ensure deadline is formatted as ISO string
-          status: 'Not started',
-          attachments: newAssignment.attachments.filter(file => file).map(file => file.file_url),
-          category: newAssignment.category,
-          submission_type: newAssignment.submissionType,
-          subjects: selectedSubjects.length > 0 ? selectedSubjects : null,
-          class: selectedClass,
-          created_by: user?.id,
-          school_id: teacherSchoolId // <-- set school_id field
-        }])
-        .select()
-        .single();
-
-      if (assignmentError) throw assignmentError;
-
-      setAssignments([{
-        ...assignmentData,
-        deadline: new Date(assignmentData.deadline),
-      }, ...assignments]);
-
-      setRecentAssignments([{
-        ...assignmentData,
-        deadline: new Date(assignmentData.deadline),
-      }, ...recentAssignments.slice(0, 4)]);
-
-      setNewAssignment({
-        name: '',
-        description: '',
-        content: '',
-        deadline: new Date(),
-        submissionType: 'file',
-        attachments: [],
-        category: '',
-        status: 'Not started',
-        class: null,
-      });
-      setSelectedSubjects([]);
-      setIsAssignmentModalVisible(false);
-
-      Alert.alert('Success', 'Assignment created successfully');
-    } catch (error) {
-      console.error('Error submitting assignment:', error.message);
-      Alert.alert('Error', error.message);
-    }
-  };
-
-  const getMimeType = (extension) => {
-    const mimeTypes = {
-      'pdf': 'application/pdf',
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'png': 'image/png',
-      'gif': 'image/gif',
-      'doc': 'application/msword',
-      'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'xls': 'application/vnd.ms-excel',
-      'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'ppt': 'application/vnd.ms-powerpoint',
-      'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'zip': 'application/zip',
-      'txt': 'text/plain',
-    };
-    
-    return mimeTypes[extension.toLowerCase()] || 'application/octet-stream';
-  };
-
-  const handleViewFile = async (fileUrl, fileName = 'file') => {
-    try {
-      setFileLoading(fileUrl);
-      
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage.from('assignments').getPublicUrl(fileUrl);
-      
-      // Try to open directly with Google Drive viewer first
-      const googleDriveUrl = `https://drive.google.com/viewer?url=${encodeURIComponent(publicUrl)}&embedded=true`;
-      
-      const canOpen = await Linking.canOpenURL(googleDriveUrl);
-      if (canOpen) {
-        await Linking.openURL(googleDriveUrl);
-        return;
-      }
-      
-      // Fallback 1: Try to open with system viewer
-      try {
-        const fileExtension = fileName.split('.').pop()?.toLowerCase() || '';
-        const downloadResumable = FileSystem.createDownloadResumable(
-          publicUrl,
-          FileSystem.cacheDirectory + `temp_${Date.now()}.${fileExtension}`,
-          {},
-          (downloadProgress) => {
-            const progress = downloadProgress.totalBytesWritten / downloadProgress.totalBytesExpectedToWrite;
-            setUploadProgress(progress);
-          }
-        );
-
-        const { uri } = await downloadResumable.downloadAsync();
-        
-        // Guard IntentLauncher for Android only
-        if (Platform.OS === 'android' && IntentLauncher) {
-          await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-            data: uri,
-            flags: 1,
-            type: getMimeType(fileExtension),
-          });
-        } else {
-          await Linking.openURL(publicUrl);
-        }
-      } catch (systemError) {
-        console.log('System viewer failed, trying browser...');
-        
-        // Fallback 2: Try to open in browser
-        try {
-          await Linking.openURL(publicUrl);
-        } catch (browserError) {
-          console.log('Browser open failed, showing download option');
-          
-          // Final fallback: Offer download option
-          Alert.alert(
-            'Open File',
-            'Could not open the file directly. Would you like to download it?',
-            [
-              {
-                text: 'Download',
-                onPress: async () => {
-                  const downloadUrl = `${publicUrl}?download=${fileName}`;
-                  await Linking.openURL(downloadUrl);
-                }
-              },
-              {
-                text: 'Cancel',
-                style: 'cancel'
-              }
-            ]
-          );
-        }
-      }
-    } catch (error) {
-      console.error('File preview error:', error);
-      Alert.alert(
-        'Error',
-        'Could not open the file. Make sure you have an appropriate app installed.',
-        [
-          {
-            text: 'Try in Browser',
-            onPress: async () => {
-              const { data: { publicUrl } } = supabase.storage.from('assignments').getPublicUrl(fileUrl);
-              await Linking.openURL(publicUrl);
-            }
-          },
-          {
-            text: 'Cancel',
-            style: 'cancel'
-          }
-        ]
-      );
-    } finally {
-      setFileLoading(null);
-      setUploadProgress(0);
-    }
-  };
-
-  const handleDeleteFile = async (fileUrl, assignmentId) => {
-    try {
-      if (!fileUrl) return; // Add null check
-      
-      Alert.alert(
-        'Delete File',
-        'Are you sure you want to delete this file?',
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel'
-          },
-          {
-            text: 'Delete',
-            onPress: async () => {
-              // Delete from storage
-              const { error: storageError } = await supabase
-                .storage
-                .from('assignments')
-                .remove([fileUrl]);
-  
-              if (storageError) throw storageError;
-  
-              // Delete from database if it's an existing assignment
-              if (assignmentId) {
-                const { error: dbError } = await supabase
-                  .from('assignment_files')
-                  .delete()
-                  .eq('file_url', fileUrl);
-  
-                if (dbError) throw dbError;
-              }
-  
-              // Update local state
-              if (assignmentId) {
-                setAssignments(prev => prev.map(assignment => {
-                  if (assignment.id === assignmentId) {
-                    return {
-                      ...assignment,
-                      attachments: assignment.attachments.filter(file => file && file.file_url !== fileUrl)
-                    };
-                  }
-                  return assignment;
-                }));
-              }
-  
-              setEditingAssignment(prev => ({
-                ...prev,
-                attachments: prev.attachments.filter(file => file && file.file_url !== fileUrl)
-              }));
-  
-              setNewAssignment(prev => ({
-                ...prev,
-                attachments: prev.attachments.filter(file => file && file.file_url !== fileUrl)
-              }));
-  
-              Alert.alert('Success', 'File deleted successfully');
-            }
-          }
-        ]
-      );
-    } catch (error) {
-      console.error('Error deleting file:', error);
-      Alert.alert('Error', 'Failed to delete file');
-    }
-  };
-
-  const handleEditAssignment = async () => {
-      try {
-        if (!editingAssignment.name) {
-          throw new Error('Assignment name is required');
-        }
-        if (!editingAssignment.content) {
-          throw new Error('Assignment content is required');
-        }
-        if (!editingAssignment.class) {
-          throw new Error('Please select a class');
-        }
-    
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user;
-    
-        const { data: updatedAssignment, error: updateError } = await supabase
-          .from('assignments')
-          .update({
-            name: editingAssignment.name,
-            description: editingAssignment.description,
-            content: editingAssignment.content,
-            deadline: editingAssignment.deadline.toISOString(),
-            status: editingAssignment.status,
-            attachments: editingAssignment.attachments.filter(file => file).map(file => file.file_url),
-            category: editingAssignment.category,
-            submission_type: editingAssignment.submissionType,
-            subjects: selectedSubjects.length > 0 ? selectedSubjects : null,
-            class: editingAssignment.class,
-          })
-          .eq('id', editingAssignment.id)
-          .select()
-          .single();
-    
-        if (updateError) throw updateError;
-    
-        // Update assignment files in database
-        if (editingAssignment.attachments.length > 0) {
-          // First delete existing files for this assignment
-          await supabase
-            .from('assignment_files')
-            .delete()
-            .eq('assignment_id', editingAssignment.id);
-    
-          // Then insert the updated files
-          const { error: filesError } = await supabase
-            .from('assignment_files')
-            .insert(
-              editingAssignment.attachments.map(file => ({
-                assignment_id: editingAssignment.id,
-                file_url: file.file_url,
-                public_url: file.public_url,
-                file_name: file.file_name,
-                uploaded_by: user?.id,
-                teacher_comments: teacherComments,
-              }))
-            );
-    
-          if (filesError) throw filesError;
-        }
-    
-        // Update local state
-        setAssignments(prev => 
-          prev.map(assignment => 
-            assignment.id === editingAssignment.id ? {
-              ...updatedAssignment,
-              deadline: new Date(updatedAssignment.deadline),
-              attachments: editingAssignment.attachments
-            } : assignment
-          )
-        );
-    
-        setRecentAssignments(prev => 
-          prev.map(assignment => 
-            assignment.id === editingAssignment.id ? {
-              ...updatedAssignment,
-              deadline: new Date(updatedAssignment.deadline),
-              attachments: editingAssignment.attachments
-            } : assignment
-          )
-        );
-    
-        // Reset state
-        setEditingAssignment({
-          id: null,
-          name: '',
-          description: '',
-          content: '',
-          deadline: new Date(),
-          submissionType: 'file',
-          attachments: [],
-          category: '',
-          status: 'Not started',
-          class: null,
-        });
-        setSelectedSubjects([]);
-        setIsEditModalVisible(false);
-        
-        Alert.alert('Success', 'Assignment updated successfully');
-      } catch (error) {
-        console.error('Error updating assignment:', error);
-        Alert.alert('Error', error.message || 'Failed to update assignment');
-      }
-    };
-
-  const handleDeleteAssignment = async (id) => {
-    try {
-      Alert.alert(
-        'Delete Assignment',
-        'Are you sure you want to delete this assignment?',
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel'
-          },
-          {
-            text: 'Delete',
-            onPress: async () => {
-              const assignmentToDelete = assignments.find(a => a.id === id);
-              setDeletedAssignment(assignmentToDelete);
-              setShowUndo(true);
-              
-              // Delete after 5 seconds if not undone
-              setTimeout(() => {
-                if (deletedAssignment?.id === id) {
-                  setDeletedAssignment(null);
-                  setShowUndo(false);
-                }
-              }, 5000);
-    
-              const { error } = await supabase
-                .from('assignments')
-                .delete()
-                .eq('id', id);
-    
-              if (error) throw error;
-    
-              setAssignments(prev => prev.filter(assignment => assignment.id !== id));
-              setRecentAssignments(prev => prev.filter(assignment => assignment.id !== id));
-            }
-          }
-        ]
-      );
-    } catch (error) {
-      console.error('Error deleting assignment:', error);
-      Alert.alert('Error', 'Failed to delete assignment');
-    }
-  };
-  
-  const undoDelete = () => {
-    if (deletedAssignment) {
-      setAssignments(prev => [deletedAssignment, ...prev]);
-      setRecentAssignments(prev => [deletedAssignment, ...prev.slice(0, 4)]);
-      setDeletedAssignment(null);
-      setShowUndo(false);
-    }
-  };
-  
-  const handleStatusUpdate = async (id, status) => {
-    try {
-      const { error } = await supabase
-        .from('assignments')
-        .update({ status })
-        .eq('id', id);
-
-      if (error) throw error;
-
-      setAssignments(prev => 
-        prev.map(assignment => 
-          assignment.id === id ? { ...assignment, status } : assignment
-        )
-      );
-      setRecentAssignments(prev => 
-        prev.map(assignment => 
-          assignment.id === id ? { ...assignment, status } : assignment
-        )
-      );
-    } catch (error) {
-      console.error('Error updating status:', error);
-      Alert.alert('Error', 'Failed to update status');
-    }
-  };
-  
-  const saveReminder = async () => {
-    try {
-      if (!reminder.title) {
-        throw new Error('Reminder title is required');
-      }
-      if (!reminder.content) {
-        throw new Error('Reminder content is required');
-      }
-      if (reminder.recipientType !== 'all' && !reminder.recipientId) {
-        throw new Error(`Please select a ${reminder.recipientType}`);
-      }
-  
-      const { data, error } = await supabase
-        .from('notifications')
-        .insert([{
-          title: reminder.title,
-          content: reminder.content,
-          recipient_type: reminder.recipientType,
-          recipient_id: reminder.recipientId,
-          reminder_date: reminder.reminderDate.toISOString(),
-        }])
-        .select()
-        .single();
-  
-      if (error) throw error;
-  
-      // Schedule local notification (a trigger without `type` fires immediately)
-      if (Platform.OS !== 'web' && reminder.reminderDate > new Date()) {
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: reminder.title,
-            body: reminder.content,
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: reminder.reminderDate,
-          },
-        });
-      }
-  
-      setReminder({
-        title: '',
-        content: '',
-        recipientType: 'all',
-        recipientId: '',
-        reminderDate: new Date(),
-      });
-      setIsReminderModalVisible(false);
-      Alert.alert('Success', 'Reminder set successfully');
-    } catch (error) {
-      console.error('Error saving reminder:', error);
-      Alert.alert('Error', error.message || 'Failed to save reminder');
-    }
-  };
-
-  const toggleAssignmentSelection = (assignmentId) => {
-    setSelectedAssignmentsToDelete(prev => 
-      prev.includes(assignmentId) 
-        ? prev.filter(id => id !== assignmentId) 
-        : [...prev, assignmentId]
-    );
-  };
-
-  const handleBulkDelete = async () => {
-    try {
-      const { error } = await supabase
-        .from('assignments')
-        .delete()
-        .in('id', selectedAssignmentsToDelete);
-
-      if (error) throw error;
-
-      setAssignments(prev => 
-        prev.filter(assignment => !selectedAssignmentsToDelete.includes(assignment.id))
-      );
-      setRecentAssignments(prev => 
-        prev.filter(assignment => !selectedAssignmentsToDelete.includes(assignment.id))
-      );
-      setSelectedAssignmentsToDelete([]);
-      setIsDeleteModalVisible(false);
-      Alert.alert('Success', 'Selected assignments deleted successfully');
+      await deleteAssignmentsFully(pending.items);
+      setAssignments(prev => prev.filter(a => !ids.includes(a.id)));
     } catch (error) {
       console.error('Error deleting assignments:', error);
-      Alert.alert('Error', 'Failed to delete assignments');
+      notify('Could not delete', error.message || 'The assignment was restored.');
+    } finally {
+      setHiddenIds(prev => prev.filter(id => !ids.includes(id)));
     }
   };
 
-  const sendReminder = (assignment) => {
-    setReminder({
-      title: `Reminder: ${assignment.name}`,
-      content: `Don't forget to complete "${assignment.name}" by ${assignment.deadline.toDateString()}`,
-      recipientType: 'class',
-      recipientId: assignment.class,
-      reminderDate: new Date(),
-    });
-    setIsReminderModalVisible(true);
+  const scheduleDelete = (items) => {
+    if (pendingRef.current) commitPending(); // finish the previous delete first
+    const ids = items.map(a => a.id);
+    setHiddenIds(prev => [...prev, ...ids]);
+    pendingRef.current = { items, timer: setTimeout(commitPending, UNDO_MS) };
+    setUndoInfo({ text: items.length === 1 ? `"${items[0].name}" deleted` : `${items.length} assignments deleted` });
   };
 
-  const GOLD_ICON_COLOR = isDarkMode ? '#FFD700' : '#555';
+  const undoDelete = () => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRef.current = null;
+    const ids = pending.items.map(a => a.id);
+    setHiddenIds(prev => prev.filter(id => !ids.includes(id)));
+    setUndoInfo(null);
+  };
 
-  const renderAssignmentCard = ({ item, fullWidth }) => {
-    const deadline = item.deadline ? new Date(item.deadline) : new Date();
-    const subjectsList = Array.isArray(item.subjects) ? item.subjects : [];
-    const isSelected = selectedAssignmentsToDelete.includes(item.id);
-
-    let iconName = 'info';
-    let iconColor = '#000';
-
-    switch (item.status) {
-      case 'Submitted':
-        iconName = 'check-circle';
-        iconColor = '#4CAF50';
-        break;
-      case 'In Progress':
-        iconName = 'access-time';
-        iconColor = '#FFC107';
-        break;
-      case 'Graded':
-        iconName = 'grade';
-        iconColor = '#2196F3';
-        break;
-      case 'Not Started':
-        iconName = 'cancel';
-        iconColor = '#F44336';
-        break;
+  // Leaving the screen completes a pending delete.
+  useEffect(() => () => {
+    const pending = pendingRef.current;
+    if (pending) {
+      clearTimeout(pending.timer);
+      deleteAssignmentsFully(pending.items).catch(e => console.error('Error deleting assignments:', e));
     }
+  }, []);
 
-    return (
-      <TouchableOpacity
-        key={item.id}  // Add unique key for list rendering
-        style={[
-          styles.assignmentCard,
-          // Web-specific card arrangement
-          Platform.OS === 'web'
-            ? {
-                width: '100%',       // fill its grid cell
-                minWidth: 280,
-                maxWidth: 520,
-                margin: 0,
-                alignSelf: 'stretch',
-                fontSize: 18,
-                ...(fullWidth
-                  ? {}
-                  : { height: Math.max(140, windowWidth * 0.32) })
-            }
-            : (
-              fullWidth
-                ? { width: windowWidth - 30, alignSelf: 'center', marginRight: 0 }
-                : { width: RECENT_CARD_WIDTH, marginRight: RECENT_CARD_MARGIN }
-            ),
-          isSelected
-            ? { backgroundColor: isDarkMode ? '#374151' : '#1976D2' }
-            : { backgroundColor: isDarkMode ? '#23262F' : '#AEF5F8' }
-        ]}
-        activeOpacity={0.8}
-        onPress={(e) => {
-          // Simplified: No synthetic event hack; handle selection or other actions here
-          if (isDeleteModalVisible) {
-            toggleAssignmentSelection(item.id);
-          } else {
-            // Could add other onPress logic if needed, but edit is now via button
-          }
-        }}
-        onLongPress={() => toggleAssignmentSelection(item.id)}
-      >
-        {isDeleteModalVisible && (
-          <View style={styles.selectionIndicator}>
-            <Icon 
-              name={isSelected ? "check-box" : "check-box-outline-blank"} 
-              size={24} 
-              color={isSelected ? "#2196F3" : "#757575"} 
-            />
-          </View>
-        )}
-        
-        <View style={styles.assignmentInfo}>
-          <View style={styles.assignmentHeader}>
-            <Icon name={iconName} size={20} color={iconColor} />
-            <Text style={styles.assignmentTitle}>{item.name}</Text>
-            {/* Add explicit edit button */}
-            <TouchableOpacity 
-              onPress={(e) => {
-                e.stopPropagation();
-                setEditingAssignment({
-                  ...item,
-                  class: item.class || null
-                });
-                setSelectedSubjects(item.subjects || []);
-                setIsEditModalVisible(true);
-              }}
-              style={styles.editButton}
-            >
-              <Icon name="edit" size={20} color="#2196F3" />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              onPress={(e) => {
-                e.stopPropagation();
-                sendReminder(item);
-              }}
-              style={styles.reminderButton}
-            >
-              <Icon name="notifications" size={20} color="#FF9800" />
-            </TouchableOpacity>
-          </View>
-          
-          <View style={styles.assignmentMeta}>
-            <Text style={styles.assignmentText}>
-              <Icon name="calendar-today" size={14} color={GOLD_ICON_COLOR} /> {deadline.toDateString()}
-            </Text>
-          </View>
-          
-          <View style={styles.assignmentMeta}>
-            <Text style={styles.assignmentText}>
-              <Icon name="class" size={14} color={GOLD_ICON_COLOR} /> Subjects: {subjectsList.length > 0 ? subjectsList.join(', ') : 'No subjects'}
-            </Text>
-          </View>
-          
-          {item.class && (
-            <Text style={styles.assignmentText}>
-              <Icon name="group" size={14} color={GOLD_ICON_COLOR} /> Class: {item.class}
-            </Text>
-          )}
-          
-          <View style={styles.statusContainer}>
-            <Text style={styles.assignmentText}>
-              Status: {item.status}
-            </Text>
-            <View style={{ flex: 1 }}>
-              <Picker
-                selectedValue={item.status}
-                style={styles.statusPicker}
-                onValueChange={(value) => handleStatusUpdate(item.id, value)}
-                dropdownIconColor="#555"
-              >
-                <Picker.Item label="Not started" value="Not started" key="not-started" />
-                <Picker.Item label="In progress" value="In progress" key="in-progress" />
-                <Picker.Item label="Submitted" value="Submitted" key="submitted" />
-              </Picker>
-            </View>
-          </View>
+  const askDelete = async (items) => {
+    if (!items.length) return;
+    const fileCount = items.reduce((n, a) => n + a.files.length, 0);
+    const what = items.length === 1 ? `"${items[0].name}"` : `${items.length} assignments`;
+    const ok = await confirmAsync(
+      `Delete ${items.length === 1 ? 'assignment' : 'assignments'}?`,
+      `${what}${fileCount ? ` and ${fileCount} attached file(s)` : ''} will be deleted. You can undo for a few seconds.`,
+      'Delete',
+      true,
+    );
+    if (!ok) return;
+    setDetail(null);
+    setSelectMode(false);
+    setSelectedIds([]);
+    scheduleDelete(items);
+  };
 
-          {item.attachments && item.attachments.length > 0 && (
-            <View style={styles.attachmentsContainer}>
-              <Text style={styles.attachmentsTitle}>Attachments:</Text>
-              {item.attachments.filter(file => file).map((file, index) => (
-                <View key={index} style={styles.fileItem}>
-                  <TouchableOpacity 
-                    style={styles.filePreview}
-                    onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
-                  >
-                    <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
-                    <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
-                      {file.file_name || 'Unnamed file'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    onPress={() => handleDeleteFile(file.file_url, item.id)}
-                    style={styles.deleteFileButton}
-                  >
-                    <Icon name="delete" size={16} color="#F44336" />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </View>
-          )}
-          </View>
+  // ---------------------------------------------------------------------------
+  // Other actions
+  // ---------------------------------------------------------------------------
+  const openCreate = () => setFormState({ visible: true, initial: null });
+  const openEdit = (a) => { setDetail(null); setFormState({ visible: true, initial: a }); };
+  const openRemind = (a) => {
+    if (isDraft(a)) return notify('Draft', 'Publish the assignment before reminding the class.');
+    setDetail(null);
+    setRemindFor(a);
+  };
 
-        
-
-        {!isDeleteModalVisible && (
-          <TouchableOpacity 
-            onPress={() => handleDeleteAssignment(item.id)}
-            style={styles.deleteButton}
-          >
-            <Icon name="delete" size={24} color="#F44336" />
-          </TouchableOpacity>
-        )}
-      </TouchableOpacity>
+  const onSaved = (saved, { created, wasDraft }) => {
+    setAssignments(prev => (created ? [saved, ...prev] : prev.map(a => (a.id === saved.id ? saved : a))));
+    setFormState({ visible: false, initial: null });
+    const published = !isDraft(saved);
+    setTab(isDraft(saved) ? 'drafts' : saved.deadline < new Date() ? 'closed' : 'upcoming');
+    notify(
+      created ? (published ? 'Assignment published' : 'Draft saved') : wasDraft && published ? 'Assignment published' : 'Changes saved',
+      published ? `Students in ${classLabel(saved.class)} can now see it.` : 'Only you can see drafts.',
     );
   };
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
-      padding: Math.max(10, windowWidth * 0.03),
-    },
-    headerContainer: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: Math.max(12, windowWidth * 0.03),
-    },
-    sectionTitle: {
-      fontSize: 24,
-      fontWeight: 'bold',
-      color: isDarkMode ? '#FFF' : '#333', // already white in dark mode
-    },
-    subSectionTitle: {
-      fontSize: 18,
-      fontWeight: '600',
-      color: isDarkMode ? '#FFF' : '#444', // changed to white in dark mode
-      marginBottom: Math.max(8, windowWidth * 0.02),
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    addButton: {
-      backgroundColor: '#2196F3',
-      width: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
-      height: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
-      borderRadius: Platform.OS === 'web' ? 18 : Math.max(16, windowWidth * 0.045),
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginLeft: 8,
-    },
-    deleteActionButton: {
-      width: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
-      height: Platform.OS === 'web' ? 36 : Math.max(32, windowWidth * 0.09),
-      borderRadius: Platform.OS === 'web' ? 18 : Math.max(16, windowWidth * 0.045),
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: '#F44336',
-    },
-    reminderActionButton: {
-      width: Math.max(32, windowWidth * 0.09),
-      height: Math.max(32, windowWidth * 0.09),
-      borderRadius: Math.max(16, windowWidth * 0.045),
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: '#FF9800',
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    assignmentCard: {
-      backgroundColor: '#AEF5F8',
-      borderRadius: 10,
-      padding: Math.max(10, windowWidth * 0.025),
-      marginBottom: Math.max(10, windowWidth * 0.025),
-      flexDirection: 'row',
-      ...Platform.select({
-        ios: {
-          shadowColor: '#037f8c',
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.35,
-          shadowRadius: 16,
-        },
-        android: {
-          elevation: 8,
-        },
-        web: {
-          boxShadow: '0 4px 16px rgba(3,127,140,0.28)',
-        },
-      }),
-      borderWidth: 2,
-      borderColor: isDarkMode ? 'rgba(9,132,227,0.35)' : 'rgba(33,150,243,0.18)',
-      // width handled in renderAssignmentCard
-    },
-    assignmentInfo: {
-      flex: 1,
-    },
-    assignmentHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: Math.max(4, windowWidth * 0.01),
-    },
-    assignmentTitle: {
-      fontSize: 16,
-      fontWeight: 'bold',
-      marginLeft: 5,
-      flex: 1,
-      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
-    },
-    assignmentMeta: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: Math.max(4, windowWidth * 0.01),
-    },
-    assignmentText: {
-      fontSize: 12,
-      color: isDarkMode ? '#FFF' : '#555', // changed to white in dark mode
-      flex: 1,
-    },
-    statusContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginTop: Math.max(4, windowWidth * 0.01),
-    },
-    statusPicker: {
-      height: Platform.OS === 'web' ? 32 : Math.max(28, windowWidth * 0.07),
-      color: isDarkMode ? '#FFF' : '#222',
-      backgroundColor: isDarkMode ? '#23262F' : '#fff',
-      fontSize: 12,
-      ...(Platform.OS === 'web' ? { maxWidth: 140 } : { flex: 1 }),
-    },
-    deleteButton: {
-      padding: Math.max(5, windowWidth * 0.012),
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    reminderButton: {
-      padding: Math.max(5, windowWidth * 0.012),
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    horizontalList: {
-      paddingBottom: Math.max(10, windowWidth * 0.025),
-      paddingLeft: Math.max(8, windowWidth * 0.02),
-    },
-    verticalList: {
-      paddingBottom: Math.max(20, windowWidth * 0.05),
-    },
-    modalContainer: {
-      padding: Math.max(15, windowWidth * 0.04),
-      backgroundColor: isDarkMode ? '#23262F' : '#fff',
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      width: '100%',
-      marginBottom: Math.max(15, windowWidth * 0.03),
-      paddingHorizontal: Math.max(8, windowWidth * 0.02),
-    },
-    modalTitle: {
-      fontSize: 20,
-      fontWeight: 'bold',
-      flex: 1,
-      textAlign: 'center',
-      color: isDarkMode ? '#FFF' : '#222',
-    },
-    loadingIndicator: {
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    backButton: {
-      padding: Math.max(8, windowWidth * 0.02),
-      marginRight: Math.max(8, windowWidth * 0.02),
-    },
-    inputGroup: {
-      marginBottom: Math.max(12, windowWidth * 0.03),
-    },
-    inputLabel: {
-      fontSize: 14,
-      fontWeight: '600',
-      marginBottom: 5,
-      color: isDarkMode ? '#FFF' : '#333', // already white in dark mode
-    },
-    modalInput: {
-      borderWidth: 1,
-      borderColor: isDarkMode ? '#444' : '#ddd',
-      borderRadius: 5,
-      padding: Math.max(12, windowWidth * 0.03),
-      fontSize: 14,
-      backgroundColor: isDarkMode ? '#181A20' : '#fff',
-      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
-    },
-    pickerContainer: {
-      borderWidth: 1,
-      borderColor: isDarkMode ? '#444' : '#ddd',
-      borderRadius: 5,
-      overflow: 'hidden',
-    },
-    modalPicker: {
-      height: Math.max(40, windowWidth * 0.1),
-      width: '100%',
-      color: isDarkMode ? '#FFF' : '#222',
-      backgroundColor: isDarkMode ? '#181A20' : '#fff',
-    },
-    subjectsContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      marginTop: Math.max(4, windowWidth * 0.01),
-    },
-    subjectButton: {
-      padding: Math.max(7, windowWidth * 0.018),
-      marginRight: Math.max(7, windowWidth * 0.018),
-      marginBottom: Math.max(7, windowWidth * 0.018),
-      borderRadius: 5,
-      backgroundColor: isDarkMode ? '#333' : '#eee',
-    },
-    selectedSubjectButton: {
-      backgroundColor: '#2196F3',
-    },
-    subjectButtonText: {
-      color: isDarkMode ? '#FFF' : '#333', // changed to white in dark mode
-    },
-    selectedSubjectButtonText: {
-      color: '#fff',
-    },
-    dateButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: isDarkMode ? '#444' : '#ddd',
-      borderRadius: 5,
-      padding: Math.max(12, windowWidth * 0.03),
-      backgroundColor: isDarkMode ? '#181A20' : '#fff',
-    },
-    dateButtonText: {
-      marginLeft: Math.max(8, windowWidth * 0.02),
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
-    },
-    fileItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      padding: Math.max(7, windowWidth * 0.018),
-      backgroundColor: isDarkMode ? '#333' : '#f0f0f0',
-      borderRadius: 5,
-      marginBottom: Math.max(5, windowWidth * 0.012),
-    },
-    fileName: {
-      marginLeft: Math.max(8, windowWidth * 0.02),
-      flex: 1,
-      fontSize: 12,
-      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
-    },
-    noFilesText: {
-      fontStyle: 'italic',
-      color: isDarkMode ? '#FFF' : '#888', // changed to white in dark mode
-    },
-    uploadButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: '#2196F3',
-      padding: Math.max(8, windowWidth * 0.02),
-      borderRadius: 5,
-      marginBottom: Math.max(8, windowWidth * 0.02),
-      justifyContent: 'center',
-    },
-    uploadButtonText: {
-      color: '#fff',
-      marginLeft: Math.max(5, windowWidth * 0.012),
-      fontSize: 14,
-    },
-    submitButton: {
-      backgroundColor: '#4CAF50',
-      padding: Math.max(12, windowWidth * 0.03),
-      borderRadius: 5,
-      alignItems: 'center',
-      marginTop: Math.max(16, windowWidth * 0.04),
-    },
-    submitButtonText: {
-      color: '#fff',
-      fontSize: 16,
-      fontWeight: 'bold',
-    },
-    deleteControls: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      padding: Math.max(8, windowWidth * 0.02),
-      backgroundColor: isDarkMode ? '#333' : '#f8f8f8',
-      borderRadius: 5,
-      marginBottom: Math.max(12, windowWidth * 0.03),
-    },
-    deleteInfoText: {
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#555', // changed to white in dark mode
-    },
-    confirmDeleteButton: {
-      backgroundColor: '#F44336',
-      padding: Math.max(6, windowWidth * 0.015),
-      borderRadius: 5,
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    confirmDeleteText: {
-      color: '#fff',
-      fontSize: 12,
-    },
-    cancelDeleteButton: {
-      backgroundColor: '#2196F3',
-      padding: Math.max(6, windowWidth * 0.015),
-      borderRadius: 5,
-      marginLeft: Math.max(8, windowWidth * 0.02),
-    },
-    cancelDeleteText: {
-      color: '#fff',
-      fontSize: 12,
-    },
-    selectionIndicator: {
-      marginRight: Math.max(8, windowWidth * 0.02),
-    },
-    undoContainer: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      backgroundColor: '#333',
-      padding: Math.max(8, windowWidth * 0.02),
-      borderRadius: 5,
-      marginBottom: Math.max(12, windowWidth * 0.03),
-    },
-    undoText: {
-      color: isDarkMode ? '#FFF' : '#fff', // ensure white in dark mode
-      fontSize: 14,
-    },
-    undoButton: {
-      color: '#4CAF50',
-      fontSize: 14,
-      fontWeight: 'bold',
-    },
-    attachmentsContainer: {
-      marginTop: Math.max(8, windowWidth * 0.02),
-    },
-    attachmentsTitle: {
-      fontWeight: 'bold',
-      marginBottom: Math.max(4, windowWidth * 0.01),
-      fontSize: 14,
-      color: isDarkMode ? '#FFF' : '#222', // already white in dark mode
-    },
-    // New styles for dark mode
-    darkContainer: {
-      backgroundColor: '#181A20',
-    },
-    darkHeaderContainer: {
-      backgroundColor: '#23262F',
-    },
-    darkSectionTitle: {
-      color: '#FFF',
-    },
-    darkSubSectionTitle: {
-      color: '#BBB',
-    },
-    darkAddButton: {
-      backgroundColor: '#0984e3',
-    },
-    darkDeleteActionButton: {
-      borderColor: '#F44336',
-    },
-    darkReminderActionButton: {
-      borderColor: '#FF9800',
-    },
-    darkAssignmentCard: {
-      backgroundColor: '#23262F',
-      shadowColor: '#037f8c', // <-- updated to your requested color
-    },
-    darkAssignmentTitle: {
-      color: '#FFF',
-    },
-    darkAssignmentText: {
-      color: '#BBB',
-    },
-    darkStatusPicker: {
-      color: '#FFF',
-      backgroundColor: '#23262F',
-    },
-    darkDeleteButton: {
-      padding: 5,
-      marginLeft: 10,
-      color: '#F44336',
-    },
-    darkReminderButton: {
-      padding: 5,
-      marginLeft: 10,
-      color: '#FF9800',
-    },
-    darkModalContainer: {
-      backgroundColor: '#23262F',
-    },
-    darkModalTitle: {
-      color: '#FFF',
-    },
-    darkModalInput: {
-      borderColor: '#444',
-      backgroundColor: '#181A20',
-      color: '#FFF',
-    },
-    darkPickerContainer: {
-      borderColor: '#444',
-      backgroundColor: '#181A20',
-    },
-    darkModalPicker: {
-      color: '#FFF',
-      backgroundColor: '#181A20',
-    },
-    darkSubjectButton: {
-      backgroundColor: '#333',
-    },
-    darkSelectedSubjectButton: {
-      backgroundColor: '#0984e3',
-    },
-    darkSubjectButtonText: {
-      color: '#BBB',
-    },
-    darkSelectedSubjectButtonText: {
-      color: '#fff',
-    },
-    darkDateButton: {
-      borderColor: '#444',
-      backgroundColor: '#181A20',
-    },
-    darkDateButtonText: {
-      color: '#FFF',
-    },
-    darkFileItem: {
-      backgroundColor: '#333',
-    },
-    darkFileName: {
-      color: '#FFF',
-    },
-    darkNoFilesText: {
-      color: '#888',
-    },
-    darkUploadButton: {
-      backgroundColor: '#0984e3',
-    },
-    darkSubmitButton: {
-      backgroundColor: '#0984e3',
-    },
-    darkDeleteControls: {
-      backgroundColor: '#333',
-    },
-    darkDeleteInfoText: {
-      color: '#BBB',
-    },
-    darkConfirmDeleteButton: {
-      backgroundColor: '#F44336',
-    },
-    darkCancelDeleteButton: {
-      backgroundColor: '#2196F3',
-    },
-    darkSelectionIndicator: {
-      tintColor: '#2196F3',
-    },
-    darkUndoContainer: {
-      backgroundColor: '#333',
-    },
-    darkUndoText: {
-      color: '#fff',
-    },
-    darkUndoButton: {
-      color: '#4CAF50',
-    },
-    darkAttachmentsTitle: {
-      color: '#FFF',
-    },
-    underline: {
-      height: 2,
-      borderRadius: 5,
-      marginTop: Math.max(2, windowWidth * 0.005),
-      marginLeft: Math.max(2, windowWidth * 0.005),
-    },
-  });
+  const publish = async (a) => {
+    if (a.deadline && a.deadline < new Date() &&
+        !(await confirmAsync('Deadline has passed', `The due date (${formatDeadline(a.deadline)}) is in the past. Publish anyway?`, 'Publish'))) {
+      return;
+    }
+    const { error } = await supabase.from('assignments').update({ status: PUBLISHED }).eq('id', a.id);
+    if (error) return notify('Could not publish', error.message);
+    const updated = { ...a, status: PUBLISHED };
+    setAssignments(prev => prev.map(x => (x.id === a.id ? updated : x)));
+    setDetail(null);
+    setTab(a.deadline && a.deadline < new Date() ? 'closed' : 'upcoming');
+    notify('Assignment published', `Students in ${classLabel(a.class)} can now see it.`);
+  };
 
-  return (
-    <View style={styles.container}>
-      {showUndo && (
-        <View style={styles.undoContainer}>
-          <Text style={styles.undoText}>Assignment deleted</Text>
-          <TouchableOpacity onPress={undoDelete}>
-            <Text style={styles.undoButton}>UNDO</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+  const toggleSelected = (id) =>
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  const startSelect = (a) => { setSelectMode(true); setSelectedIds(a ? [a.id] : []); };
+  const cancelSelect = () => { setSelectMode(false); setSelectedIds([]); };
 
-      <View style={styles.headerContainer}>
-        <View>
-          <Text style={styles.sectionTitle}>My Assignments</Text>
-          <View
-            style={[
-              styles.underline,
-              {
-                backgroundColor: isDarkMode ? '#2196F3' : '#1B5E20',
-                width: 170, // fits "My Assignments"
-                alignSelf: 'flex-start',
-              },
-            ]}
-          />
-        </View>
-        <View style={styles.headerActions}>
-          {assignments.length > 0 && (
-            <TouchableOpacity 
-              style={styles.deleteActionButton}
-              onPress={() => setIsDeleteModalVisible(!isDeleteModalVisible)}
-            >
-              <Icon 
-                name="delete" 
-                size={Platform.OS === 'web' ? 18 : 24} // reduced for web
-                color="#F44336" 
-              />
-            </TouchableOpacity>
+  // ---------------------------------------------------------------------------
+  // Rendering
+  // ---------------------------------------------------------------------------
+  const renderCard = ({ item: a }) => {
+    const due = dueInfo(a, now);
+    const tone = toneColors(c)[due.tone];
+    const selected = selectedIds.includes(a.id);
+    return (
+      <View style={{ flex: 1 / columns, padding: 6 }}>
+        <Pressable
+          onPress={() => (selectMode ? toggleSelected(a.id) : setDetail(a))}
+          onLongPress={() => !selectMode && startSelect(a)}
+          style={({ pressed }) => [s.card, selected && s.cardSelected, pressed && { opacity: 0.85 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${a.name}, ${due.label}`}
+        >
+          <View style={s.cardTop}>
+            {selectMode && (
+              <MaterialIcons name={selected ? 'check-box' : 'check-box-outline-blank'} size={24} color={selected ? c.primary : c.muted} />
+            )}
+            <View style={[s.badge, { backgroundColor: tone.bg }]}>
+              <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.badgeText, { color: tone.fg }]}>{due.label}</Text>
+            </View>
+            <View style={{ flex: 1 }} />
+            {!selectMode && (
+              <TouchableOpacity onPress={() => setMenuFor(a)} style={s.menuButton} accessibilityLabel={`More actions for ${a.name}`}>
+                <MaterialIcons name="more-vert" size={22} color={c.muted} />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={s.cardTitle} numberOfLines={2}>{a.name}</Text>
+          {a.description ? <Text style={s.cardDescription} numberOfLines={2}>{a.description}</Text> : null}
+          <View style={s.cardMeta}>
+            <View style={s.metaItem}>
+              <MaterialIcons name="groups" size={16} color={c.muted} />
+              <Text style={s.metaText}>{classLabel(a.class)}</Text>
+            </View>
+            {a.deadline && (
+              <View style={s.metaItem}>
+                <MaterialIcons name="event" size={16} color={c.muted} />
+                <Text style={s.metaText}>{formatDeadline(a.deadline)}</Text>
+              </View>
+            )}
+            {a.files.length > 0 && (
+              <View style={s.metaItem}>
+                <MaterialIcons name="attach-file" size={16} color={c.muted} />
+                <Text style={s.metaText}>{a.files.length}</Text>
+              </View>
+            )}
+          </View>
+          {a.subjects.length > 0 && (
+            <View style={s.subjectRow}>
+              {a.subjects.slice(0, 3).map(name => (
+                <View key={name} style={s.subjectTag}><Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.subjectTagText}>{name}</Text></View>
+              ))}
+              {a.subjects.length > 3 && <Text style={s.metaText}>+{a.subjects.length - 3}</Text>}
+            </View>
           )}
-          <TouchableOpacity 
-            style={styles.addButton}
-            onPress={() => setIsAssignmentModalVisible(true)}
-          >
-            <Icon 
-              name="add" 
-              size={Platform.OS === 'web' ? 18 : 24} // reduced for web
-              color="#fff" 
-            />
-          </TouchableOpacity>
-        </View>
+        </Pressable>
       </View>
+    );
+  };
 
-      {isDeleteModalVisible && (
-        <View style={styles.deleteControls}>
-          <Text style={styles.deleteInfoText}>
-            {selectedAssignmentsToDelete.length} selected
-          </Text>
-          <TouchableOpacity 
-            style={styles.confirmDeleteButton}
-            onPress={handleBulkDelete}
-            disabled={selectedAssignmentsToDelete.length === 0}
-          >
-            <Text style={styles.confirmDeleteText}>Delete Selected</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.cancelDeleteButton}
-            onPress={() => {
-              setIsDeleteModalVisible(false);
-              setSelectedAssignmentsToDelete([]);
-            }}
-          >
-            <Text style={styles.cancelDeleteText}>Cancel</Text>
+  const emptyMessages = {
+    upcoming: { icon: 'event-available', title: 'Nothing due', text: 'Assignments you publish with a future due date appear here.' },
+    closed: { icon: 'event-busy', title: 'No closed assignments', text: 'Assignments move here after their due date.' },
+    drafts: { icon: 'edit-note', title: 'No drafts', text: 'Use "Save draft" to keep an assignment private until it is ready.' },
+  };
+
+  const renderEmpty = () => {
+    if (loading) {
+      return (
+        <View>
+          {[0, 1, 2].map(i => (
+            <View key={i} style={[s.card, { margin: 6, gap: 10 }]}>
+              <View style={[s.skeleton, { width: 90, height: 20, borderRadius: 10 }]} />
+              <View style={[s.skeleton, { width: '70%', height: 16 }]} />
+              <View style={[s.skeleton, { width: '45%', height: 12 }]} />
+            </View>
+          ))}
+        </View>
+      );
+    }
+    if (loadError) {
+      return (
+        <View style={s.empty}>
+          <MaterialIcons name="cloud-off" size={44} color={c.muted} />
+          <Text style={s.emptyTitle}>Couldn't load assignments</Text>
+          <Text style={s.emptyText}>{loadError}</Text>
+          <TouchableOpacity style={s.secondaryButton} onPress={() => { setLoading(true); load(); }}>
+            <Text style={s.secondaryButtonText}>Try again</Text>
           </TouchableOpacity>
         </View>
-      )}
+      );
+    }
+    if (search || classFilter !== 'all') {
+      return (
+        <View style={s.empty}>
+          <MaterialIcons name="search-off" size={44} color={c.muted} />
+          <Text style={s.emptyTitle}>No matches</Text>
+          <TouchableOpacity style={s.secondaryButton} onPress={() => { setSearch(''); setClassFilter('all'); }}>
+            <Text style={s.secondaryButtonText}>Clear filters</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    const m = emptyMessages[tab];
+    return (
+      <View style={s.empty}>
+        <MaterialIcons name={m.icon} size={44} color={c.muted} />
+        <Text style={s.emptyTitle}>{m.title}</Text>
+        <Text style={s.emptyText}>{m.text}</Text>
+        <TouchableOpacity style={s.primaryButton} onPress={openCreate}>
+          <MaterialIcons name="add" size={20} color="#fff" />
+          <Text style={s.primaryButtonText}>New assignment</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
-      {assignments.length === 0 ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyStateText}>No assignments created</Text>
-          <TouchableOpacity 
-            style={styles.emptyStateButton}
-            onPress={() => setIsAssignmentModalVisible(true)}
+  const header = (
+    <View style={{ padding: 6 }}>
+      {selectMode ? (
+        <View style={[s.headerRow, s.selectBar]}>
+          <TouchableOpacity onPress={cancelSelect} style={s.iconButton} accessibilityLabel="Cancel selection">
+            <MaterialIcons name="close" size={24} color={c.text} />
+          </TouchableOpacity>
+          <Text style={[s.title, { fontSize: 18, color: c.text, flex: 1 }]}>{selectedIds.length} selected</Text>
+          <TouchableOpacity
+            onPress={() => setSelectedIds(selectedIds.length === list.length ? [] : list.map(a => a.id))}
+            style={s.textButton}
           >
-            <Text style={styles.emptyStateButtonText}>Create Assignment</Text>
+            <Text style={s.textButtonText}>{selectedIds.length === list.length && list.length ? 'None' : 'All'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => askDelete(assignments.filter(a => selectedIds.includes(a.id)))}
+            disabled={!selectedIds.length}
+            style={[s.deleteButton, !selectedIds.length && { opacity: 0.4 }]}
+          >
+            <MaterialIcons name="delete-outline" size={20} color="#fff" />
+            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.deleteButtonText}>Delete</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <>
-          <Text style={styles.subSectionTitle}>Recent Assignments</Text>
-          {/* Replace Platform fork with ScrollView */}
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            contentContainerStyle={[
-              styles.horizontalList,
-              Platform.OS === 'web' && { alignItems: 'flex-start' }
-            ]}
-            style={Platform.OS === 'web' ? { maxHeight: 200 } : undefined}
-          >
-            {recentAssignments.map(item => renderAssignmentCard({ item, fullWidth: false }))}
-          </ScrollView>
-
-          <Text style={styles.subSectionTitle}>All Assignments</Text>
-          {/* Replace Platform fork with responsive grid on web */}
-          {Platform.OS === 'web' ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-              {assignments.map(item => (
-                <View key={item.id} style={{ width: 'calc(50% - 8px)', minWidth: 280 }}>
-                  {renderAssignmentCard({ item, fullWidth: true })}
-                </View>
-              ))}
-            </View>
-          ) : (
-            <FlatList 
-              data={assignments} 
-              renderItem={({ item }) => renderAssignmentCard({ item, fullWidth: true })}
-              keyExtractor={(item) => item.id.toString()}
-              contentContainerStyle={styles.verticalList}
-            />
+        <View style={s.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>Assignments</Text>
+            <Text style={s.subtitle}>{counts.upcoming} upcoming · {counts.drafts} draft{counts.drafts === 1 ? '' : 's'}</Text>
+          </View>
+          {Platform.OS === 'web' && (
+            <TouchableOpacity onPress={onRefresh} style={s.iconButton} accessibilityLabel="Refresh">
+              {refreshing ? <ActivityIndicator color="#fff" /> : <MaterialIcons name="refresh" size={24} color="#fff" />}
+            </TouchableOpacity>
           )}
-        </>
+          <TouchableOpacity style={s.newButton} onPress={openCreate}>
+            <MaterialIcons name="add" size={22} color={c.primary} />
+            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.newButtonText}>New</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
-
-      {/* Assignment Modal */}
-      <Modal visible={isAssignmentModalVisible} animationType="slide">
-        <ScrollView contentContainerStyle={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity 
-              onPress={() => setIsAssignmentModalVisible(false)}
-              style={styles.backButton}
-            >
-              <Icon name="arrow-back" size={24} color="#2196F3" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>Create New Assignment</Text>
-            <TouchableOpacity 
-              style={styles.uploadButton}
-              onPress={() => handleFileUpload(true)}
-            >
-              <Icon name="cloud-upload" size={20} color="#fff" />
-              <Text style={styles.uploadButtonText}>Upload Files</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Assignment Name*</Text>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Enter assignment name (required)"
-              value={newAssignment.name}
-              onChangeText={(text) => setNewAssignment({ ...newAssignment, name: text })}
-            />
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Assignment Content*</Text>
-            <TextInput
-              style={[styles.modalInput, { height: 150, textAlignVertical: 'top' }]}
-              placeholder="Enter assignment content (required)"
-              value={newAssignment.content}
-              onChangeText={(text) => setNewAssignment({ ...newAssignment, content: text })}
-              multiline
-            />
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Class*</Text>
-            <View style={styles.pickerContainer}>
-              <Picker
-                selectedValue={selectedClass}
-                onValueChange={(value) => setSelectedClass(value)}
-                style={styles.modalPicker}
-                dropdownIconColor="#555"
-              >
-                <Picker.Item label="Select a class" value="" />
-                {classes.map((className) => (
-                  <Picker.Item 
-                    key={className} 
-                    label={className} 
-                    value={className} 
-                  />
-                ))}
-              </Picker>
-            </View>
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Subjects</Text>
-            <View style={styles.subjectsContainer}>
-              {subjects.map((subject) => (
-                <Pressable
-                  key={subject}
-                  style={[
-                    styles.subjectButton,
-                    selectedSubjects.includes(subject) && styles.selectedSubjectButton
-                  ]}
-                  onPress={() => {
-                    if (selectedSubjects.includes(subject)) {
-                      setSelectedSubjects(selectedSubjects.filter((s) => s !== subject));
-                    } else {
-                      setSelectedSubjects([...selectedSubjects, subject]);
-                    }
-                  }}
-                >
-                  <Text style={[
-                    styles.subjectButtonText,
-                    selectedSubjects.includes(subject) && styles.selectedSubjectButtonText
-                  ]}>
-                    {subject}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Deadline</Text>
-            <TouchableOpacity 
-              style={styles.dateButton}
-              onPress={() => setShowDatePicker(true)}
-            >
-              <Icon name="event" size={20} color="#555" />
-              <Text style={styles.dateButtonText}>
-                {newAssignment.deadline.toDateString()}
-              </Text>
-            </TouchableOpacity>
-            {showDatePicker && (
-              <DateTimePicker
-                value={newAssignment.deadline}
-                mode="date"
-                display="default"
-                onChange={(event, date) => {
-                  setShowDatePicker(false);
-                  if (date) setNewAssignment({ ...newAssignment, deadline: date });
-                }}
-              />
-            )}
-          </View>
-
-          <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Attached Files</Text>
-          {newAssignment.attachments.length > 0 ? (
-            newAssignment.attachments.filter(file => file).map((file, index) => (
-              <View key={index} style={styles.fileItem}>
-                <TouchableOpacity 
-                  style={styles.filePreview}
-                  onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
-                >
-                  <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
-                  <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
-                    {file.file_name || 'Unnamed file'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  onPress={() => handleDeleteFile(file.file_url, null)}
-                  style={styles.deleteFileButton}
-                >
-                  <Icon name="delete" size={16} color="#F44336" />
-                </TouchableOpacity>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.noFilesText}>No files attached</Text>
-          )}
-        </View>
-
-          <TouchableOpacity 
-            style={styles.submitButton}
-            onPress={handleAssignmentSubmit}
-          >
-            <Text style={styles.submitButtonText}>Create Assignment</Text>
+      <View style={s.tabs}>
+        {TABS.map(t => (
+          <TouchableOpacity key={t.key} style={[s.tab, tab === t.key && s.tabActive]} onPress={() => { setTab(t.key); setSelectedIds([]); }}>
+            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}{counts[t.key] ? ` (${counts[t.key]})` : ''}</Text>
           </TouchableOpacity>
-        </ScrollView>
-      </Modal>
-
-      {/* Edit Modal */}
-      <Modal visible={isEditModalVisible} animationType="slide">
-<ScrollView contentContainerStyle={styles.modalContainer}>
-  <View style={styles.modalHeader}>
-    <TouchableOpacity 
-      onPress={() => setIsEditModalVisible(false)}
-      style={styles.backButton}
-    >
-      <Icon name="arrow-back" size={24} color="#2196F3" />
-    </TouchableOpacity>
-    <Text style={styles.modalTitle}>Edit Assignment</Text>
-    <TouchableOpacity 
-      style={styles.uploadButton}
-      onPress={() => handleFileUpload(false)}
-    >
-      <Icon name="cloud-upload" size={20} color="#fff" />
-      <Text style={styles.uploadButtonText}>Upload Files</Text>
-    </TouchableOpacity>
-  </View>
-
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Assignment Name*</Text>
-    <TextInput
-      style={styles.modalInput}
-      placeholder="Enter assignment name (required)"
-      value={editingAssignment.name}
-      onChangeText={(text) => setEditingAssignment({ ...editingAssignment, name: text })}
-    />
-  </View>
-
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Assignment Content*</Text>
-    <TextInput
-      style={[styles.modalInput, { height: 150, textAlignVertical: 'top' }]}
-      placeholder="Enter assignment content (required)"
-      value={editingAssignment.content}
-      onChangeText={(text) => setEditingAssignment({ ...editingAssignment, content: text })}
-      multiline
-    />
-  </View>
-
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Class*</Text>
-    <View style={styles.pickerContainer}>
-      <Picker
-        selectedValue={editingAssignment.class}
-        onValueChange={(value) => setEditingAssignment({ ...editingAssignment, class: value })}
-        style={styles.modalPicker}
-        dropdownIconColor="#555"
-      >
-        <Picker.Item label="Select a class" value="" />
-        {classes.map((className) => (
-          <Picker.Item 
-            key={className} 
-            label={className} 
-            value={className} 
-          />
         ))}
-      </Picker>
-    </View>
-  </View>
+      </View>
 
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Subjects</Text>
-    <View style={styles.subjectsContainer}>
-      {subjects.map((subject) => (
-        <Pressable
-          key={subject}
-          style={[
-            styles.subjectButton,
-            selectedSubjects.includes(subject) && styles.selectedSubjectButton
-          ]}
-          onPress={() => {
-            if (selectedSubjects.includes(subject)) {
-              setSelectedSubjects(selectedSubjects.filter((s) => s !== subject));
-            } else {
-              setSelectedSubjects([...selectedSubjects, subject]);
-            }
-          }}
-        >
-          <Text style={[
-            styles.subjectButtonText,
-            selectedSubjects.includes(subject) && styles.selectedSubjectButtonText
-          ]}>
-            {subject}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  </View>
-
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Deadline</Text>
-    <TouchableOpacity 
-      style={styles.dateButton}
-      onPress={() => setShowDatePicker(true)}
-    >
-      <Icon name="event" size={20} color="#555" />
-      <Text style={styles.dateButtonText}>
-        {editingAssignment.deadline.toDateString()}
-      </Text>
-    </TouchableOpacity>
-    {showDatePicker && (
-      <DateTimePicker
-        value={editingAssignment.deadline}
-        mode="date"
-        display="default"
-        onChange={(event, date) => {
-          setShowDatePicker(false);
-          if (date) setEditingAssignment({ ...editingAssignment, deadline: date });
-        }}
-      />
-    )}
-  </View>
-
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Attached Files</Text>
-    {editingAssignment.attachments.length > 0 ? (
-      editingAssignment.attachments.filter(file => file).map((file, index) => (
-        <View key={index} style={styles.fileItem}>
-          <TouchableOpacity 
-            style={styles.filePreview}
-            onPress={() => handleViewFile(file.file_url, file.file_name || 'file')}
-            disabled={fileLoading === file.file_url}
-          >
-            <Icon name="insert-drive-file" size={20} color={GOLD_ICON_COLOR} />
-            <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
-              {file.file_name || 'Unnamed file'}
-            </Text>
-            {fileLoading === file.file_url && (
-              <ActivityIndicator size="small" color="#2196F3" style={styles.loadingIndicator} />
-            )}
+      <View style={s.searchBox}>
+        <MaterialIcons name="search" size={20} color={c.muted} />
+        <TextInput style={s.searchInput} value={search} onChangeText={setSearch} placeholder="Search assignments" placeholderTextColor={c.muted} />
+        {search ? (
+          <TouchableOpacity onPress={() => setSearch('')} accessibilityLabel="Clear search">
+            <MaterialIcons name="close" size={18} color={c.muted} />
           </TouchableOpacity>
-          <TouchableOpacity 
-            onPress={() => handleDeleteFile(file.file_url, editingAssignment.id)}
-            style={styles.deleteFileButton}
-          >
-            <Icon name="delete" size={16} color="#F44336" />
-          </TouchableOpacity>
-        </View>
-      ))
-    ) : (
-      <Text style={styles.noFilesText}>No files attached</Text>
-    )}
-  </View>
+        ) : null}
+      </View>
 
-  <View style={styles.inputGroup}>
-    <Text style={styles.inputLabel}>Status</Text>
-    <View style={styles.pickerContainer}>
-      <Picker
-        selectedValue={editingAssignment.status}
-        onValueChange={(value) => setEditingAssignment({ ...editingAssignment, status: value })}
-        style={styles.modalPicker}
-        dropdownIconColor="#555"
-      >
-        <Picker.Item label="Not started" value="Not started" />
-        <Picker.Item label="In progress" value="In progress" />
-        <Picker.Item label="Submitted" value="Submitted" />
-      </Picker>
-    </View>
-  </View>
-
-  <TouchableOpacity 
-    style={styles.submitButton}
-    onPress={handleEditAssignment}
-  >
-    <Text style={styles.submitButtonText}>Update Assignment</Text>
-  </TouchableOpacity>
-</ScrollView>
-      </Modal>
+      {usedClasses.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
+          {['all', ...usedClasses].map(name => (
+            <TouchableOpacity key={name} style={[s.filterChip, classFilter === name && s.filterChipActive]} onPress={() => setClassFilter(name)}>
+              <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={[s.filterChipText, classFilter === name && s.filterChipTextActive]}>{name === 'all' ? 'All classes' : classLabel(name)}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
+
+  const menuActions = menuFor ? [
+    { icon: 'visibility', label: 'Open', run: () => setDetail(menuFor) },
+    { icon: 'edit', label: 'Edit', run: () => openEdit(menuFor) },
+    isDraft(menuFor)
+      ? { icon: 'publish', label: 'Publish', run: () => publish(menuFor) }
+      : { icon: 'notifications-active', label: 'Remind class', run: () => openRemind(menuFor) },
+    { icon: 'check-box', label: 'Select', run: () => startSelect(menuFor) },
+    { icon: 'delete-outline', label: 'Delete', danger: true, run: () => askDelete([menuFor]) },
+  ] : [];
+
+  return (
+    <Screen background={c.screen}>
+      <FlatList
+        key={`cols-${columns}`}
+        data={loading || loadError ? [] : list}
+        numColumns={columns}
+        keyExtractor={a => String(a.id)}
+        renderItem={renderCard}
+        ListHeaderComponent={header}
+        ListEmptyComponent={renderEmpty}
+        contentContainerStyle={s.listContent}
+        refreshControl={Platform.OS === 'web' ? undefined : <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />}
+        keyboardShouldPersistTaps="handled"
+      />
+
+      {undoInfo && (
+        <View style={s.snackbar}>
+          <Text style={s.snackbarText} numberOfLines={1}>{undoInfo.text}</Text>
+          <TouchableOpacity onPress={undoDelete} style={s.snackbarAction}>
+            <Text maxFontSizeMultiplier={MAX_SCALE.compact} style={s.snackbarActionText}>UNDO</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* ⋮ action sheet */}
+      <Modal visible={!!menuFor} transparent animationType="fade" onRequestClose={() => setMenuFor(null)}>
+        <Pressable style={s.sheetBackdrop} onPress={() => setMenuFor(null)}>
+          <Pressable style={s.sheet} onPress={() => {}}>
+            <Text style={s.sheetTitle} numberOfLines={1}>{menuFor?.name}</Text>
+            {menuActions.map(action => (
+              <TouchableOpacity
+                key={action.label}
+                style={s.sheetItem}
+                onPress={() => { setMenuFor(null); action.run(); }}
+              >
+                <MaterialIcons name={action.icon} size={22} color={action.danger ? c.danger : c.text} />
+                <Text style={[s.sheetItemText, action.danger && { color: c.danger }]}>{action.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {detail && (
+        <AssignmentDetail
+          assignment={detail}
+          isDarkMode={isDarkMode}
+          onClose={() => setDetail(null)}
+          onEdit={() => openEdit(detail)}
+          onRemind={() => openRemind(detail)}
+          onDelete={() => askDelete([detail])}
+          onPublish={() => publish(detail)}
+        />
+      )}
+
+      <AssignmentForm
+        visible={formState.visible}
+        initial={formState.initial}
+        classes={classes}
+        subjects={subjects}
+        defaultClass={classFilter !== 'all' ? classFilter : ''}
+        userId={userId}
+        schoolId={schoolId}
+        isDarkMode={isDarkMode}
+        onClose={() => setFormState({ visible: false, initial: null })}
+        onSaved={onSaved}
+      />
+
+      <RemindModal
+        assignment={remindFor}
+        tscNumber={tscNumber}
+        schoolId={schoolId}
+        isDarkMode={isDarkMode}
+        onClose={() => setRemindFor(null)}
+      />
+    </Screen>
+  );
 };
+
+const makeStyles = (c) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.screen },
+  listContent: { padding: 10, paddingBottom: 96, maxWidth: 1100, width: '100%', alignSelf: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  selectBar: { backgroundColor: c.card, borderRadius: 12, paddingRight: 8 },
+  // Sits on the teal (light) or near-black (dark) screen background.
+  title: { fontSize: 24, fontWeight: '800', color: '#fff' },
+  subtitle: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 2 },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  newButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: c.card },
+  newButtonText: { color: c.primary, fontWeight: '800', fontSize: 15 },
+  textButton: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  textButtonText: { color: c.primary, fontWeight: '700' },
+  deleteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: c.danger },
+  deleteButtonText: { color: '#fff', fontWeight: '700' },
+  tabs: { flexDirection: 'row', backgroundColor: c.card, borderRadius: 12, padding: 4, marginBottom: 10 },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  tabActive: { backgroundColor: c.primary },
+  tabText: { color: c.muted, fontWeight: '700', fontSize: 13 },
+  tabTextActive: { color: '#fff' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: c.card, marginBottom: 8 },
+  searchInput: { flex: 1, color: c.text, fontSize: 15, paddingVertical: 8 },
+  filterRow: { gap: 8, paddingVertical: 2, paddingBottom: 6 },
+  filterChip: { minHeight: 36, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 18, backgroundColor: c.card, borderWidth: 1, borderColor: c.border },
+  filterChipActive: { backgroundColor: c.primary, borderColor: c.primary },
+  filterChipText: { color: c.text, fontWeight: '600', fontSize: 13 },
+  filterChipTextActive: { color: '#fff' },
+  card: {
+    backgroundColor: c.card, borderRadius: 14, padding: 14, gap: 6, borderWidth: 1, borderColor: c.border,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  cardSelected: { borderColor: c.primary, borderWidth: 2, backgroundColor: c.primarySoft },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  badgeText: { fontWeight: '700', fontSize: 12 },
+  menuButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginRight: -8, marginTop: -6 },
+  cardTitle: { color: c.text, fontSize: 17, fontWeight: '700' },
+  cardDescription: { color: c.muted, fontSize: 14 },
+  cardMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 4 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  metaText: { color: c.muted, fontSize: 13 },
+  subjectRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
+  subjectTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: c.cardAlt },
+  subjectTagText: { color: c.text, fontSize: 12 },
+  skeleton: { backgroundColor: c.skeleton, borderRadius: 6 },
+  empty: { alignItems: 'center', gap: 8, padding: 28, margin: 6, borderRadius: 14, backgroundColor: c.card },
+  emptyTitle: { color: c.text, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  emptyText: { color: c.muted, textAlign: 'center' },
+  primaryButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 46, paddingHorizontal: 18, borderRadius: 10, backgroundColor: c.primary, marginTop: 8 },
+  primaryButtonText: { color: '#fff', fontWeight: '700' },
+  secondaryButton: { minHeight: 44, paddingHorizontal: 18, borderRadius: 10, borderWidth: 1, borderColor: c.primary, justifyContent: 'center', marginTop: 8 },
+  secondaryButtonText: { color: c.primary, fontWeight: '700' },
+  snackbar: {
+    position: 'absolute', left: 16, right: 16, bottom: 24, maxWidth: 560, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', paddingLeft: 16, borderRadius: 10, backgroundColor: '#323232', elevation: 6,
+  },
+  snackbarText: { flex: 1, color: '#fff' },
+  snackbarAction: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center' },
+  snackbarActionText: { color: '#90CAF9', fontWeight: '800' },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingVertical: 8, paddingBottom: 24, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  sheetTitle: { color: c.muted, fontWeight: '700', paddingHorizontal: 20, paddingVertical: 10 },
+  sheetItem: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52, paddingHorizontal: 20 },
+  sheetItemText: { color: c.text, fontSize: 16 },
+});
 
 export default AssignmentsScreen;

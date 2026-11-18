@@ -1,12 +1,12 @@
-import { View, StyleSheet, ActivityIndicator, Image, Text, useColorScheme, TouchableOpacity, ScrollView, Alert, Modal, FlatList, TextInput, Dimensions } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Image, Text, useColorScheme, TouchableOpacity, ScrollView, Alert, Modal, FlatList, TextInput } from 'react-native';
 import React, { useState, useEffect } from 'react';
 import { Chat } from '@flyerhq/react-native-chat-ui';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { format, isSameDay } from 'date-fns';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Screen from '../../../components/layout/Screen';
 
 const colors = {
   light: {
@@ -72,7 +72,10 @@ function groupMessagesByDate(messages) {
   return groups;
 }
 
-const windowWidth = Dimensions.get('window').width;
+// Spacing is sized for a typical phone width. It used to scale with the
+// screen width read once at startup, which gave huge padding on tablets and
+// stale values after rotation; layout now adapts through flex instead.
+const windowWidth = 390;
 
 const ChatScreen = () => {
   const [conversations, setConversations] = useState([]); // [{id, title, createdAt, messages: []}]
@@ -85,7 +88,6 @@ const ChatScreen = () => {
   const [showTemplateSuggestions, setShowTemplateSuggestions] = useState(true);
   const [messageReactions, setMessageReactions] = useState({});
   const [sidebarVisible, setSidebarVisible] = useState(false);
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const scheme = useColorScheme();
   const { isDarkMode } = useTheme();
@@ -485,15 +487,18 @@ const ChatScreen = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={chatBg} keyboard>
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: chatBg }]}>
         <ActivityIndicator size="large" color={colors.dark.primary} />
       </View>
+      </Screen>
     );
   }
 
   if (!started) {
     return (
-      <View style={[styles.container, { backgroundColor: chatBg, paddingBottom: insets.bottom }]}>
+      <Screen maxWidth={900} background={chatBg} keyboard>
+      <View style={[styles.container, { backgroundColor: chatBg }]}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
           <Image
             source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360//plain.png' }}
@@ -539,6 +544,7 @@ const ChatScreen = () => {
           </TouchableOpacity>
         </ScrollView>
       </View>
+      </Screen>
     );
   }
 
@@ -546,7 +552,8 @@ const ChatScreen = () => {
   const groupedMessages = groupMessagesByDate([...messages].reverse());
 
   return (
-    <View style={[styles.container, { backgroundColor: chatBg, paddingBottom: insets.bottom }]}>
+    <Screen maxWidth={900} background={chatBg} keyboard>
+    <View style={[styles.container, { backgroundColor: chatBg }]}>
       {/* Sidebar */}
       {renderSidebar()}
 
@@ -581,7 +588,7 @@ const ChatScreen = () => {
             ))}
           </View>
         )}
-        contentContainerStyle={{ paddingBottom: insets.bottom }}
+        contentContainerStyle={{ paddingBottom: 8 }}
         style={styles.messagesList}
         inverted={false}
       />
@@ -616,6 +623,7 @@ const ChatScreen = () => {
         </TouchableOpacity>
       </View>
     </View>
+    </Screen>
   );
 };
 

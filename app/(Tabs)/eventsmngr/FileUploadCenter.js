@@ -1,23 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  Modal,
-  ActivityIndicator,
-  Platform,
-  Dimensions,
-  TextInput,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, ActivityIndicator, Platform, TextInput, useWindowDimensions } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 const FileUploadCenter = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -29,7 +18,7 @@ const FileUploadCenter = ({ navigation }) => {
   const [tab, setTab] = useState('upload'); // 'upload' or 'view'
   const [fileDescription, setFileDescription] = useState('');
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: screenWidth } = useWindowDimensions(); // updates on rotation / resize
   const cardGridItemWidth = Math.floor((screenWidth - 15 * 2 - 10) / 2); // padding:15*2, margin:10
 
   useEffect(() => {
@@ -569,6 +558,7 @@ const FileUploadCenter = ({ navigation }) => {
   };
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
@@ -630,7 +620,7 @@ const FileUploadCenter = ({ navigation }) => {
             <Text style={styles.sectionTitle}>Description (optional)</Text>
             <TextInput
               style={{
-                height: 60,
+                minHeight: 60,
                 borderColor: isDarkMode ? '#333' : '#ccc',
                 borderWidth: 1,
                 borderRadius: 8,
@@ -745,7 +735,7 @@ const FileUploadCenter = ({ navigation }) => {
               <Text style={styles.sectionTitle}>Description (optional)</Text>
               <TextInput
                 style={{
-                  height: 60,
+                  minHeight: 60,
                   borderColor: isDarkMode ? '#333' : '#ccc',
                   borderWidth: 1,
                   borderRadius: 8,
@@ -792,6 +782,7 @@ const FileUploadCenter = ({ navigation }) => {
         </View>
       )}
     </View>
+    </Screen>
   );
 };
 

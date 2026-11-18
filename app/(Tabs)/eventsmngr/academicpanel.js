@@ -1,16 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, useWindowDimensions } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import Screen from '../../../components/layout/Screen';
 
 
 const AdminPanel = ({ navigation }) => {
@@ -127,7 +120,7 @@ const AdminPanel = ({ navigation }) => {
     },
   ];
 
-  const windowWidth = Dimensions.get('window').width;
+  const { width: windowWidth } = useWindowDimensions(); // updates on rotation / resize
 
   const styles = StyleSheet.create({
     container: {
@@ -228,10 +221,12 @@ const AdminPanel = ({ navigation }) => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900}>
       <View style={styles.loadingContainer}>
         <Icon name="loading" size={40} color={isDarkMode ? '#94a3b8' : '#64748b'} />
         <Text style={styles.loadingText}>Checking permissions...</Text>
       </View>
+      </Screen>
     );
   }
 
@@ -260,6 +255,7 @@ const AdminPanel = ({ navigation }) => {
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8fafc'} topColor={isDarkMode ? '#23262F' : '#ffffff'} keyboard>
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Admin Panel</Text>
@@ -287,6 +283,7 @@ const AdminPanel = ({ navigation }) => {
         </View>
       </ScrollView>
     </View>
+    </Screen>
   );
 };
 

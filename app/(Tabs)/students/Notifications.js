@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView, 
-  ActivityIndicator,
-  TouchableOpacity,
-  RefreshControl,
-  Modal,
-  Pressable,
-  SafeAreaView
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Modal, Pressable } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import supabase from '../../supabase';
 import { format, isToday, isThisWeek, parseISO } from 'date-fns';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../ThemeContext'; 
+import Screen from '../../../components/layout/Screen';
 
 const NotificationsScreen = () => {
   const { isDarkMode } = useTheme();
@@ -204,14 +194,17 @@ const NotificationsScreen = () => {
 
   if (loading && !refreshing) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#FAFAFA'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
+      </Screen>
     );
   }
 
   if (!studentInfo) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#FAFAFA'}>
       <View style={styles.errorContainer}>
         <MaterialIcons name="error-outline" size={48} color="#FF5252" />
         <Text style={styles.errorText}>Failed to load student data</Text>
@@ -219,11 +212,12 @@ const NotificationsScreen = () => {
           <Text style={styles.retryText}>Try Again</Text>
         </TouchableOpacity>
       </View>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#f8f9fa'} topColor="#037f8c" style={styles.safeArea}>
       <View style={styles.headerContainer}>
         <Text style={styles.headerText}>Notifications</Text>
         {notifications.length > 0 && (
@@ -336,7 +330,7 @@ const NotificationsScreen = () => {
       </Modal>
 
       <Toast />
-    </SafeAreaView>
+    </Screen>
   );
 };
 
@@ -407,8 +401,9 @@ const getStyles = (isDarkMode) => StyleSheet.create({
   },
   notificationCount: {
     backgroundColor: '#0984e3',
-    width: 28,
-    height: 28,
+    minWidth: 28, // grows for larger numbers / font sizes
+    minHeight: 28,
+    paddingHorizontal: 6,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',

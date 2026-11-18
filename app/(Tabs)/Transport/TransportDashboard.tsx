@@ -1,17 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import tw from 'twrnc';
 import supabase from '../../supabase';
@@ -20,6 +8,7 @@ import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/n
 import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetStats';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS } from './TransportRoutes';
+import Screen from '../../../components/layout/Screen';
 
 // Mapbox — native only
 let MapboxMap: any = null;
@@ -465,12 +454,12 @@ export default function TransportDashboard() {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
+    <Screen maxWidth={900} background="#F9FAFB" topColor="#FFFFFF">
     <View style={tw`flex-1 bg-gray-50`}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
 
       {/* ── Header ── */}
       <Animated.View style={[
-        tw`bg-white px-5 pt-14 pb-5`,
+        tw`bg-white px-5 pt-4 pb-5`,
         styles.shadow,
         { opacity: headerAnim, transform: [{ translateY: headerAnim.interpolate({ inputRange: [0,1], outputRange: [-20, 0] }) }] },
       ]}>
@@ -752,6 +741,7 @@ export default function TransportDashboard() {
         </View>
       )}
     </View>
+    </Screen>
   );
 }
 

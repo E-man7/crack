@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import Toast from 'react-native-toast-message';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../ThemeContext'; 
+import Screen from '../../../components/layout/Screen';
 const ExtracurricularScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); 
@@ -98,14 +99,17 @@ const ExtracurricularScreen = () => {
 
   if (loading) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#fff'}>
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
       </View>
+      </Screen>
     );
   }
 
   if (!studentInfo) {
     return (
+      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#fff'}>
       <View style={styles.errorContainer}>
         <MaterialIcons name="error-outline" size={48} color="#FF5252" />
         <Text style={styles.errorText}>Failed to load student data</Text>
@@ -113,10 +117,12 @@ const ExtracurricularScreen = () => {
           <Text style={styles.retryText}>Try Again</Text>
         </TouchableOpacity>
       </View>
+      </Screen>
     );
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#fff'} topColor="#037f8c">
     <ScrollView style={styles.container}>
       {/* Header styled separately */}
       <View style={styles.headerContainer}>
@@ -194,6 +200,7 @@ const ExtracurricularScreen = () => {
       </View>
       <Toast />
     </ScrollView>
+    </Screen>
   );
 };
 

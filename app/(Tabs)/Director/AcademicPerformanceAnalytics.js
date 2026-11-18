@@ -1,18 +1,6 @@
 // AcademicPerformanceAnalytics.jsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  SafeAreaView,
-  Platform,
-  Alert,
-  TextInput,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform, Alert, TextInput } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -20,8 +8,9 @@ import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 import { MaterialIcons } from '@expo/vector-icons';
-const { width: screenWidth } = Dimensions.get('window');
-const cardMaxWidth = Math.min(screenWidth * 0.96, 700);
+import Screen from '../../../components/layout/Screen';
+// Cards are 96% wide (see styles) and never wider than this on tablets / web.
+const cardMaxWidth = 700;
 
 // Utility functions
 const gradeToNumeric = (grade) => {
@@ -129,7 +118,7 @@ const AcademicPerformanceAnalytics = () => {
       minWidth: 140,
     },
     picker: {
-      height: 48,
+      minHeight: 48,
       color: isDarkMode ? '#E2E8F0' : '#1E293B',
       backgroundColor: isDarkMode ? '#334155' : '#F8FAFC',
       borderRadius: 12,
@@ -233,7 +222,7 @@ const AcademicPerformanceAnalytics = () => {
     },
     searchInput: {
       flex: 1,
-      height: 40,
+      minHeight: 40,
       color: isDarkMode ? '#E2E8F0' : '#1E293B',
       fontSize: 16,
       fontWeight: '500',
@@ -546,18 +535,18 @@ const AcademicPerformanceAnalytics = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <Screen maxWidth={900} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#1976d2" />
         <Text style={{ marginTop: 12, color: isDarkMode ? '#E2E8F0' : '#475569' }}>
           Loading analytics...
         </Text>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   if (error) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <Screen maxWidth={900} style={styles.loadingContainer}>
         <MaterialIcons name="error-outline" size={48} color="#EF4444" />
         <Text style={{ 
           marginTop: 16, 
@@ -586,7 +575,7 @@ const AcademicPerformanceAnalytics = () => {
             Please restart the app to try again.
           </Text>
         )}
-      </SafeAreaView>
+      </Screen>
     );
   }
 
@@ -614,7 +603,7 @@ const AcademicPerformanceAnalytics = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <Screen maxWidth={900} background={isDarkMode ? '#121418' : '#f0f4f8'} style={styles.container}>
       <ScrollView 
         contentContainerStyle={styles.scrollViewContent}
         showsVerticalScrollIndicator={false}
@@ -954,7 +943,7 @@ const AcademicPerformanceAnalytics = () => {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

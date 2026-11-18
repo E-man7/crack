@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useColorScheme } from 'react-native';
 import supabase from './supabase';
 
 const ThemeContext = createContext();
@@ -42,7 +43,9 @@ export const ThemeProvider = ({ children, userId }) => {
     }
   };
 
-  const isDarkMode = themePreference === 'dark';
+  // 'system' follows the phone's own light/dark setting.
+  const deviceScheme = useColorScheme();
+  const isDarkMode = themePreference === 'dark' || (themePreference === 'system' && deviceScheme === 'dark');
 
   return (
     <ThemeContext.Provider value={{ isDarkMode, themePreference, toggleTheme }}>

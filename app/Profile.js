@@ -7,6 +7,7 @@ import supabase from './supabase';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import profileUpload from './profileUpload';
 import { Picker } from '@react-native-picker/picker';
+import Screen from '../components/layout/Screen';
 
 const RELATIONSHIP_OPTIONS = [
   'Father', 'Mother', 'Guardian'
@@ -522,9 +523,11 @@ const handleContactEdit = (contact) => {
   }
 
   return (
+    <Screen maxWidth={900} background={isDarkMode ? '#23262F' : '#fff'}>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: isDarkMode ? '#23262F' : '#fff' }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      // Android is edge-to-edge, so it needs padding too (the window no longer resizes).
+      behavior={Platform.OS === 'web' ? undefined : 'padding'}
     >
       <FlatList
         ListHeaderComponent={
@@ -881,6 +884,7 @@ const handleContactEdit = (contact) => {
       />
       {/* ...existing code for modal... */}
     </KeyboardAvoidingView>
+    </Screen>
   );
 };
 
