@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import tw from 'twrnc';
 import GeoFencingTab from './GeoFencingTab';
@@ -16,8 +16,16 @@ const ALL_TABS = [TAB_GEOFENCING, TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS];
 // Lets callers deep-link into a specific sub-tab, e.g.
 // navigation.navigate('Routes', { initialTab: TAB_BUSES })
 const TransportRoutes = ({ route }) => {
-  const initialTab = route?.params?.initialTab ?? TAB_GEOFENCING;
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const requestedTab = route?.params?.initialTab;
+  const [activeTab, setActiveTab] = useState(requestedTab ?? TAB_GEOFENCING);
+
+  // The bottom-tab navigator keeps this screen mounted, so useState's initial
+  // value only applies on the first visit. Follow every later deep link too.
+  // Depending on route.params (a new object on every navigate) also re-applies
+  // the same tab after the user has switched away manually.
+  useEffect(() => {
+    if (requestedTab && ALL_TABS.includes(requestedTab)) setActiveTab(requestedTab);
+  }, [route?.params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={tw`flex-1 bg-gray-50`}>

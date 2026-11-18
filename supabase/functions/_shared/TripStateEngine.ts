@@ -1,137 +1,85 @@
-import { TripStatus } from "./domain/trip/TripState.ts";
+import { IN_PROGRESS_STATUSES, TripState, TripStatus } from "./domain/trip/TripState.ts";
 import { assertValidTransition } from "./domain/trip/TripRules.ts";
-import { GPSPoint, TripEventType } from "./domain/trip/TripTypes.ts";
+import { GPSPoint, IngestResult } from "./domain/trip/TripTypes.ts";
+import { TripRepo } from "./TripRepo.ts";
+import { GeoService } from "./GeoService.ts";
 
+/** Pings less accurate than this are stored but not used for geofencing. */
+const MAX_ACCURACY_M = 75;
+
+/**
+ * Drives a trip from GPS pings.
+ *
+ *   BOARDING  — entering a stop records it as current; leaving the current
+ *               stop (or the first ping away from any stop) → ACTIVE.
+ *   ACTIVE    — entering the next unreached stop → AT_STOP,
+ *               or → COMPLETED if it is the route's final stop.
+ *   AT_STOP   — still inside the stop: nothing. Left it → ACTIVE (and, if the
+ *               same ping is already inside a later stop, → AT_STOP again).
+ *
+ * Starting (scheduled → boarding) and manual complete/cancel are done by the
+ * start_trip / complete_trip / cancel_trip SQL functions. The database trigger
+ * validates every transition, stamps actual_start/actual_end and writes
+ * trip_events, so this class never writes events itself.
+ */
 export class TripStateEngine {
-  constructor(
-    private tripRepo: any,
-    private geoService: any,
-    private eventBus: any
-  ) {}
+  constructor(private tripRepo: TripRepo, private geoService: GeoService) {}
 
   /**
-   * CORE STATE TRANSITION METHOD
+   * Compare-and-set transition. Returns the updated trip, or null if another
+   * ping changed the trip first (the next ping will re-evaluate).
    */
-  async transition(
-    tripId: string,
-    nextStatus: TripStatus,
-    meta?: any
-  ) {
-    const trip = await this.tripRepo.getById(tripId);
-
-    if (!trip) throw new Error("Trip not found");
-
-    // 🔒 enforce rules
-    assertValidTransition(trip.status, nextStatus);
-
-    const previousStatus = trip.status;
-
-    trip.status = nextStatus;
-    trip.updated_at = new Date().toISOString();
-
-    if (nextStatus === TripStatus.BOARDING) {
-      trip.started_at = trip.started_at ?? new Date().toISOString();
-    }
-
-    if (nextStatus === TripStatus.COMPLETED) {
-      trip.ended_at = new Date().toISOString();
-    }
-
-    await this.tripRepo.update(tripId, trip);
-
-    await this.eventBus.emit(TripEventType.TRIP_STARTED, {
-      tripId,
-      from: previousStatus,
-      to: nextStatus,
-      meta,
-    });
-
-    return trip;
+  private async transition(
+    trip: TripState,
+    next: TripStatus,
+    patch: Partial<Pick<TripState, "current_stop_id" | "next_stop_order">> = {},
+  ): Promise<TripState | null> {
+    assertValidTransition(trip.status, next);
+    const ok = await this.tripRepo.updateIfStatus(trip.id, trip.status, { status: next, ...patch });
+    return ok ? { ...trip, ...patch, status: next } : null;
   }
 
-  /**
-   * GPS ENTRY POINT (CALLED EVERY 3–5 SECONDS)
-   */
-  async ingestLocation(tripId: string, point: GPSPoint) {
-    const trip = await this.tripRepo.getById(tripId);
-    if (!trip) return;
+  async ingestLocation(tripId: string, point: GPSPoint): Promise<IngestResult> {
+    let trip = await this.tripRepo.getById(tripId);
+    if (!trip) return "not_found";
+    if (!IN_PROGRESS_STATUSES.includes(trip.status)) return "not_in_progress";
 
-    // store raw GPS
-    await this.tripRepo.insertLocation(tripId, point);
+    await this.tripRepo.insertLocation(trip.id, point);
 
-    // 🚨 POSTGIS CHECK
-    const nearestStop = await this.geoService.findNearestStop(
-      trip.route_id,
-      point
-    );
+    if (point.accuracy != null && point.accuracy > MAX_ACCURACY_M) return "low_accuracy";
 
-    if (!nearestStop) return;
+    const ctx = await this.geoService.stopContext(trip.id, point);
 
-    const distance = nearestStop.distance;
-
-    // geofence trigger
-    if (distance <= nearestStop.geofence_radius) {
-      await this.handleStopArrival(tripId, nearestStop.id);
-      return;
-    }
-
-    // realtime update
-    await this.eventBus.emit(
-      TripEventType.TRIP_LOCATION_UPDATED,
-      {
-        tripId,
-        point,
+    if (trip.status === TripStatus.BOARDING) {
+      if (ctx.arrivalStopId && !ctx.arrivalIsLast) {
+        const ok = await this.tripRepo.updateIfStatus(trip.id, TripStatus.BOARDING, {
+          current_stop_id: ctx.arrivalStopId,
+          next_stop_order: ctx.arrivalOrder! + 1,
+        });
+        return ok ? "boarding" : "conflict";
       }
+      if (ctx.insideCurrent) return "boarding";
+      return (await this.transition(trip, TripStatus.ACTIVE)) ? "departed" : "conflict";
+    }
+
+    let resumed = false;
+    if (trip.status === TripStatus.AT_STOP) {
+      if (ctx.insideCurrent) return "dwelling";
+      const next = await this.transition(trip, TripStatus.ACTIVE);
+      if (!next) return "conflict";
+      trip = next;
+      resumed = true;
+    }
+
+    // ACTIVE
+    if (!ctx.arrivalStopId) return resumed ? "resumed" : "moving";
+
+    const arrived = await this.transition(
+      trip,
+      ctx.arrivalIsLast ? TripStatus.COMPLETED : TripStatus.AT_STOP,
+      { current_stop_id: ctx.arrivalStopId, next_stop_order: ctx.arrivalOrder! + 1 },
     );
-  }
-
-  /**
-   * STOP ARRIVAL LOGIC
-   */
-  async handleStopArrival(tripId: string, stopId: string) {
-    const trip = await this.tripRepo.getById(tripId);
-
-    if (trip.status === TripStatus.COMPLETED) return;
-
-    await this.transition(tripId, TripStatus.AT_STOP, {
-      stopId,
-    });
-
-    await this.eventBus.emit(TripEventType.TRIP_STOP_ARRIVED, {
-      tripId,
-      stopId,
-    });
-
-    // auto resume after delay (configurable)
-    setTimeout(() => {
-      this.resumeTrip(tripId);
-    }, 8000);
-  }
-
-  /**
-   * RESUME AFTER STOP
-   */
-  async resumeTrip(tripId: string) {
-    const trip = await this.tripRepo.getById(tripId);
-
-    if (trip.status !== TripStatus.AT_STOP) return;
-
-    await this.transition(tripId, TripStatus.ACTIVE);
-  }
-
-  /**
-   * COMPLETE TRIP
-   */
-  async completeTrip(tripId: string) {
-    await this.transition(tripId, TripStatus.COMPLETED);
-  }
-
-  /**
-   * CANCEL TRIP (emergency / breakdown)
-   */
-  async cancelTrip(tripId: string, reason?: string) {
-    await this.transition(tripId, TripStatus.CANCELLED, {
-      reason,
-    });
+    if (!arrived) return "conflict";
+    return ctx.arrivalIsLast ? "completed" : "arrived";
   }
 }

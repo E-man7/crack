@@ -15,7 +15,9 @@ import {
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import tw from 'twrnc';
 import supabase from '../../supabase';
-import { useNavigation } from '@react-navigation/native';
+import { localDateISO } from '../../../utils/transportTime';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
+import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetStats';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS } from './TransportRoutes';
 
@@ -36,14 +38,25 @@ if (Platform.OS !== 'web') {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+// Fleet figures use utils/fleetStats so they always match the Buses tab.
 interface Stats {
   totalRoutes: number;
-  totalBuses: number;
-  activeBuses: number;
-  todayTrips: number;
-  activeTrips: number;
+  fleet: number;          // all buses of the school
+  available: number;      // status 'active' and not on a running trip
+  onRoad: number;         // buses on a boarding / active / at-stop trip
+  maintenance: number;
+  todayTrips: number;     // today's trips that are not cancelled
+  activeTrips: number;    // running trips
   completedToday: number;
 }
+
+const EMPTY_STATS: Stats = {
+  totalRoutes: 0, fleet: 0, available: 0, onRoad: 0, maintenance: 0,
+  todayTrips: 0, activeTrips: 0, completedToday: 0,
+};
+
+/** How often live positions are refreshed while trips are running. */
+const POSITION_REFRESH_MS = 15000;
 
 interface TripEvent {
   id: string;
@@ -68,7 +81,7 @@ interface ActiveTrip {
   etaMinutes?: number | null;
   // raw joined rows from Supabase
   routes?: { name: string } | null;
-  buses?: { number_plate: string; driver_name?: string | null; driver_phone?: string | null } | null;
+  buses?: { plate_number: string } | null;
   drivers?: { full_name: string; phone?: string | null } | null;
   // enriched/flattened fields set in fetchActiveTrips
   driverName?: string;
@@ -79,10 +92,13 @@ interface ActiveTrip {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const TODAY = new Date().toISOString().split('T')[0];
+// "Today" in the school's timezone (Africa/Nairobi), recomputed on each call
+// so it rolls over at local midnight rather than UTC midnight.
+const today = () => localDateISO();
 
 const EVENT_CONFIG: Record<string, { icon: string; color: string; label: string }> = {
   'trip.started':          { icon: 'play-circle',      color: '#059669', label: 'Trip started' },
+  'trip.departed':         { icon: 'bus-side',         color: '#0891b2', label: 'Bus departed' },
   'trip.stop_arrived':     { icon: 'map-marker-check', color: '#2563eb', label: 'Arrived at stop' },
   'trip.resumed':          { icon: 'fast-forward',     color: '#7c3aed', label: 'Trip resumed' },
   'trip.completed':        { icon: 'check-circle',     color: '#059669', label: 'Trip completed' },
@@ -95,9 +111,9 @@ const EVENT_CONFIG: Record<string, { icon: string; color: string; label: string 
 // RouteManagement/Buses/Trips screens in the navigator.
 const STAT_CARDS = [
   { key: 'totalRoutes', label: 'Routes', icon: 'map-marker-path', color: '#2563eb', bg: '#dbeafe', screen: 'Routes', params: { initialTab: TAB_ROUTE_MANAGEMENT } },
-  { key: 'totalBuses',  label: 'Fleet',  icon: 'bus',             color: '#059669', bg: '#dcfce7', screen: 'Routes', params: { initialTab: TAB_BUSES } },
-  { key: 'activeBuses', label: 'Active', icon: 'bus-clock',       color: '#d97706', bg: '#fef3c7', screen: 'Routes', params: { initialTab: TAB_BUSES } },
-  { key: 'todayTrips',  label: 'Today',  icon: 'calendar-check',  color: '#7c3aed', bg: '#ede9fe', screen: 'Routes', params: { initialTab: TAB_TRIPS } },
+  { key: 'fleet',       label: 'Fleet',     icon: 'bus',             color: '#059669', bg: '#dcfce7', screen: 'Routes', params: { initialTab: TAB_BUSES } },
+  { key: 'available',   label: 'Available', icon: 'bus-clock',       color: '#d97706', bg: '#fef3c7', screen: 'Routes', params: { initialTab: TAB_BUSES } },
+  { key: 'onRoad',      label: 'On road',   icon: 'bus-side',        color: '#7c3aed', bg: '#ede9fe', screen: 'Routes', params: { initialTab: TAB_TRIPS } },
 ];
 
 // ── Animated stat card ────────────────────────────────────────────────────────
@@ -193,8 +209,7 @@ function TripDetailPanel({ trip }: { trip: ActiveTrip }) {
   const stopsTotal = trip.stopsTotal ?? 0;
   const stopsCompleted = trip.stopsCompleted ?? 0;
   const progress = stopsTotal > 0 ? stopsCompleted / stopsTotal : 0;
-  // driverName is set during enrichment in fetchActiveTrips (trips.driver_id -> drivers,
-  // falling back to the legacy buses.driver_name text column)
+  // From trips.driver_id -> drivers (set in fetchActiveTrips).
   const driverName = trip.driverName ?? 'Unassigned';
 
   return (
@@ -262,7 +277,9 @@ export default function TransportDashboard() {
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [resolvingSchool, setResolvingSchool] = useState(true);
 
-  const [stats, setStats]           = useState<Stats>({ totalRoutes: 0, totalBuses: 0, activeBuses: 0, todayTrips: 0, activeTrips: 0, completedToday: 0 });
+  const [stats, setStats]           = useState<Stats>(EMPTY_STATS);
+  const isFocused = useIsFocused();
+  const loadedOnce = useRef(false);
   const [activeTrips, setActiveTrips] = useState<ActiveTrip[]>([]);
   const [events, setEvents]         = useState<TripEvent[]>([]);
   const [loading, setLoading]       = useState(true);
@@ -284,10 +301,11 @@ export default function TransportDashboard() {
       setResolvingSchool(true);
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        if (!user) { setLoading(false); return; }
         const tsc = user.user_metadata?.tsc_number;
         const id = await getCurrentUserSchoolId({ adm_no: null, tsc_number: tsc });
         setSchoolId(id);
+        if (!id) setLoading(false); // nothing to load; don't leave the spinner up
       } finally {
         setResolvingSchool(false);
       }
@@ -299,25 +317,30 @@ export default function TransportDashboard() {
   const fetchStats = useCallback(async () => {
     if (!schoolId) return;
     try {
-      const [
-        { count: totalRoutes },
-        { count: totalBuses },
-        { count: activeBuses },
-        { count: todayTrips },
-        { count: activeTrips },
-        { count: completedToday },
-      ] = await Promise.all([
-        supabase.from('routes').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
-        supabase.from('buses').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
-        supabase.from('buses').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
-        supabase.from('trips').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('trip_date', TODAY),
-        supabase.from('trips').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'active'),
-        supabase.from('trips').select('*', { count: 'exact', head: true }).eq('school_id', schoolId).eq('status', 'completed').eq('trip_date', TODAY),
+      const [routesRes, busesRes, runningRes, todayRes, completedRes] = await Promise.all([
+        supabase.from('routes').select('*', { count: 'exact', head: true })
+          .eq('school_id', schoolId).neq('status', 'archived'),
+        supabase.from('buses').select('id, status').eq('school_id', schoolId),
+        supabase.from('trips').select('bus_id, status')
+          .eq('school_id', schoolId).in('status', [...IN_PROGRESS_TRIP_STATUSES]),
+        supabase.from('trips').select('*', { count: 'exact', head: true })
+          .eq('school_id', schoolId).eq('trip_date', today()).neq('status', 'cancelled'),
+        supabase.from('trips').select('*', { count: 'exact', head: true })
+          .eq('school_id', schoolId).eq('trip_date', today()).eq('status', 'completed'),
       ]);
+      for (const r of [routesRes, busesRes, runningRes, todayRes, completedRes]) {
+        if (r.error) throw r.error;
+      }
+      const fleet = summarizeFleet(busesRes.data ?? [], runningRes.data ?? []);
       setStats({
-        totalRoutes: totalRoutes ?? 0, totalBuses: totalBuses ?? 0,
-        activeBuses: activeBuses ?? 0, todayTrips: todayTrips ?? 0,
-        activeTrips: activeTrips ?? 0, completedToday: completedToday ?? 0,
+        totalRoutes: routesRes.count ?? 0,
+        fleet: fleet.fleet,
+        available: fleet.available,
+        onRoad: fleet.onRoad,
+        maintenance: fleet.maintenance,
+        todayTrips: todayRes.count ?? 0,
+        activeTrips: (runningRes.data ?? []).length,
+        completedToday: completedRes.count ?? 0,
       });
     } catch (err) { console.error('fetchStats:', err); }
   }, [schoolId]);
@@ -325,42 +348,34 @@ export default function TransportDashboard() {
   const fetchActiveTrips = useCallback(async () => {
     if (!schoolId) return;
     try {
-      // NOTE: trips.driver_id has no FK constraint to drivers.id yet, so
-      // PostgREST can't embed drivers(*) here. Fetch trips (with routes/buses,
-      // which DO have FKs) and drivers separately, then merge manually below.
-      // Once `ALTER TABLE trips ADD CONSTRAINT trips_driver_id_fkey ...` has
-      // been run, this can go back to a single embedded query.
-      const { data, error } = await supabase
-        .from('trips')
-        .select(`
-          *,
-          routes(*),
-          buses(*)
-        `)
-        .eq('school_id', schoolId)
-        .in('status', ['boarding', 'active', 'at_stop']);
-      if (error) throw error;
+      const [tripsRes, posRes] = await Promise.all([
+        supabase
+          .from('trips')
+          .select('id, route_id, bus_id, driver_id, status, trip_type, routes(name), buses(plate_number), drivers(full_name, phone)')
+          .eq('school_id', schoolId)
+          .in('status', [...IN_PROGRESS_TRIP_STATUSES]),
+        // Live position, stop progress and ETA (migration …0004).
+        supabase.rpc('active_trip_positions'),
+      ]);
+      if (tripsRes.error) throw tripsRes.error;
+      if (posRes.error) console.error('active_trip_positions:', posRes.error.message);
 
-      const trips = data ?? [];
-      const driverIds = [...new Set(trips.map((t: any) => t.driver_id).filter(Boolean))];
+      const posById: Record<string, any> = Object.fromEntries(
+        (posRes.data ?? []).map((p: any) => [p.trip_id, p]));
 
-      let driversById: Record<string, { full_name: string; phone: string | null }> = {};
-      if (driverIds.length > 0) {
-        const { data: drivers, error: driversErr } = await supabase
-          .from('drivers')
-          .select('id, full_name, phone')
-          .in('id', driverIds);
-        if (driversErr) throw driversErr;
-        driversById = Object.fromEntries((drivers ?? []).map((d: any) => [d.id, d]));
-      }
-
-      const enriched: ActiveTrip[] = trips.map((trip: any) => {
-        const driver = trip.driver_id ? driversById[trip.driver_id] : undefined;
+      const enriched: ActiveTrip[] = ((tripsRes.data ?? []) as any[]).map(trip => {
+        const pos = posById[trip.id];
         return {
           ...trip,
-          driverName: driver?.full_name ?? trip.buses?.driver_name ?? 'Unassigned',
-          driverPhone: driver?.phone ?? trip.buses?.driver_phone ?? null,
-          busPlate: trip.buses?.number_plate,
+          lat: pos?.lat ?? undefined,
+          lng: pos?.lng ?? undefined,
+          stopsTotal: pos?.stops_total ?? 0,
+          stopsCompleted: pos?.stops_completed ?? 0,
+          nextStopName: pos?.next_stop_name ?? null,
+          etaMinutes: pos?.eta_minutes ?? null,
+          driverName: trip.drivers?.full_name ?? 'Unassigned',
+          driverPhone: trip.drivers?.phone ?? null,
+          busPlate: trip.buses?.plate_number,
           routeName: trip.routes?.name,
         };
       });
@@ -374,9 +389,7 @@ export default function TransportDashboard() {
   const fetchRecentEvents = useCallback(async () => {
     if (!schoolId) return;
     try {
-      // trip_events has no school_id column of its own, so scope via a join
-      // through trips. If trip_events already carries school_id, swap this
-      // for a direct .eq('school_id', schoolId) filter instead.
+      // trip_events has no school_id column; scope through trips.
       const { data, error } = await supabase
         .from('trip_events')
         .select('*, trips!inner(school_id)')
@@ -394,11 +407,13 @@ export default function TransportDashboard() {
     setLastUpdated(new Date());
   }, [schoolId, fetchStats, fetchActiveTrips, fetchRecentEvents]);
 
-  useEffect(() => {
+  // Reload every time the dashboard comes back into view, so changes made in
+  // the Buses / Routes / Trips tabs show up immediately.
+  useFocusEffect(useCallback(() => {
     if (!schoolId) return;
-    setLoading(true);
-    fetchAll().finally(() => setLoading(false));
-  }, [schoolId, fetchAll]);
+    if (!loadedOnce.current) setLoading(true);
+    fetchAll().finally(() => { loadedOnce.current = true; setLoading(false); });
+  }, [schoolId, fetchAll]));
 
   const onRefresh = () => {
     if (!schoolId) return;
@@ -407,29 +422,42 @@ export default function TransportDashboard() {
   };
 
   // ── Realtime ──────────────────────────────────────────────────────────────
+  // trip_events / trips / buses are RLS-protected, so only this school's rows
+  // are delivered. (buses must be in the supabase_realtime publication for its
+  // changes to arrive; the focus refresh above covers it otherwise.)
 
   useEffect(() => {
     if (!schoolId) return;
-    const channel = supabase.channel('dashboard-events')
+    const channel = supabase.channel(`dashboard-${schoolId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'trip_events' }, () => {
-        fetchRecentEvents(); fetchStats();
+        fetchRecentEvents();
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'trips', filter: `school_id=eq.${schoolId}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `school_id=eq.${schoolId}` }, () => {
         fetchActiveTrips(); fetchStats();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'buses', filter: `school_id=eq.${schoolId}` }, () => {
+        fetchStats();
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [schoolId, fetchRecentEvents, fetchStats, fetchActiveTrips]);
 
+  // Live positions: poll while the dashboard is visible and buses are running.
+  useEffect(() => {
+    if (!schoolId || !isFocused || activeTrips.length === 0) return;
+    const id = setInterval(fetchActiveTrips, POSITION_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [schoolId, isFocused, activeTrips.length, fetchActiveTrips]);
+
   // ── Filtered events ───────────────────────────────────────────────────────
 
   const filteredEvents = events.filter(e => {
-    if (eventTab === 'active')   return ['trip.started', 'trip.stop_arrived', 'trip.resumed', 'trip.location_updated'].includes(e.type);
+    if (eventTab === 'active')   return ['trip.started', 'trip.departed', 'trip.stop_arrived', 'trip.resumed'].includes(e.type);
     if (eventTab === 'done')     return ['trip.completed', 'trip.cancelled'].includes(e.type);
     return true;
   });
 
-  const mapCenter = activeTrips.find(t => t.lat && t.lng) ?? null;
+  const mapCenter = activeTrips.find(t => t.lat != null && t.lng != null) ?? null;
   const selectedTripData = activeTrips.find(t => t.id === selectedTrip) ?? null;
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -518,7 +546,7 @@ export default function TransportDashboard() {
                 <MaterialIcons name="chevron-right" size={18} color="#d1d5db" />
               </View>
               <Text style={tw`text-3xl font-bold text-blue-600`}>{stats.completedToday}</Text>
-              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Completed today</Text>
+              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Completed today · of {stats.todayTrips}</Text>
             </Pressable>
           </View>
         </View>
@@ -577,10 +605,12 @@ export default function TransportDashboard() {
             {activeTrips.length > 0 ? (
               <View style={tw`flex-row items-center`}>
                 <PulseDot />
-                <Text style={tw`text-xs text-green-600 font-semibold`}>{activeTrips.length} bus{activeTrips.length > 1 ? 'es' : ''} tracked</Text>
+                <Text style={tw`text-xs text-green-600 font-semibold`}>
+                  {stats.onRoad} on the road · {activeTrips.filter(t => t.lat != null).length} with GPS
+                </Text>
               </View>
             ) : (
-              <Text style={tw`text-xs text-gray-400`}>No active buses</Text>
+              <Text style={tw`text-xs text-gray-400`}>No buses on the road</Text>
             )}
           </View>
 
@@ -598,7 +628,7 @@ export default function TransportDashboard() {
                   centerCoordinate={[mapCenter?.lng ?? 36.8219, mapCenter?.lat ?? -1.2921]}
                   zoomLevel={activeTrips.length > 0 ? 11 : 10}
                 />
-                {activeTrips.filter(t => t.lat && t.lng).map(trip => (
+                {activeTrips.filter(t => t.lat != null && t.lng != null).map(trip => (
                   <MapboxAnnotation
                     key={trip.id}
                     id={`bus-${trip.id}`}
@@ -631,7 +661,7 @@ export default function TransportDashboard() {
               <View style={tw`flex-1 items-center justify-center`}>
                 <MaterialCommunityIcons name="map-search" size={40} color="#d1d5db" />
                 <Text style={tw`text-gray-400 text-sm font-semibold mt-2`}>
-                  {Platform.OS === 'web' ? 'Live map — native app only' : 'No active buses to track'}
+                  {Platform.OS === 'web' ? 'Live map — native app only' : 'No buses on the road'}
                 </Text>
                 {activeTrips.length > 0 && Platform.OS === 'web' && (
                   <Text style={tw`text-gray-300 text-xs mt-1`}>{activeTrips.length} buses running</Text>

@@ -3,26 +3,84 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { TripStateEngine } from '../_shared/TripStateEngine.ts'
 import { TripRepo } from '../_shared/TripRepo.ts'
 import { GeoService } from '../_shared/GeoService.ts'
-import { EventBus } from '../_shared/EventBus.ts'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const optNum = (v: unknown) => (v == null ? undefined : isNum(v) ? v : NaN)
 
 serve(async (req) => {
-  const { trip_id, lat, lng, accuracy, speed, heading } = await req.json()
+  if (req.method !== 'POST') return json(405, { error: 'Method not allowed' })
 
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  )
+  // ── Authenticate caller ────────────────────────────────────────────────
+  const authHeader = req.headers.get('Authorization') ?? ''
+  if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Missing bearer token' })
 
-  const engine = new TripStateEngine(
-    new TripRepo(supabase),
-    new GeoService(supabase),
-    new EventBus(supabase)
-  )
-
-  await engine.ingestLocation(trip_id, {
-    lat, lng, accuracy, speed, heading,
-    timestamp: new Date().toISOString(),
+  const url = Deno.env.get('SUPABASE_URL')!
+  const userClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: authHeader } },
   })
+  const { data: { user }, error: authError } = await userClient.auth.getUser()
+  if (authError || !user) return json(401, { error: 'Invalid token' })
 
-  return new Response('ok', { status: 200 })
+  // ── Validate body ──────────────────────────────────────────────────────
+  let body: any
+  try { body = await req.json() } catch { return json(400, { error: 'Body must be JSON' }) }
+
+  const { trip_id, lat, lng } = body ?? {}
+  const accuracy = optNum(body?.accuracy)
+  const speed = optNum(body?.speed)
+  const heading = optNum(body?.heading)
+
+  if (typeof trip_id !== 'string' || !UUID_RE.test(trip_id)) return json(400, { error: 'trip_id must be a UUID' })
+  if (!isNum(lat) || lat < -90 || lat > 90) return json(400, { error: 'lat out of range' })
+  if (!isNum(lng) || lng < -180 || lng > 180) return json(400, { error: 'lng out of range' })
+  if ([accuracy, speed, heading].some((v) => Number.isNaN(v))) {
+    return json(400, { error: 'accuracy/speed/heading must be numbers' })
+  }
+
+  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+
+  // ── Authorise: the trip's driver, or staff of the trip's school ────────
+  const { data: trip, error: tripError } = await admin
+    .from('trips').select('id, school_id, driver_id').eq('id', trip_id).maybeSingle()
+  if (tripError) return json(500, { error: tripError.message })
+  if (!trip) return json(404, { error: 'Trip not found' })
+
+  let allowed = false
+  if (trip.driver_id) {
+    const { data: driver } = await admin
+      .from('drivers').select('user_id').eq('id', trip.driver_id).maybeSingle()
+    allowed = driver?.user_id === user.id
+  }
+  if (!allowed) {
+    let tsc: string | null = user.user_metadata?.tsc_number ?? null
+    if (!tsc) {
+      const { data: u } = await admin.from('users').select('tsc_number').eq('id', user.id).maybeSingle()
+      tsc = u?.tsc_number ?? null
+    }
+    if (tsc) {
+      const { data: teacher } = await admin
+        .from('teachers').select('school_id').eq('tsc_number', tsc).maybeSingle()
+      allowed = teacher?.school_id === trip.school_id
+    }
+  }
+  if (!allowed) return json(403, { error: 'Not authorised for this trip' })
+
+  // ── Process ping ───────────────────────────────────────────────────────
+  const engine = new TripStateEngine(new TripRepo(admin), new GeoService(admin))
+  try {
+    const result = await engine.ingestLocation(trip_id, {
+      lat, lng, accuracy, speed, heading,
+      timestamp: new Date().toISOString(),
+    })
+    const status = result === 'not_found' ? 404 : result === 'not_in_progress' ? 409 : 200
+    return json(status, { result })
+  } catch (err) {
+    console.error('gps-ingest:', err)
+    return json(500, { error: (err as Error).message })
+  }
 })

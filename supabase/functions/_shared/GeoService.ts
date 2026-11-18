@@ -1,14 +1,23 @@
+import { StopContext } from './domain/trip/TripTypes.ts'
+
 export class GeoService {
   constructor(private supabase: any) {}
 
-  async findNearestStop(routeId: string, point: { lat: number; lng: number }) {
-    const { data, error } = await this.supabase.rpc('find_nearest_stop', {
-      p_route_id: routeId,
+  /** Position of a GPS point relative to the trip's current and upcoming stops. */
+  async stopContext(tripId: string, point: { lat: number; lng: number }): Promise<StopContext> {
+    const { data, error } = await this.supabase.rpc('trip_stop_context', {
+      p_trip_id: tripId,
       p_lat: point.lat,
       p_lng: point.lng,
     })
-
     if (error) throw new Error(error.message)
-    return data?.[0] ?? null
+
+    const row = data?.[0]
+    return {
+      insideCurrent: row?.inside_current ?? false,
+      arrivalStopId: row?.arrival_stop_id ?? null,
+      arrivalOrder: row?.arrival_order ?? null,
+      arrivalIsLast: row?.arrival_is_last ?? false,
+    }
   }
 }
