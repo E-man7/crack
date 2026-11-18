@@ -15,7 +15,6 @@ import {
   TouchableOpacity,
   ScrollView,
   Modal,
-  TextInput,
   Alert,
   ActivityIndicator,
   StyleSheet,
@@ -28,10 +27,18 @@ import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { useFocusEffect } from '@react-navigation/native';
 import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetStats';
 import { formatTimeInTz, localDateISO } from '../../../utils/transportTime';
+import BusFormSheet from '../../../components/transport/BusFormSheet';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type BusStatus = 'active' | 'inactive' | 'maintenance';
+
+interface Driver {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  status: 'active' | 'inactive' | 'suspended';
+}
 
 interface Bus {
   id: string;
@@ -39,6 +46,7 @@ interface Bus {
   capacity: number;
   status: BusStatus;
   created_at: string;
+  driver_id: string | null;
 }
 
 interface RouteRow {
@@ -59,18 +67,6 @@ interface TripRow {
   scheduled_end: string | null;
   routes: { name: string } | null;
 }
-
-interface BusForm {
-  plate_number: string;
-  capacity: string;
-  status: BusStatus;
-}
-
-const EMPTY_FORM: BusForm = {
-  plate_number: '',
-  capacity: '40',
-  status: 'active',
-};
 
 // ── Status helpers ─────────────────────────────────────────────────────────────
 
@@ -97,6 +93,7 @@ export default function BusesTab() {
   const [buses, setBuses] = useState<Bus[]>([]);
   const [routes, setRoutes] = useState<RouteRow[]>([]);
   const [studentCounts, setStudentCounts] = useState<Record<string, number>>({});
+  const [drivers, setDrivers] = useState<Driver[]>([]);
   // Today's (non-cancelled) trips plus any trip still running from earlier.
   const [trips, setTrips] = useState<TripRow[]>([]);
   const [tz, setTz] = useState('Africa/Nairobi');
@@ -104,14 +101,11 @@ export default function BusesTab() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [assigningKey, setAssigningKey] = useState<string | null>(null);
 
-  // Add / edit modal
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingBus, setEditingBus] = useState<Bus | null>(null); // null = create mode
-  const [form, setForm] = useState<BusForm>(EMPTY_FORM);
+  // Add / edit sheet: undefined = closed, null = add, Bus = edit
+  const [formBus, setFormBus] = useState<Bus | null | undefined>(undefined);
 
   // Assign-route modal
   const [assignBus, setAssignBus] = useState<Bus | null>(null);
@@ -135,8 +129,8 @@ export default function BusesTab() {
       setTz(schoolTz);
       const today = localDateISO(schoolTz);
 
-      const [busesRes, routesRes, studentsRes, tripsRes] = await Promise.all([
-        supabase.from('buses').select('id, plate_number, capacity, status, created_at')
+      const [busesRes, routesRes, studentsRes, tripsRes, driversRes] = await Promise.all([
+        supabase.from('buses').select('id, plate_number, capacity, status, created_at, driver_id')
           .eq('school_id', sid).order('created_at', { ascending: false }),
         supabase.from('routes').select('id, name, direction, status, bus_id')
           .eq('school_id', sid).neq('status', 'archived').order('name'),
@@ -147,7 +141,10 @@ export default function BusesTab() {
           .neq('status', 'cancelled')
           .or(`trip_date.eq.${today},status.in.(${IN_PROGRESS_TRIP_STATUSES.join(',')})`)
           .order('scheduled_start'),
+        supabase.from('drivers').select('id, full_name, phone, status').eq('school_id', sid).order('full_name'),
       ]);
+      if (driversRes.error) throw new Error(driversRes.error.message);
+      setDrivers(driversRes.data ?? []);
       if (tripsRes.error) throw new Error(tripsRes.error.message);
       setTrips((tripsRes.data ?? []) as unknown as TripRow[]);
       if (busesRes.error) throw new Error(busesRes.error.message);
@@ -179,30 +176,13 @@ export default function BusesTab() {
   const tripsOf = (busId: string) => trips.filter(t => t.bus_id === busId);
   const fleet = summarizeFleet(buses, trips);
 
-  // ── Modal helpers ────────────────────────────────────────────────────────────
-
-  const openCreate = () => {
-    setEditingBus(null);
-    setForm(EMPTY_FORM);
-    setModalVisible(true);
-  };
-
-  const openEdit = (bus: Bus) => {
-    setEditingBus(bus);
-    setForm({ plate_number: bus.plate_number, capacity: String(bus.capacity), status: bus.status });
-    setModalVisible(true);
-  };
-
-  const closeModal = () => {
-    setModalVisible(false);
-    setEditingBus(null);
-    setForm(EMPTY_FORM);
-  };
+  const openCreate = () => setFormBus(null);
+  const openEdit = (bus: Bus) => setFormBus(bus);
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
   /** Warn when a bus that runs routes stops being usable or shrinks below a route's load. */
-  const confirmImpact = (bus: Bus, next: { status: BusStatus; capacity: number }) =>
+  const confirmImpact = (bus: Pick<Bus, 'id' | 'plate_number'>, next: { status: BusStatus; capacity: number }) =>
     new Promise<boolean>(resolve => {
       // A bus on a running trip must stay active (also enforced by the database).
       if (next.status !== 'active' && fleet.onRoadIds.has(bus.id)) {
@@ -231,42 +211,6 @@ export default function BusesTab() {
         { text: 'Continue', style: 'destructive', onPress: () => resolve(true) },
       ]);
     });
-
-  const handleSave = async () => {
-    const plate = form.plate_number.trim().toUpperCase();
-    if (!plate) {
-      Alert.alert('Error', 'Plate number is required.');
-      return;
-    }
-    const cap = parseInt(form.capacity, 10);
-    if (isNaN(cap) || cap < 1 || cap > 200) {
-      Alert.alert('Error', 'Capacity must be between 1 and 200.');
-      return;
-    }
-    if (!schoolId) return;
-    if (editingBus && !(await confirmImpact(editingBus, { status: form.status, capacity: cap }))) return;
-
-    setSaving(true);
-    try {
-      const { error } = editingBus
-        ? await supabase.from('buses')
-            .update({ plate_number: plate, capacity: cap, status: form.status })
-            .eq('id', editingBus.id)
-        : await supabase.from('buses')
-            .insert({ plate_number: plate, capacity: cap, status: form.status, school_id: schoolId });
-      if (error) {
-        // plate_number is UNIQUE across the whole table.
-        if (error.code === '23505') throw new Error('A bus with this plate number already exists.');
-        throw new Error(error.message);
-      }
-      closeModal();
-      fetchAll();
-    } catch (err: any) {
-      Alert.alert('Error', err.message ?? 'Could not save bus.');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleDelete = (bus: Bus) => {
     const assigned = routesOf(bus.id);
@@ -426,6 +370,7 @@ export default function BusesTab() {
                 key={bus.id}
                 bus={bus}
                 routes={routesOf(bus.id)}
+                driver={drivers.find(d => d.id === bus.driver_id) ?? null}
                 trips={tripsOf(bus.id)}
                 onRoad={fleet.onRoadIds.has(bus.id)}
                 tz={tz}
@@ -443,69 +388,26 @@ export default function BusesTab() {
         </View>
       </ScrollView>
 
-      {/* Add / Edit Modal */}
-      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal}>
-        <View style={tw`flex-1 bg-black/50 justify-end`}>
-          <View style={tw`bg-white rounded-t-2xl px-6 pt-5 pb-10`}>
-            <View style={tw`self-center w-10 h-1.5 bg-gray-300 rounded-full mb-5`} />
-
-            <View style={tw`flex-row items-center justify-between mb-5`}>
-              <Text style={tw`text-xl font-bold text-gray-900`}>{editingBus ? 'Edit Bus' : 'Add Bus'}</Text>
-              <TouchableOpacity onPress={closeModal}>
-                <MaterialIcons name="close" size={24} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={tw`text-sm font-semibold text-gray-700 mb-1`}>Plate Number *</Text>
-            <TextInput
-              style={tw`border border-gray-300 rounded-xl px-4 py-3 mb-4 text-gray-900 bg-white`}
-              placeholder="e.g. KCA 001A"
-              placeholderTextColor="#9ca3af"
-              value={form.plate_number}
-              onChangeText={v => setForm(f => ({ ...f, plate_number: v }))}
-              autoCapitalize="characters"
-            />
-
-            <Text style={tw`text-sm font-semibold text-gray-700 mb-1`}>Capacity (seats) *</Text>
-            <TextInput
-              style={tw`border border-gray-300 rounded-xl px-4 py-3 mb-4 text-gray-900 bg-white`}
-              placeholder="e.g. 40"
-              placeholderTextColor="#9ca3af"
-              value={form.capacity}
-              onChangeText={v => setForm(f => ({ ...f, capacity: v.replace(/[^0-9]/g, '') }))}
-              keyboardType="numeric"
-            />
-
-            <Text style={tw`text-sm font-semibold text-gray-700 mb-2`}>Status</Text>
-            <View style={tw`flex-row gap-2 mb-6`}>
-              {(['active', 'inactive', 'maintenance'] as BusStatus[]).map(s => {
-                const cfg = STATUS_CONFIG[s];
-                const selected = form.status === s;
-                return (
-                  <TouchableOpacity
-                    key={s}
-                    style={[tw`flex-1 py-2.5 rounded-xl items-center`, { backgroundColor: selected ? cfg.bg : '#f3f4f6' }]}
-                    onPress={() => setForm(f => ({ ...f, status: s }))}
-                  >
-                    <Text style={[tw`text-xs font-semibold`, { color: selected ? cfg.text : '#6b7280' }]}>{cfg.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={tw`flex-row gap-3`}>
-              <TouchableOpacity style={tw`flex-1 bg-gray-100 rounded-xl py-3`} onPress={closeModal} disabled={saving}>
-                <Text style={tw`text-center font-semibold text-gray-700`}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={tw`flex-1 bg-blue-600 rounded-xl py-3`} onPress={handleSave} disabled={saving}>
-                {saving
-                  ? <ActivityIndicator color="#fff" />
-                  : <Text style={tw`text-center font-semibold text-white`}>{editingBus ? 'Save Changes' : 'Add Bus'}</Text>}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Add / Edit sheet */}
+      {schoolId && (
+        <BusFormSheet
+          visible={formBus !== undefined}
+          bus={formBus ?? null}
+          schoolId={schoolId}
+          allBuses={buses}
+          routes={routes}
+          drivers={drivers}
+          studentCounts={studentCounts}
+          onRoad={!!formBus && fleet.onRoadIds.has(formBus.id)}
+          confirmChange={confirmImpact}
+          onClose={() => setFormBus(undefined)}
+          onSaved={msg => {
+            setFormBus(undefined);
+            fetchAll();
+            Alert.alert('Saved', msg);
+          }}
+        />
+      )}
 
       {/* Assign Route Modal */}
       <Modal visible={!!assignBus} transparent animationType="slide" onRequestClose={() => setAssignBus(null)}>
@@ -590,11 +492,12 @@ function StatPill({ label, value, color }: { label: string; value: number; color
 }
 
 function BusCard({
-  bus, routes, trips, onRoad, tz, studentCounts, deleting, assigningKey,
+  bus, routes, driver, trips, onRoad, tz, studentCounts, deleting, assigningKey,
   onEdit, onDelete, onStatusChange, onAssignRoute, onUnassignRoute,
 }: {
   bus: Bus;
   routes: RouteRow[];
+  driver: Driver | null;
   trips: TripRow[];
   onRoad: boolean;
   tz: string;
@@ -619,7 +522,7 @@ function BusCard({
         <View style={tw`flex-1`}>
           <Text style={tw`font-bold text-gray-900 text-base`}>{bus.plate_number}</Text>
           <Text style={tw`text-xs text-gray-500 mt-0.5`} numberOfLines={1}>
-            {bus.capacity} seats · {routes.length ? routes.map(r => r.name).join(', ') : 'No routes'}
+            {bus.capacity} seats · {driver ? driver.full_name : 'No driver'} · {routes.length ? routes.map(r => r.name).join(', ') : 'No routes'}
           </Text>
         </View>
         {onRoad ? (
@@ -675,6 +578,28 @@ function BusCard({
                 );
               })}
             </View>
+          )}
+
+          {/* Driver */}
+          <View style={tw`flex-row items-center justify-between mb-2`}>
+            <Text style={tw`text-xs font-semibold text-gray-500`}>DRIVER</Text>
+            <TouchableOpacity style={tw`flex-row items-center bg-blue-50 px-3 py-1.5 rounded-lg`} onPress={onEdit}>
+              <MaterialIcons name={driver ? 'swap-horiz' : 'person-add'} size={14} color="#2563eb" />
+              <Text style={tw`text-blue-700 text-xs font-semibold ml-1`}>{driver ? 'Change' : 'Assign Driver'}</Text>
+            </TouchableOpacity>
+          </View>
+          {driver ? (
+            <View style={tw`flex-row items-center bg-gray-50 rounded-xl px-3 py-2.5 mb-3`}>
+              <View style={tw`w-8 h-8 rounded-full bg-purple-100 items-center justify-center mr-2.5`}>
+                <MaterialCommunityIcons name="account-tie" size={18} color="#7c3aed" />
+              </View>
+              <View style={tw`flex-1`}>
+                <Text style={tw`text-sm font-semibold text-gray-900`}>{driver.full_name}</Text>
+                <Text style={tw`text-xs text-gray-500`}>{driver.phone ?? 'No phone number'}</Text>
+              </View>
+            </View>
+          ) : (
+            <Text style={tw`text-xs text-gray-400 mb-3`}>No driver assigned. New trips on this bus will have no driver.</Text>
           )}
 
           {/* Today's trips */}

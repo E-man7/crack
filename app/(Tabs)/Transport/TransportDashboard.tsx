@@ -358,7 +358,9 @@ export default function TransportDashboard() {
         supabase.rpc('active_trip_positions'),
       ]);
       if (tripsRes.error) throw tripsRes.error;
-      if (posRes.error) console.error('active_trip_positions:', posRes.error.message);
+      // Positions are optional: the trip list still works without them (e.g. before
+      // migration …0004 is applied), so warn instead of raising a red error screen.
+      if (posRes.error) console.warn('Live positions unavailable:', posRes.error.message);
 
       const posById: Record<string, any> = Object.fromEntries(
         (posRes.data ?? []).map((p: any) => [p.trip_id, p]));
@@ -480,12 +482,6 @@ export default function TransportDashboard() {
             </Text>
           </View>
           <View style={tw`flex-row items-center gap-2`}>
-            {stats.activeTrips > 0 && (
-              <View style={tw`flex-row items-center bg-green-50 px-3 py-1.5 rounded-full border border-green-100`}>
-                <PulseDot />
-                <Text style={tw`text-green-700 text-xs font-bold`}>{stats.activeTrips} live</Text>
-              </View>
-            )}
             <TouchableOpacity
               style={tw`w-9 h-9 bg-gray-100 rounded-full items-center justify-center`}
               onPress={onRefresh}
@@ -518,7 +514,7 @@ export default function TransportDashboard() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Today summary ── */}
+        {/* ── Today ── (bus figures live only in the stat cards above) */}
         <View style={tw`px-5 mt-5`}>
           <View style={tw`flex-row gap-3`}>
             <Pressable
@@ -526,18 +522,18 @@ export default function TransportDashboard() {
               onPress={() => navigation.navigate('Routes', { initialTab: TAB_TRIPS })}
             >
               <View style={tw`flex-row items-center justify-between mb-2`}>
-                <View style={tw`w-10 h-10 bg-green-50 rounded-xl items-center justify-center`}>
-                  <MaterialCommunityIcons name="play-circle" size={22} color="#059669" />
+                <View style={tw`w-10 h-10 bg-purple-50 rounded-xl items-center justify-center`}>
+                  <MaterialCommunityIcons name="calendar-today" size={22} color="#7c3aed" />
                 </View>
                 <MaterialIcons name="chevron-right" size={18} color="#d1d5db" />
               </View>
-              <Text style={tw`text-3xl font-bold text-green-600`}>{stats.activeTrips}</Text>
-              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Active trips</Text>
+              <Text style={tw`text-3xl font-bold text-purple-600`}>{stats.todayTrips}</Text>
+              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Trips today</Text>
             </Pressable>
 
             <Pressable
               style={({ pressed }) => [tw`flex-1 bg-white rounded-2xl p-4`, styles.shadow, pressed && tw`opacity-80`]}
-              onPress={() => navigation.navigate('Routes', { initialTab: TAB_TRIPS })}
+              onPress={() => navigation.navigate('Reports')}
             >
               <View style={tw`flex-row items-center justify-between mb-2`}>
                 <View style={tw`w-10 h-10 bg-blue-50 rounded-xl items-center justify-center`}>
@@ -546,40 +542,12 @@ export default function TransportDashboard() {
                 <MaterialIcons name="chevron-right" size={18} color="#d1d5db" />
               </View>
               <Text style={tw`text-3xl font-bold text-blue-600`}>{stats.completedToday}</Text>
-              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Completed today · of {stats.todayTrips}</Text>
+              <Text style={tw`text-xs text-gray-500 mt-0.5`}>Completed today</Text>
             </Pressable>
           </View>
         </View>
 
-        {/* ── Quick actions ── */}
-        <View style={tw`px-5 mt-5`}>
-          <Text style={tw`text-base font-bold text-gray-900 mb-3`}>Quick Actions</Text>
-          <View style={tw`flex-row gap-2`}>
-            {[
-              { label: 'Routes',   icon: 'map-marker-path', color: '#2563eb', bg: '#dbeafe', screen: 'Routes',  params: { initialTab: TAB_ROUTE_MANAGEMENT } },
-              { label: 'Fleet',    icon: 'bus',             color: '#059669', bg: '#dcfce7', screen: 'Routes',  params: { initialTab: TAB_BUSES } },
-              { label: 'Trips',    icon: 'calendar-clock',  color: '#7c3aed', bg: '#ede9fe', screen: 'Routes',  params: { initialTab: TAB_TRIPS } },
-              { label: 'Reports',  icon: 'chart-bar',       color: '#d97706', bg: '#fef3c7', screen: 'Reports', params: undefined },
-            ].map(item => (
-              <Pressable
-                key={item.label}
-                style={({ pressed }) => [
-                  tw`flex-1 bg-white rounded-2xl py-3.5 px-2 items-center`,
-                  styles.shadow,
-                  pressed && { opacity: 0.75, transform: [{ scale: 0.96 }] },
-                ]}
-                onPress={() => navigation.navigate(item.screen, item.params)}
-              >
-                <View style={[tw`w-11 h-11 rounded-xl items-center justify-center mb-2`, { backgroundColor: item.bg }]}>
-                  <MaterialCommunityIcons name={item.icon as any} size={22} color={item.color} />
-                </View>
-                <Text style={tw`text-xs font-semibold text-gray-700`}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* ── Schedule trip CTA ── */}
+        {/* ── Schedule trip CTA (Routes/Fleet are reachable from the stat cards) ── */}
         <View style={tw`px-5 mt-4`}>
           <Pressable
             style={({ pressed }) => [
@@ -590,7 +558,7 @@ export default function TransportDashboard() {
           >
             <View>
               <Text style={tw`text-white font-bold text-base`}>Schedule a Trip</Text>
-              <Text style={tw`text-blue-200 text-xs mt-0.5`}>Assign bus + route + time</Text>
+              <Text style={tw`text-blue-200 text-xs mt-0.5`}>Pick a route — its bus is preselected</Text>
             </View>
             <View style={tw`w-10 h-10 bg-white/20 rounded-xl items-center justify-center`}>
               <MaterialCommunityIcons name="plus" size={24} color="#fff" />
@@ -606,12 +574,10 @@ export default function TransportDashboard() {
               <View style={tw`flex-row items-center`}>
                 <PulseDot />
                 <Text style={tw`text-xs text-green-600 font-semibold`}>
-                  {stats.onRoad} on the road · {activeTrips.filter(t => t.lat != null).length} with GPS
+                  {activeTrips.filter(t => t.lat != null).length}/{activeTrips.length} sending GPS
                 </Text>
               </View>
-            ) : (
-              <Text style={tw`text-xs text-gray-400`}>No buses on the road</Text>
-            )}
+            ) : null}
           </View>
 
           <View style={[tw`rounded-2xl overflow-hidden bg-gray-100`, styles.shadow, { height: 240 }]}>

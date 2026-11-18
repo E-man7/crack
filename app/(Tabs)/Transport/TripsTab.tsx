@@ -104,7 +104,7 @@ export default function TripsTab() {
     const [schoolRes, routesRes, busesRes, driversRes, studentsRes] = await Promise.all([
       supabase.from('schools').select('timezone').eq('id', sid).single(),
       supabase.from('routes').select('id, name, direction, status, duration_s, bus_id').eq('school_id', sid).order('name'),
-      supabase.from('buses').select('id, plate_number, capacity, status').eq('school_id', sid).order('plate_number'),
+      supabase.from('buses').select('id, plate_number, capacity, status, driver_id').eq('school_id', sid).order('plate_number'),
       supabase.from('drivers').select('id, full_name, phone, status').eq('school_id', sid).order('full_name'),
       supabase.from('students').select('route_id').eq('school_id', sid).not('route_id', 'is', null),
     ]);

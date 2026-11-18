@@ -4,7 +4,7 @@ import tw from 'twrnc';
 import { dateRange, formatDisplayDate, localTimeHM } from '../../utils/transportTime';
 import {
   BusOption, ChipRow, DriverOption, FieldLabel, ModalFooter, ModalHeader, RouteOption,
-  SelectList, TIME_SLOTS, TRIP_TYPE_CONFIG, TripType, rpc, tripTypesFor,
+  SelectList, TIME_PRESETS, TRIP_TYPE_CONFIG, TimeField, TripType, rpc, tripTypesFor,
 } from './tripShared';
 
 interface Props {
@@ -35,7 +35,7 @@ export default function ScheduleTripModal(props: Props) {
   const route = routes.find(r => r.id === routeId) ?? null;
   const students = routeId ? studentCounts[routeId] ?? 0 : 0;
   const nowHM = localTimeHM(tz);
-  const isPastSlot = (slot: string) => date === today && slot <= nowHM;
+  const timeProblem = (t: string) => (date === today && t <= nowHM ? 'That time has already passed today' : null);
 
   useEffect(() => {
     if (!visible) return;
@@ -54,7 +54,14 @@ export default function ScheduleTripModal(props: Props) {
     // Default to the route's assigned bus if it is usable for this route.
     const students = studentCounts[id] ?? 0;
     const assigned = buses.find(b => b.id === r.bus_id && b.capacity >= students);
-    setBusId(assigned?.id ?? null);
+    selectBus(assigned?.id ?? null);
+  };
+
+  // Picking a bus preselects the driver assigned to it in the Buses tab.
+  const selectBus = (id: string | null) => {
+    setBusId(id);
+    const bus = buses.find(b => b.id === id);
+    setDriverId(bus?.driver_id && drivers.some(d => d.id === bus.driver_id) ? bus.driver_id : null);
   };
 
   const selectType = (t: TripType) => {
@@ -62,7 +69,7 @@ export default function ScheduleTripModal(props: Props) {
     setTime(TRIP_TYPE_CONFIG[t].time);
   };
 
-  const effectiveTime = time && !isPastSlot(time) ? time : null;
+  const effectiveTime = time && !timeProblem(time) ? time : null;
 
   const submit = async () => {
     if (!routeId || !type || !busId || !effectiveTime) return;
@@ -118,18 +125,19 @@ export default function ScheduleTripModal(props: Props) {
               />
 
               <FieldLabel>Departure Time *</FieldLabel>
-              <ChipRow
-                options={TIME_SLOTS.map(t => ({ value: t, label: t }))}
-                value={effectiveTime}
+              <TimeField
+                key={`${type}-${date}`}
+                value={time}
                 onChange={setTime}
-                isDisabled={isPastSlot}
+                presets={TIME_PRESETS[type]}
+                validate={timeProblem}
               />
 
               <FieldLabel>Bus *</FieldLabel>
               <SelectList
                 items={buses}
                 value={busId}
-                onChange={setBusId}
+                onChange={selectBus}
                 icon="bus"
                 title={b => b.plate_number}
                 subtitle={b => b.capacity < students
@@ -146,7 +154,10 @@ export default function ScheduleTripModal(props: Props) {
                 onChange={id => setDriverId(id || null)}
                 icon="account-tie"
                 title={d => d.full_name}
-                subtitle={d => d.phone}
+                subtitle={d => [
+                  d.phone,
+                  d.id && buses.find(b => b.id === busId)?.driver_id === d.id ? 'drives this bus' : null,
+                ].filter(Boolean).join(' · ') || null}
                 empty=""
               />
             </>

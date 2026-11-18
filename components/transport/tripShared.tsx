@@ -1,5 +1,5 @@
-import React from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import tw from 'twrnc';
 import supabase from '../../app/supabase';
@@ -18,7 +18,14 @@ export interface RouteOption {
   /** Bus assigned to the route in the Buses tab; preselected when scheduling. */
   bus_id: string | null;
 }
-export interface BusOption { id: string; plate_number: string; capacity: number; status: string; }
+export interface BusOption {
+  id: string;
+  plate_number: string;
+  capacity: number;
+  status: string;
+  /** Driver who normally drives this bus (Buses tab); preselected when scheduling. */
+  driver_id: string | null;
+}
 export interface DriverOption { id: string; full_name: string; phone: string | null; status: string; }
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -41,6 +48,111 @@ export const TIME_SLOTS = [
   '14:00','14:30','15:00','15:30','16:00','16:30',
   '17:00','17:30','18:00','18:30','19:00',
 ];
+
+// ── Departure time ────────────────────────────────────────────────────────────
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** 'HH:MM' if valid, else null. Accepts '645', '6:45', '0645', '06:45'. */
+export function parseTime(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 3 || digits.length > 4) return null;
+  const hh = digits.slice(0, digits.length - 2).padStart(2, '0');
+  const mm = digits.slice(-2);
+  const t = `${hh}:${mm}`;
+  return TIME_RE.test(t) ? t : null;
+}
+
+const addMinutes = (t: string, d: number) => {
+  const [h, m] = t.split(':').map(Number);
+  const total = (((h * 60 + m + d) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Free departure-time entry: type any time (e.g. 06:45), nudge by ±15 min, or
+ * tap a preset. `validate` returns an error message (e.g. "time has passed").
+ */
+export function TimeField({ value, onChange, presets, validate }: {
+  value: string | null;
+  onChange: (t: string | null) => void;
+  presets: string[];
+  validate?: (t: string) => string | null;
+}) {
+  const [text, setText] = useState(value ?? '');
+  useEffect(() => { setText(value ?? ''); }, [value]);
+
+  const parsed = parseTime(text);
+  const error = text && !parsed ? 'Enter a time like 06:45 (24-hour clock)'
+    : parsed && validate ? validate(parsed)
+    : null;
+
+  const commit = (t: string) => {
+    setText(t);
+    onChange(validate?.(t) ? null : t);
+  };
+
+  const onType = (raw: string) => {
+    // Insert the colon automatically: "064" → "06:4", "0645" → "06:45".
+    const d = raw.replace(/\D/g, '').slice(0, 4);
+    const formatted = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+    setText(formatted);
+    const t = parseTime(formatted);
+    onChange(t && !validate?.(t) ? t : null);
+  };
+
+  const base = parsed ?? value ?? presets[0] ?? '07:00';
+
+  return (
+    <View style={tw`mb-5`}>
+      <View style={tw`flex-row items-center`}>
+        <TouchableOpacity style={tw`w-11 h-11 rounded-xl bg-gray-100 items-center justify-center`} onPress={() => commit(addMinutes(base, -15))}>
+          <Text style={tw`text-xs font-bold text-gray-700`}>−15</Text>
+        </TouchableOpacity>
+        <View style={tw`flex-1 mx-2 flex-row items-center border ${error ? 'border-red-400' : 'border-gray-300'} rounded-xl px-3`}>
+          <MaterialIcons name="access-time" size={20} color="#6b7280" />
+          <TextInput
+            style={tw`flex-1 py-2.5 ml-2 text-xl font-bold text-gray-900`}
+            value={text}
+            onChangeText={onType}
+            placeholder="HH:MM"
+            placeholderTextColor="#9ca3af"
+            keyboardType="number-pad"
+            maxLength={5}
+          />
+        </View>
+        <TouchableOpacity style={tw`w-11 h-11 rounded-xl bg-gray-100 items-center justify-center`} onPress={() => commit(addMinutes(base, 15))}>
+          <Text style={tw`text-xs font-bold text-gray-700`}>+15</Text>
+        </TouchableOpacity>
+      </View>
+      {error
+        ? <Text style={tw`text-xs text-red-500 mt-1`}>{error}</Text>
+        : <Text style={tw`text-xs text-gray-400 mt-1`}>24-hour time, any minute (e.g. 06:45).</Text>}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={tw`mt-2`}>
+        {presets.map(p => {
+          const sel = parsed === p;
+          const off = !!validate?.(p);
+          return (
+            <TouchableOpacity
+              key={p}
+              style={tw`mr-2 px-3 py-1.5 rounded-lg ${sel ? 'bg-blue-600' : 'bg-gray-100'} ${off ? 'opacity-30' : ''}`}
+              onPress={() => commit(p)}
+              disabled={off}
+            >
+              <Text style={tw`text-xs font-semibold ${sel ? 'text-white' : 'text-gray-600'}`}>{p}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+export const TIME_PRESETS: Record<TripType, string[]> = {
+  morning:   ['05:30', '06:00', '06:15', '06:30', '06:45', '07:00'],
+  afternoon: ['15:00', '15:30', '16:00', '16:30', '17:00'],
+  special:   ['08:00', '09:00', '10:00', '12:00', '14:00'],
+};
 
 export const WEEKDAYS = [
   { n: 1, label: 'Mon' }, { n: 2, label: 'Tue' }, { n: 3, label: 'Wed' }, { n: 4, label: 'Thu' },

@@ -8,7 +8,7 @@ import supabase from '../../app/supabase';
 import { dateRange, formatDisplayDate } from '../../utils/transportTime';
 import {
   BusOption, ChipRow, DriverOption, FieldLabel, ModalHeader, RouteOption, SelectList,
-  TIME_SLOTS, TRIP_TYPE_CONFIG, TripType, WEEKDAYS, rpc, tripTypesFor,
+  TIME_PRESETS, TRIP_TYPE_CONFIG, TimeField, TripType, WEEKDAYS, rpc, tripTypesFor,
 } from './tripShared';
 
 interface Schedule {
@@ -88,7 +88,14 @@ export default function RecurringSchedulesModal(props: Props) {
     const t = tripTypesFor(r.direction)[0];
     setRouteId(id); setType(t); setTime(TRIP_TYPE_CONFIG[t].time);
     // Default to the route's assigned bus (if it is in the active list).
-    setBusId(buses.some(b => b.id === r.bus_id) ? r.bus_id : null);
+    selectBus(buses.some(b => b.id === r.bus_id) ? r.bus_id : null);
+  };
+
+  // Picking a bus preselects the driver assigned to it in the Buses tab.
+  const selectBus = (id: string | null) => {
+    setBusId(id);
+    const bus = buses.find(b => b.id === id);
+    setDriverId(bus?.driver_id && drivers.some(d => d.id === bus.driver_id) ? bus.driver_id : null);
   };
 
   const toggleWeekday = (n: number) =>
@@ -213,7 +220,7 @@ export default function RecurringSchedulesModal(props: Props) {
                     onChange={t => { setType(t); setTime(TRIP_TYPE_CONFIG[t].time); }}
                   />
                   <FieldLabel>Departure Time *</FieldLabel>
-                  <ChipRow options={TIME_SLOTS.map(t => ({ value: t, label: t }))} value={time} onChange={setTime} />
+                  <TimeField key={type} value={time} onChange={setTime} presets={TIME_PRESETS[type]} />
 
                   <FieldLabel>Weekdays *</FieldLabel>
                   <View style={tw`flex-row flex-wrap gap-2 mb-5`}>
@@ -233,7 +240,7 @@ export default function RecurringSchedulesModal(props: Props) {
 
                   <FieldLabel>Bus *</FieldLabel>
                   <SelectList
-                    items={buses} value={busId} onChange={setBusId} icon="bus"
+                    items={buses} value={busId} onChange={selectBus} icon="bus"
                     title={b => b.plate_number} subtitle={b => `${b.capacity} seats`}
                     empty="No active buses."
                   />
