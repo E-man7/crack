@@ -6,6 +6,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { registerForPushNotifications, unregisterPushNotifications } from '../../../utils/pushNotifications';
 import Home from './Home';
 import Progress from './Progress';
 import Assignments from './Assignments';
@@ -47,6 +48,12 @@ const TabNavigator = ({ navigation }) => {
   const [profileImage, setProfileImage] = useState(null);
   const [isSmallWeb, setIsSmallWeb] = useState(false);
   const [studentInfo, setStudentInfo] = useState(null);
+
+  // Register this phone for transport push alerts (student and parent accounts).
+  useEffect(() => {
+    registerForPushNotifications().catch(error =>
+      console.warn('Push registration failed:', error?.message || error));
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -224,6 +231,31 @@ const TabNavigator = ({ navigation }) => {
               Calendar
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setWebTabIndex(-3)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              backgroundColor: webTabIndex === -3 ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
+              borderLeftWidth: webTabIndex === -3 ? 4 : 0,
+              borderLeftColor: webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
+            }}
+          >
+            <Icon
+              name="map-marker-path"
+              size={20}
+              color={webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
+              style={{ marginRight: 10 }}
+            />
+            <Text style={{
+              color: webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
+              fontWeight: webTabIndex === -3 ? 'bold' : 'normal',
+            }}>
+              Trip Monitor
+            </Text>
+          </TouchableOpacity>
           {tabRoutes.map((route, idx) => {
             if (route.name !== 'Others') return null;
             const isFocused = webTabIndex === idx;
@@ -287,6 +319,8 @@ const TabNavigator = ({ navigation }) => {
             ? <Profile navigation={navigation} />
             : webTabIndex === -2
               ? <CalendarViewer navigation={navigation} />
+            : webTabIndex === -3
+              ? <TripMonitorScreen navigation={navigation} />
               : React.createElement(tabRoutes[webTabIndex].component, { navigation })}
         </View>
       </View>
@@ -485,6 +519,7 @@ const TabNavigator = ({ navigation }) => {
                 style={styles.menuItem}
                 onPress={async () => {
                   closeModal();
+                  await unregisterPushNotifications();
                   await supabase.auth.signOut();
                   if (Platform.OS === 'web') {
                     window.location.reload();

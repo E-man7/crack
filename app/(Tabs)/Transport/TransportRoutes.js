@@ -5,14 +5,16 @@ import GeoFencingTab from './GeoFencingTab';
 import RouteManagementTab from './RouteManagementTab';
 import BusesTab from './BusesTab';
 import TripsTab from './TripsTab';
+import StopRequestsTab from './StopRequestsTab';
 import Screen from '../../../components/layout/Screen';
 
 export const TAB_GEOFENCING = 'Geo-Fencing';
 export const TAB_ROUTE_MANAGEMENT = 'Route Management';
+export const TAB_STOP_REQUESTS = 'Stop Requests';
 export const TAB_BUSES = 'Buses';
 export const TAB_TRIPS = 'Trips';
 
-const ALL_TABS = [TAB_GEOFENCING, TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS];
+const ALL_TABS = [TAB_GEOFENCING, TAB_ROUTE_MANAGEMENT, TAB_STOP_REQUESTS, TAB_BUSES, TAB_TRIPS];
 
 // Lets callers deep-link into a specific sub-tab, e.g.
 // navigation.navigate('Routes', { initialTab: TAB_BUSES })
@@ -67,6 +69,7 @@ const TransportRoutes = ({ route }) => {
       <View style={tw`flex-1`}>
         {activeTab === TAB_GEOFENCING && <GeoFencingTab />}
         {activeTab === TAB_ROUTE_MANAGEMENT && <RouteManagementTab />}
+        {activeTab === TAB_STOP_REQUESTS && <StopRequestsTab />}
         {activeTab === TAB_BUSES && <BusesTab />}
         {activeTab === TAB_TRIPS && <TripsTab />}
       </View>

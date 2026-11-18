@@ -31,6 +31,7 @@ import supabase from './supabase';
 import profileUpload from './profileUpload';
 import Screen from '../components/layout/Screen';
 import { notify, confirmAsync, initials } from '../utils/classroom';
+import { unregisterPushNotifications } from '../utils/pushNotifications';
 
 const RELATIONSHIPS = ['Father', 'Mother', 'Guardian', 'Sibling', 'Grandparent', 'Other'];
 
@@ -164,7 +165,7 @@ const Profile = ({ navigation }) => {
 
       const { data: studentData, error: studentError } = await supabase
         .from('students')
-        .select('name, class, adm_no, school_id, profile_image, drop_off_point')
+        .select('name, class, adm_no, school_id, profile_image, pickup_point, drop_off_point')
         .eq('adm_no', admNo)
         .single();
       if (studentError) throw studentError;
@@ -458,6 +459,7 @@ const Profile = ({ navigation }) => {
   const signOut = async () => {
     const ok = await confirmAsync('Sign out', 'Are you sure you want to sign out?', 'Sign out', true);
     if (!ok) return;
+    await unregisterPushNotifications();
     await supabase.auth.signOut();
     if (Platform.OS === 'web') window.location.reload();
     else navigation.replace('SignIn');
@@ -602,7 +604,21 @@ const Profile = ({ navigation }) => {
           <Text style={styles.cardTitle}>School</Text>
           {infoRow('account-tie', 'Class teacher',
             classTeacher.error ? 'Unavailable' : classTeacher.value || 'Not assigned')}
-          {infoRow('bus-stop', 'Drop-off point', student.drop_off_point || 'Not set')}
+          {infoRow('home-export-outline', 'Pickup point', student.pickup_point || 'Not set')}
+          {infoRow('home-import-outline', 'Drop-off point', student.drop_off_point || 'Not set')}
+          {Platform.OS !== 'web' ? (
+            <Pressable
+              onPress={() => navigation.navigate('TripMonitor')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.settingRow, { borderBottomWidth: 0, minHeight: 44 }, pressed && { opacity: 0.6 }]}
+            >
+              <Icon name="map-marker-radius" size={20} color={c.accent} />
+              <Text style={[styles.settingTitle, { flex: 1, color: c.accent }]}>
+                {student.pickup_point || student.drop_off_point ? 'Change pickup & drop-off points' : 'Set pickup & drop-off points'}
+              </Text>
+              <Icon name="chevron-right" size={22} color={c.muted} />
+            </Pressable>
+          ) : null}
         </View>
 
         {/* 3. Emergency contacts */}

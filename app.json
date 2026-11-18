@@ -73,6 +73,12 @@
         "@rnmapbox/maps",
         {
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#037f8c"
+        }
       ]
     ],
     "experiments": {

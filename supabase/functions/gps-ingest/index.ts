@@ -3,6 +3,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { TripStateEngine } from '../_shared/TripStateEngine.ts'
 import { TripRepo } from '../_shared/TripRepo.ts'
 import { GeoService } from '../_shared/GeoService.ts'
+import { sendRiderAlerts } from '../_shared/RiderAlerts.ts'
+
+// Ping outcomes after which the trip state is trustworthy enough to alert on.
+// low_accuracy is skipped: the 150 m drop-off check could fire on a bad fix.
+const ALERT_RESULTS = new Set([
+  'boarding', 'departed', 'resumed', 'moving', 'dwelling', 'arrived', 'completed', 'conflict',
+])
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -78,7 +85,18 @@ serve(async (req) => {
       timestamp: new Date().toISOString(),
     })
     const status = result === 'not_found' ? 404 : result === 'not_in_progress' ? 409 : 200
-    return json(status, { result })
+
+    // Rider alerts (1 km away / arrived at school / dropped off). A failure here
+    // must never cost the driver's location update, so it is only logged.
+    let alerts = 0
+    if (ALERT_RESULTS.has(result)) {
+      try {
+        alerts = await sendRiderAlerts(admin, trip_id, { lat, lng })
+      } catch (err) {
+        console.error('gps-ingest alerts:', err)
+      }
+    }
+    return json(status, { result, alerts })
   } catch (err) {
     console.error('gps-ingest:', err)
     return json(500, { error: (err as Error).message })
