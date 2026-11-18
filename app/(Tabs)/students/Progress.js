@@ -1,581 +1,603 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, useWindowDimensions } from 'react-native';
+// Student academic progress: per-term scores, trends, targets, attendance and
+// report export.
+//
+// Terms come from the student's own school calendar (school_calendar,
+// filtered by school_id). Report rows only carry a term *name* (`period`), so
+// each report is matched to the calendar term with that name whose opening
+// date is the latest one on or before the report's creation date. That keeps
+// "Term 1 2025" and "Term 1 2026" apart. Schools without a calendar fall back
+// to the distinct `period` values found in the reports.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  Pressable,
+  Modal,
+  TextInput,
+  Alert,
+  Platform,
+  RefreshControl,
+} from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { LineChart } from 'react-native-chart-kit';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import * as Notifications from 'expo-notifications';
-import supabase from '../../supabase';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
-import * as MediaLibrary from 'expo-media-library';
-import { useTheme } from '../../ThemeContext'; // <-- Import useTheme
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import supabase from '../../supabase';
+import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
+import { toLocalDateStr, dayStr } from '../../../utils/classroom';
+import {
+  fetchSchoolTerms,
+  pickCurrentTerm,
+  termLabel,
+  fetchTermAttendance,
+  fetchAttendanceByTermName,
+} from '../../../utils/studentTerms';
+
+const MIN_SLOT_WIDTH = 80; // chart px per subject before it starts scrolling
+const CHART_HEIGHT = 220;
+
+const scoreColor = (score) => (score >= 70 ? '#28B463' : score >= 50 ? '#F39C12' : '#E74C3C');
+const norm = (s) => String(s || '').trim().toLowerCase();
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const csvCell = (value) => {
+  const s = String(value ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+const formatTrend = (trend) => {
+  if (trend == null) return 'N/A';
+  const arrow = trend > 0 ? '↑' : trend < 0 ? '↓' : '→';
+  return `${arrow} ${Math.abs(trend)}%`;
+};
+
+// Order free-text periods ("Term 1", "Term 2", …) numerically where possible.
+const orderPeriods = (periods) =>
+  [...new Set(periods)].sort((a, b) => {
+    const numA = parseInt(String(a).replace(/\D/g, ''), 10);
+    const numB = parseInt(String(b).replace(/\D/g, ''), 10);
+    if (!isNaN(numA) && !isNaN(numB) && numA !== numB) return numA - numB;
+    return String(a).localeCompare(String(b));
+  });
+
+/**
+ * Build the list of selectable terms (oldest first) and a function that maps
+ * a report row to one of them.
+ */
+function buildTerms(calendarTerms, reports) {
+  const today = toLocalDateStr(new Date());
+  const started = calendarTerms
+    .filter(t => dayStr(t.opening_date) <= today)
+    .sort((a, b) => dayStr(a.opening_date).localeCompare(dayStr(b.opening_date)))
+    .map(t => ({
+      key: t.id,
+      label: termLabel(t),
+      termName: t.term_name,
+      calendar: t,
+    }));
+
+  if (started.length) {
+    const assign = (report) => {
+      const candidates = started.filter(t => norm(t.termName) === norm(report.period));
+      if (!candidates.length) return null;
+      const created = dayStr(report.created_at);
+      const before = candidates.filter(t => dayStr(t.calendar.opening_date) <= created);
+      return (before.length ? before[before.length - 1] : candidates[0]).key;
+    };
+    return { termsAsc: started, assign };
+  }
+
+  // De-duplicate case/spacing variants ("Term 1" vs "term 1 "), keeping the first spelling.
+  const byName = new Map();
+  reports.forEach(r => {
+    const p = String(r.period || '').trim();
+    if (p && !byName.has(norm(p))) byName.set(norm(p), p);
+  });
+  const periods = orderPeriods([...byName.values()]);
+  const termsAsc = periods.map(p => ({ key: `period:${norm(p)}`, label: p, termName: p, calendar: null }));
+  return { termsAsc, assign: (report) => `period:${norm(report.period)}` };
+}
 
 const ProgressScreen = () => {
   const { isDarkMode } = useTheme();
-  const styles = getStyles(isDarkMode); // <-- This line is required
-  const { width: windowWidth } = useWindowDimensions();
+  const styles = useMemo(() => getStyles(isDarkMode), [isDarkMode]);
+  const accent = isDarkMode ? '#0984e3' : '#4A6FA5';
 
-  const [selectedTerm, setSelectedTerm] = useState('Term 1');
-  const [subjects, setSubjects] = useState([]);
-  const [reports, setReports] = useState([]);
+  const [student, setStudent] = useState(null);
+  const [calendarTerms, setCalendarTerms] = useState([]);
+  const [allReports, setAllReports] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [userData, setUserData] = useState(null);
-  const [chartData, setChartData] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [selectedTermKey, setSelectedTermKey] = useState(null);
+  const [attendance, setAttendance] = useState({ status: 'idle', value: null });
+
   const [targetScores, setTargetScores] = useState({});
-  const [subjectTrends, setSubjectTrends] = useState({});
-  const [attendance, setAttendance] = useState(null);
+  const [targetsLoaded, setTargetsLoaded] = useState(false);
+
   const [isTargetModalVisible, setIsTargetModalVisible] = useState(false);
-  const [isSubjectModalVisible, setIsSubjectModalVisible] = useState(false);
+  const [selectedSubject, setSelectedSubject] = useState(null);
   const [isDownloadModalVisible, setIsDownloadModalVisible] = useState(false);
-  const [selectedDownloadTerm, setSelectedDownloadTerm] = useState('Term 1');
+  const [downloadTermKey, setDownloadTermKey] = useState(null);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [badges, setBadges] = useState({});
-  const [selectedSubject, setSelectedSubject] = useState(null); // Add this line
   const [showAllSubjects, setShowAllSubjects] = useState(false);
-  const terms = ['Term 1', 'Term 2', 'Term 3'];
+  const [chartAreaWidth, setChartAreaWidth] = useState(0);
 
-  // Notification setup
-  useEffect(() => {
-    const setupNotifications = async () => {
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Notifications permission not granted');
-      }
+  const loadRequestRef = useRef(0);
+  const attendanceRequestRef = useRef(0);
+  const exportCancelledRef = useRef(false);
 
-      Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowAlert: true,
-          shouldPlaySound: true,
-          shouldSetBadge: true,
-        }),
-      });
+  const admNo = student?.adm_no;
 
-      const checkForNewResults = async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data: latestReport } = await supabase
-          .from('reports')
-          .select('created_at')
-          .eq('adm_no', user.user_metadata.adm_no)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .single();
+  // --- Loading ----------------------------------------------------------------
 
-        if (latestReport) {
-          const lastChecked = await AsyncStorage.getItem('lastReportCheck');
-          if (!lastChecked || new Date(latestReport.created_at) > new Date(lastChecked)) {
-            await Notifications.scheduleNotificationAsync({
-              content: {
-                title: 'New Results Available!',
-                body: 'Your latest academic results have been published.',
-              },
-              trigger: null,
-            });
-            await AsyncStorage.setItem('lastReportCheck', new Date().toISOString());
-          }
-        }
-      };
-
-      const interval = setInterval(checkForNewResults, 60 * 60 * 1000);
-      return () => clearInterval(interval);
-    };
-
-    setupNotifications();
-  }, []);
-
-  // Fetch all data for the selected term
-  const fetchTermData = async (term) => {
+  const load = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     try {
-      setLoading(true);
-      // Always use the student's adm_no from supabase user metadata
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
-      const admNo = user.user_metadata.adm_no; // <-- use adm_no for all queries
+      const userAdmNo = user?.user_metadata?.adm_no;
+      if (!userAdmNo) throw new Error('Admission number missing from account');
 
-      // 2. Fetch student record by adm_no
       const { data: studentData, error: studentError } = await supabase
         .from('students')
-        .select('*')
-        .eq('adm_no', admNo)
+        .select('name, adm_no, class, school_id')
+        .eq('adm_no', userAdmNo)
         .single();
       if (studentError) throw studentError;
 
-      // 3. Fetch reports for the selected term
-      const { data: reportsData, error: reportsError } = await supabase
-        .from('reports')
-        .select('*')
-        .eq('adm_no', admNo)
-        .ilike('period', term); // <-- case-insensitive
+      const [terms, reportsRes] = await Promise.all([
+        fetchSchoolTerms(studentData.school_id),
+        supabase
+          .from('reports')
+          .select('id, report_type, score, period, created_at')
+          .eq('adm_no', userAdmNo)
+          .order('created_at', { ascending: true }),
+      ]);
+      if (reportsRes.error) throw reportsRes.error;
+      if (requestId !== loadRequestRef.current) return;
 
-      // 4. Fetch attendance for the selected term
-      const { data: attendanceData, error: attendanceError } = await supabase
-        .from('attendance')
-        .select('*')
-        .eq('adm_no', admNo)
-        .ilike('term', term); // <-- case-insensitive
-
-      // 5. Fetch school calendar for opening/closing dates for the term
-      const { data: calendarData, error: calendarError } = await supabase
-        .from('school_calendar')
-        .select('opening_date, closing_date')
-        .ilike('term_name', term) // <-- case-insensitive
-        .maybeSingle();
-
-      // 6. Calculate total days in term from calendar
-      let totalDays = undefined;
-      if (calendarData?.opening_date && calendarData?.closing_date) {
-        const opening = new Date(calendarData.opening_date);
-        const closing = new Date(calendarData.closing_date);
-        totalDays = Math.floor((closing - opening) / (1000 * 60 * 60 * 24)) + 1;
-      }
-
-      // 7. Set state for subjects, reports, attendance, and chart data
-      // --- Fallback: Show popup if no records found ---
-      if ((!reportsData || reportsData.length === 0) && (!attendanceData || attendanceData.length === 0)) {
-        Alert.alert('No Records', `No records found for ${term}.`);
-      }
-
-      const uniqueSubjects = [...new Set(reportsData.map(report => report.report_type))];
-
-      // Calculate trends for all subjects
-      const trends = {};
-      for (const subject of uniqueSubjects) {
-        const analysis = await fetchSubjectAnalysis(subject);
-        if (analysis) {
-          trends[subject] = analysis;
-        }
-      }
-      setSubjectTrends(trends);
-
-      setUserData({
-        student: studentData,
-        reports: reportsData,
-      });
-      setSubjects(uniqueSubjects);
-      setReports(reportsData);
-
-      // Use attendanceData[0] but override total_days if calendar provided
-      if (!attendanceError && attendanceData[0]) {
-        setAttendance({
-          ...attendanceData[0],
-          total_days: totalDays !== undefined ? totalDays : attendanceData[0].total_days
-        });
-      } else {
-        setAttendance(null);
-      }
-
-      // Ensure chart data is always valid numbers
-      setChartData({
-        labels: uniqueSubjects,
-        datasets: [
-          {
-            data: uniqueSubjects.map(subject => {
-              const report = reportsData.find(r => r.report_type === subject);
-              const score = Number.isFinite(report?.score) ? report.score : 0;
-              // Clamp to 0–100 range
-              return Math.max(0, Math.min(100, score));
-            }),
-            color: (opacity = 1) => `rgba(74, 111, 165, ${opacity})`,
-            strokeWidth: 2,
-          },
-        ],
-      });
+      setStudent(studentData);
+      setCalendarTerms(terms);
+      setAllReports(reportsRes.data || []);
+      setLoadError(false);
     } catch (error) {
-      console.error('Error fetching term data:', error);
-      Alert.alert('Error', 'Failed to load data');
-    } finally {
-      setLoading(false);
+      if (requestId !== loadRequestRef.current) return;
+      console.error('Error loading progress:', error?.message || error);
+      setLoadError(true);
     }
-  };
+  }, []);
 
-  // Calculate badges when reports change
   useEffect(() => {
-    if (reports.length > 0) {
-      const newBadges = {};
-      reports.forEach(report => {
-        if (report.score >= 90) {
-          newBadges[report.report_type] = `${report.report_type} Master`;
-        } else if (report.score >= 80) {
-          newBadges[report.report_type] = `${report.report_type} Expert`;
-        } else if (report.score >= 70) {
-          newBadges[report.report_type] = `${report.report_type} Achiever`;
-        }
-      });
-      setBadges(newBadges);
+    load().finally(() => setLoading(false));
+  }, [load]);
+
+  // --- Derived term data --------------------------------------------------
+
+  const { termsAsc, byTerm } = useMemo(() => {
+    const { termsAsc: list, assign } = buildTerms(calendarTerms, allReports);
+    // term key -> Map(subject -> latest report in that term)
+    const map = new Map();
+    allReports.forEach(r => {
+      const score = Number(r.score);
+      if (typeof r.report_type !== 'string' || !Number.isFinite(score)) return;
+      const key = assign(r);
+      if (!key) return;
+      if (!map.has(key)) map.set(key, new Map());
+      // reports are ordered oldest first, so later rows overwrite earlier ones
+      map.get(key).set(r.report_type, { ...r, score: Math.max(0, Math.min(100, Math.round(score))) });
+    });
+    return { termsAsc: list, byTerm: map };
+  }, [calendarTerms, allReports]);
+
+  const termsDesc = useMemo(() => [...termsAsc].reverse(), [termsAsc]);
+
+  // Default to the current term (or the newest one) once terms are known,
+  // and recover if the selected term disappears after a refresh.
+  useEffect(() => {
+    if (!termsAsc.length) {
+      setSelectedTermKey(null);
+      return;
     }
-  }, [reports]);
+    const keys = termsAsc.map(t => t.key);
+    setSelectedTermKey(prev => {
+      if (prev && keys.includes(prev)) return prev;
+      const current = pickCurrentTerm(calendarTerms);
+      return current && keys.includes(current.id) ? current.id : keys[keys.length - 1];
+    });
+    setDownloadTermKey(prev => (prev && keys.includes(prev) ? prev : null));
+  }, [termsAsc, calendarTerms]);
 
-  // Fetch data when term changes
-  useEffect(() => {
-    fetchTermData(selectedTerm);
-  }, [selectedTerm]);
+  const selectedTerm = termsAsc.find(t => t.key === selectedTermKey) || null;
 
-  // Fetch subject analysis across all terms
-  const fetchSubjectAnalysis = async (subjectName) => {
+  const reportsForTerm = useCallback(
+    (key) => [...(byTerm.get(key)?.values() || [])].sort((a, b) => a.report_type.localeCompare(b.report_type)),
+    [byTerm],
+  );
+
+  const termReports = useMemo(
+    () => (selectedTermKey ? reportsForTerm(selectedTermKey) : []),
+    [selectedTermKey, reportsForTerm],
+  );
+  const subjects = termReports.map(r => r.report_type);
+
+  /** Score change versus the most recent earlier term with a score for this subject. */
+  const trendFor = useCallback((subject, termKey) => {
+    const idx = termsAsc.findIndex(t => t.key === termKey);
+    const current = byTerm.get(termKey)?.get(subject);
+    if (idx < 1 || !current) return null;
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = byTerm.get(termsAsc[i].key)?.get(subject);
+      if (prev) return current.score - prev.score;
+    }
+    return null;
+  }, [termsAsc, byTerm]);
+
+  const analysisFor = useCallback((subject) => {
+    const scoresByTerm = termsAsc
+      .map(t => ({ term: t.label, score: byTerm.get(t.key)?.get(subject)?.score }))
+      .filter(s => s.score != null);
+    const averageScore = scoresByTerm.length
+      ? scoresByTerm.reduce((sum, s) => sum + s.score, 0) / scoresByTerm.length
+      : 0;
+    return { subject_name: subject, scoresByTerm, averageScore };
+  }, [termsAsc, byTerm]);
+
+  const badges = useMemo(() => {
+    const out = {};
+    termReports.forEach(r => {
+      if (r.score >= 90) out[r.report_type] = `${r.report_type} Master`;
+      else if (r.score >= 80) out[r.report_type] = `${r.report_type} Expert`;
+      else if (r.score >= 70) out[r.report_type] = `${r.report_type} Achiever`;
+    });
+    return out;
+  }, [termReports]);
+
+  // --- Attendance for the selected term -------------------------------------
+
+  const attendanceFor = useCallback(async (term) => {
+    if (!admNo || !term) return null;
+    return term.calendar
+      ? fetchTermAttendance(admNo, term.calendar)
+      : fetchAttendanceByTermName(admNo, term.termName);
+  }, [admNo]);
+
+  const loadAttendance = useCallback(async () => {
+    const requestId = ++attendanceRequestRef.current;
+    if (!selectedTerm) {
+      setAttendance({ status: 'idle', value: null });
+      return;
+    }
+    setAttendance(prev => ({ status: 'loading', value: prev.value }));
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-
-      const { data: reportsData, error: reportsError } = await supabase
-        .from('reports')
-        .select('*')
-        .eq('adm_no', user.user_metadata.adm_no)
-        .eq('report_type', subjectName)
-        .order('period', { ascending: true });
-
-      if (reportsError) throw reportsError;
-
-      const scoresByTerm = reportsData.map(report => ({
-        term: report.period,
-        score: report.score,
-      }));
-
-      const averageScore = scoresByTerm.length > 0 
-        ? scoresByTerm.reduce((sum, report) => sum + report.score, 0) / scoresByTerm.length
-        : 0;
-
-      // Calculate trend
-      let trend = null;
-      if (scoresByTerm.length >= 2) {
-        const lastScore = scoresByTerm[scoresByTerm.length - 1].score;
-        const prevScore = scoresByTerm[scoresByTerm.length - 2].score;
-        trend = lastScore - prevScore;
-      }
-
-      return {
-        subject_name: subjectName,
-        scoresByTerm,
-        averageScore,
-        trend
-      };
+      const value = await attendanceFor(selectedTerm);
+      if (requestId === attendanceRequestRef.current) setAttendance({ status: 'ok', value });
     } catch (error) {
-      console.error('Error fetching subject analysis:', error);
-      return null;
+      console.error('Error loading attendance:', error?.message || error);
+      if (requestId === attendanceRequestRef.current) setAttendance({ status: 'error', value: null });
     }
-  };
+  }, [selectedTerm, attendanceFor]);
 
-  // Get trend indicator for a subject
-  const getTrendIndicator = (subject) => {
-    const trendData = subjectTrends[subject];
-    if (!trendData || trendData.trend === null) return null;
-    
-    const difference = trendData.trend;
-    
-    if (difference > 0) {
-      return <Text style={styles.trendUp}>↑ {Math.abs(difference)}%</Text>;
-    } else if (difference < 0) {
-      return <Text style={styles.trendDown}>↓ {Math.abs(difference)}%</Text>;
-    }
-    return <Text style={styles.trendNeutral}>→ 0%</Text>;
-  };
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
 
-  // Helper: Get all terms in correct order
-  const getOrderedTerms = (allPeriods) => {
-    // Example: ['Term 1', 'Term 2', 'Term 3']
-    // If periods are not standard, sort by date or string
-    const unique = Array.from(new Set(allPeriods));
-    return unique.sort((a, b) => {
-      // Try to extract number, fallback to string compare
-      const numA = parseInt(a.replace(/\D/g, ''), 10);
-      const numB = parseInt(b.replace(/\D/g, ''), 10);
-      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-      return a.localeCompare(b);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    await loadAttendance();
+    setRefreshing(false);
+  }, [load, loadAttendance]);
+
+  const retry = useCallback(async () => {
+    setLoading(true);
+    await load();
+    setLoading(false);
+  }, [load]);
+
+  // --- New-results notification (native only) --------------------------------
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !admNo) return undefined;
+    let cancelled = false;
+    const storageKey = `lastReportSeen:${admNo}`;
+
+    const check = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('reports')
+          .select('created_at')
+          .eq('adm_no', admNo)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (error) throw error;
+        const latest = data?.[0]?.created_at;
+        if (!latest || cancelled) return;
+
+        const lastSeen = await AsyncStorage.getItem(storageKey);
+        await AsyncStorage.setItem(storageKey, latest);
+        // First run on this device: remember what exists, don't announce old results.
+        if (!lastSeen || new Date(latest) <= new Date(lastSeen)) return;
+
+        const { status } = await Notifications.requestPermissionsAsync();
+        if (status !== 'granted' || cancelled) return;
+        Notifications.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowAlert: true,
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: false,
+          }),
+        });
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: 'New Results Available!',
+            body: 'Your latest academic results have been published.',
+          },
+          trigger: null,
+        });
+      } catch (error) {
+        console.warn('Results check failed:', error?.message || error);
+      }
+    };
+
+    check();
+    const interval = setInterval(check, 60 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [admNo]);
+
+  // --- Target scores (stored per student on this device) ----------------------
+
+  useEffect(() => {
+    if (!admNo) return;
+    let cancelled = false;
+    setTargetsLoaded(false);
+    (async () => {
+      try {
+        const stored = await AsyncStorage.getItem(`targetScores:${admNo}`)
+          // one-off migration from the old device-wide key
+          ?? await AsyncStorage.getItem('targetScores');
+        if (!cancelled) setTargetScores(stored ? JSON.parse(stored) : {});
+      } catch {
+        if (!cancelled) setTargetScores({});
+      } finally {
+        if (!cancelled) setTargetsLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [admNo]);
+
+  useEffect(() => {
+    if (!admNo || !targetsLoaded) return; // never overwrite before the stored value has loaded
+    AsyncStorage.setItem(`targetScores:${admNo}`, JSON.stringify(targetScores)).catch(() => {});
+  }, [admNo, targetsLoaded, targetScores]);
+
+  const setTarget = (subject, text) => {
+    const digits = text.replace(/[^0-9]/g, '').slice(0, 3);
+    setTargetScores(prev => {
+      const next = { ...prev };
+      if (!digits) delete next[subject];
+      else next[subject] = String(Math.min(100, Number(digits)));
+      return next;
     });
   };
 
-  // Helper: Get trend for a subject up to and including the selected term
-  const getDownloadTrend = async (subject, selectedTerm) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: reportsData } = await supabase
-      .from('reports')
-      .select('period, score')
-      .eq('adm_no', user.user_metadata.adm_no)
-      .eq('report_type', subject)
-      .order('period', { ascending: true });
+  // --- Export -------------------------------------------------------------------
 
-    if (!reportsData || reportsData.length < 2) return null;
-
-    // Only consider reports up to and including the selected term
-    const allTerms = getOrderedTerms(reportsData.map(r => r.period));
-    const termIdx = allTerms.indexOf(selectedTerm);
-    if (termIdx < 1) return null; // Need at least 2 terms
-
-    // Find the two most recent reports up to selectedTerm
-    const relevantTerms = allTerms.slice(0, termIdx + 1);
-    const filtered = reportsData.filter(r => relevantTerms.includes(r.period));
-    if (filtered.length < 2) return null;
-
-    const lastScore = filtered[filtered.length - 1].score;
-    const prevScore = filtered[filtered.length - 2].score;
-    if (!Number.isFinite(lastScore) || !Number.isFinite(prevScore)) return null;
-    return lastScore - prevScore;
+  const closeDownloadModal = () => {
+    exportCancelledRef.current = true;
+    setIsDownloadModalVisible(false);
+    setIsDownloading(false);
   };
 
-  // (Optional) Helper: Get target score for a subject and term
-  const getTargetScore = (subject, term, targetScores) => {
-    // If you want to support per-term targets, use: targetScores?.[term]?.[subject]
-    // For now, fallback to global:
-    return targetScores[subject] || 'N/A';
-  };
-
-  // Add a ref to track if export is cancelled
-  const exportCancelledRef = React.useRef(false);
-
-  // Handle export
   const handleExport = async (format) => {
-    setIsDownloading(true);
+    const term = termsAsc.find(t => t.key === (downloadTermKey || selectedTermKey));
+    if (!term) return;
+    const rows = reportsForTerm(term.key);
+    if (!rows.length) {
+      Alert.alert('No Data', `No report data found for ${term.label}.`);
+      return;
+    }
+
     exportCancelledRef.current = false;
+    setIsDownloading(true);
     try {
-      // Get the data for the selected download term
-      const { data: { user } } = await supabase.auth.getUser();
-      if (exportCancelledRef.current) return setIsDownloading(false);
-
-      const { data: downloadReports } = await supabase
-        .from('reports')
-        .select('*')
-        .eq('adm_no', user.user_metadata.adm_no)
-        .ilike('period', selectedDownloadTerm);
-
-      if (exportCancelledRef.current) return setIsDownloading(false);
-
-      const { data: downloadAttendance } = await supabase
-        .from('attendance')
-        .select('*')
-        .eq('adm_no', user.user_metadata.adm_no)
-        .ilike('term', selectedDownloadTerm);
-
-      if (exportCancelledRef.current) return setIsDownloading(false);
-
-      // Defensive: If no reports, show error and abort
-      if (!downloadReports || downloadReports.length === 0) {
-        Alert.alert('No Data', 'No report data found for the selected term.');
-        setIsDownloading(false);
-        return;
+      let att = null;
+      try {
+        att = await attendanceFor(term);
+      } catch (error) {
+        console.warn('Attendance unavailable for export:', error?.message || error);
       }
+      if (exportCancelledRef.current) return;
 
-      // Defensive: If attendance data missing, set attendanceRate to 'N/A'
-      let attendanceRate = 'N/A';
-      if (downloadAttendance?.[0] && Number(downloadAttendance[0].total_days) > 0) {
-        attendanceRate = ((downloadAttendance[0].attendance / downloadAttendance[0].total_days) * 100).toFixed(1) + '%';
-      }
-
-      // Calculate trends for each subject in downloadReports
-      const trendsBySubject = {};
-      for (const report of downloadReports) {
-        if (exportCancelledRef.current) {
-          setIsDownloading(false);
-          Alert.alert('Export Cancelled', 'The export process was cancelled.');
-          return;
-        }
-        trendsBySubject[report.report_type] = await getDownloadTrend(report.report_type, selectedDownloadTerm);
-      }
-
-      // Defensive: Check for malformed report data
-      const safeReports = downloadReports.filter(r =>
-        r && typeof r.report_type === 'string' && Number.isFinite(r.score)
-      );
-
-      // Create HTML content for PDF
-      const htmlContent = `
-        <html>
-          <head>
-            <style>
-              body { font-family: Arial, sans-serif; padding: 20px; }
-              h1 { color: #4A6FA5; text-align: center; }
-              h2 { color: #2C3E50; margin-top: 20px; }
-              table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-              th { background-color: #4A6FA5; color: white; padding: 10px; text-align: left; }
-              td { padding: 8px; border-bottom: 1px solid #ddd; }
-              .good { color: #28B463; }
-              .average { color: #F39C12; }
-              .poor { color: #E74C3C; }
-              .footer { margin-top: 30px; font-size: 12px; color: #7F8C8D; text-align: center; }
-            </style>
-          </head>
-          <body>
-            <h1>Academic Report - ${selectedDownloadTerm}</h1>
-            <h2>Student Information</h2>
-            <p><strong>Name:</strong> ${userData?.student?.name || 'N/A'}</p>
-            <p><strong>Admission No:</strong> ${userData?.student?.adm_no || 'N/A'}</p>
-              
-            <h2>Subject Performance</h2>
-            <table>
-              <tr>
-                <th>Subject</th>
-                <th>Score</th>
-                <th>Target</th>
-                <th>Trend</th>
-              </tr>
-              ${safeReports.map(report => `
-                <tr>
-                  <td>${report.report_type}</td>
-                  <td class="${report.score >= 70 ? 'good' : report.score >= 50 ? 'average' : 'poor'}">
-                    ${report.score}%
-                  </td>
-                  <td>${getTargetScore(report.report_type, selectedDownloadTerm, targetScores)}</td>
-                  <td>
-                    ${trendsBySubject[report.report_type] > 0 ? '↑' : 
-                      trendsBySubject[report.report_type] < 0 ? '↓' : '→'}
-                    ${trendsBySubject[report.report_type] !== null && trendsBySubject[report.report_type] !== undefined ? 
-                      Math.abs(trendsBySubject[report.report_type]) + '%' : 'N/A'}
-                  </td>
-                </tr>
-              `).join('')}
-            </table>
-            
-            ${downloadAttendance?.[0] ? `
-              <h2>Attendance</h2>
-              <p>Present: ${downloadAttendance[0].attendance ?? 'N/A'} days</p>
-              <p>Total: ${downloadAttendance[0].total_days ?? 'N/A'} days</p>
-              <p>Rate: ${attendanceRate}</p>
-            ` : ''}
-            
-            <div class="footer">
-              <p>Generated on ${new Date().toLocaleDateString()}</p>
-            </div>
-          </body>
-        </html>
-      `;
-
-      if (exportCancelledRef.current) {
-        setIsDownloading(false);
-        Alert.alert('Export Cancelled', 'The export process was cancelled.');
-        return;
-      }
+      const rate = att?.rate != null ? `${att.rate.toFixed(1)}%` : 'N/A';
+      const fileBase = `report_${term.label.replace(/[^A-Za-z0-9]+/g, '_')}`;
+      const table = rows.map(r => ({
+        subject: r.report_type,
+        score: r.score,
+        target: targetScores[r.report_type] || 'N/A',
+        trend: formatTrend(trendFor(r.report_type, term.key)),
+      }));
 
       if (format === 'pdf') {
-        try {
-          const { uri } = await Print.printToFileAsync({
-            html: htmlContent,
-            width: 612,
-            height: 792,
+        const html = `
+          <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1" />
+              <style>
+                body { font-family: Arial, sans-serif; padding: 20px; }
+                h1 { color: #4A6FA5; text-align: center; }
+                h2 { color: #2C3E50; margin-top: 20px; }
+                table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+                th { background-color: #4A6FA5; color: white; padding: 10px; text-align: left; }
+                td { padding: 8px; border-bottom: 1px solid #ddd; }
+                .footer { margin-top: 30px; font-size: 12px; color: #7F8C8D; text-align: center; }
+              </style>
+            </head>
+            <body>
+              <h1>Academic Report - ${escapeHtml(term.label)}</h1>
+              <h2>Student Information</h2>
+              <p><strong>Name:</strong> ${escapeHtml(student?.name || 'N/A')}</p>
+              <p><strong>Admission No:</strong> ${escapeHtml(student?.adm_no || 'N/A')}</p>
+              <p><strong>Class:</strong> ${escapeHtml(student?.class || 'N/A')}</p>
+              <h2>Subject Performance</h2>
+              <table>
+                <tr><th>Subject</th><th>Score</th><th>Target</th><th>Trend</th></tr>
+                ${table.map(r => `
+                  <tr>
+                    <td>${escapeHtml(r.subject)}</td>
+                    <td style="color:${scoreColor(r.score)}">${r.score}%</td>
+                    <td>${escapeHtml(r.target)}</td>
+                    <td>${escapeHtml(r.trend)}</td>
+                  </tr>`).join('')}
+              </table>
+              ${att && att.total > 0 ? `
+                <h2>Attendance</h2>
+                <p>Sessions attended: ${att.attended}</p>
+                <p>Sessions recorded: ${att.total}</p>
+                <p>Rate: ${rate}</p>` : ''}
+              <div class="footer"><p>Generated on ${new Date().toLocaleDateString()}</p></div>
+            </body>
+          </html>`;
+
+        if (Platform.OS === 'web') {
+          await Print.printAsync({ html }); // browser print dialog → "Save as PDF"
+        } else {
+          const { uri } = await Print.printToFileAsync({ html });
+          if (exportCancelledRef.current) return;
+          if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
+          await Sharing.shareAsync(uri, {
+            mimeType: 'application/pdf',
+            UTI: 'com.adobe.pdf',
+            dialogTitle: `${fileBase}.pdf`,
           });
-          if (exportCancelledRef.current) {
-            setIsDownloading(false);
-            Alert.alert('Export Cancelled', 'The export process was cancelled.');
-            return;
-          }
-          const { status } = await MediaLibrary.requestPermissionsAsync();
-          if (status === 'granted') {
-            try {
-              const asset = await MediaLibrary.createAssetAsync(uri);
-              await MediaLibrary.createAlbumAsync('Reports', asset, false);
-              Alert.alert(
-                'PDF Saved',
-                `The report has been saved to your device's media library.`,
-                [{ text: 'OK', onPress: () => setIsDownloadModalVisible(false) }]
-              );
-            } catch (err) {
-              // If saving to media library fails, offer sharing as fallback
-              Alert.alert(
-                'Failed to Save PDF',
-                'Could not save PDF to media library. Would you like to share or open it instead?',
-                [
-                  { text: 'Share', onPress: () => Sharing.shareAsync(uri) },
-                  { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
-                ]
-              );
-            }
-          } else {
-            try {
-              Alert.alert(
-                'PDF Generated',
-                `The report has been generated but couldn't be saved to your gallery.`,
-                [
-                  { text: 'View', onPress: () => Sharing.shareAsync(uri) },
-                  { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
-                ]
-              );
-            } catch (err) {
-              Alert.alert('Error', 'Failed to share PDF.');
-            }
-          }
-        } catch (err) {
-          Alert.alert('Error', 'Failed to generate PDF.');
         }
       } else {
-        // Generate CSV
-        let csvContent = 'Subject,Score,Target,Trend\n';
-        safeReports.forEach(report => {
-          const trend = trendsBySubject[report.report_type];
-          const trendSymbol = trend > 0 ? '↑' : trend < 0 ? '↓' : '→';
-          const trendValue = trend !== null && trend !== undefined ? `${trendSymbol} ${Math.abs(trend)}%` : 'N/A';
-          csvContent += `${report.report_type},${report.score},${getTargetScore(report.report_type, selectedDownloadTerm, targetScores)},${trendValue}\n`;
-        });
-
-        if (downloadAttendance?.[0]) {
-          csvContent += `\nAttendance,${downloadAttendance[0].attendance ?? 'N/A'},${downloadAttendance[0].total_days ?? 'N/A'},${attendanceRate}`;
+        const lines = [
+          ['Subject', 'Score', 'Target', 'Trend'],
+          ...table.map(r => [r.subject, r.score, r.target, r.trend]),
+        ];
+        if (att && att.total > 0) {
+          lines.push([], ['Attendance', 'Attended', 'Recorded', 'Rate'], ['', att.attended, att.total, rate]);
         }
+        const csv = '﻿' + lines.map(l => l.map(csvCell).join(',')).join('\n');
 
-        try {
-          const uri = `${FileSystem.documentDirectory}report_${selectedDownloadTerm}.csv`;
-          await FileSystem.writeAsStringAsync(uri, csvContent, {
-            encoding: FileSystem.EncodingType.UTF8,
-          });
-          if (exportCancelledRef.current) {
-            setIsDownloading(false);
-            Alert.alert('Export Cancelled', 'The export process was cancelled.');
-            return;
-          }
-          Alert.alert(
-            'CSV Saved',
-            `The report has been saved as CSV.`,
-            [
-              { text: 'Share', onPress: () => Sharing.shareAsync(uri) },
-              { text: 'OK', onPress: () => setIsDownloadModalVisible(false) }
-            ]
-          );
-        } catch (err) {
-          Alert.alert('Error', 'Failed to generate or save CSV.');
+        if (Platform.OS === 'web') {
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${fileBase}.csv`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } else {
+          const uri = `${FileSystem.cacheDirectory}${fileBase}.csv`;
+          await FileSystem.writeAsStringAsync(uri, csv, { encoding: FileSystem.EncodingType.UTF8 });
+          if (exportCancelledRef.current) return;
+          if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
+          await Sharing.shareAsync(uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text', dialogTitle: `${fileBase}.csv` });
         }
       }
+      setIsDownloadModalVisible(false);
     } catch (error) {
-      Alert.alert('Error', `Failed to export ${format.toUpperCase()}`);
+      console.error('Export failed:', error);
+      Alert.alert('Error', `Failed to export ${format.toUpperCase()}: ${error?.message || 'unknown error'}`);
     } finally {
       setIsDownloading(false);
     }
   };
 
-  // Render goal setting modal
+  // --- Small render helpers -----------------------------------------------------
+
+  const trendView = (subject) => {
+    const diff = trendFor(subject, selectedTermKey);
+    if (diff == null) return <Text style={styles.trendNeutral}>—</Text>;
+    if (diff > 0) return <Text style={styles.trendUp}>↑ {diff}%</Text>;
+    if (diff < 0) return <Text style={styles.trendDown}>↓ {Math.abs(diff)}%</Text>;
+    return <Text style={styles.trendNeutral}>→ 0%</Text>;
+  };
+
+  const termPicker = (value, onChange) => (
+    <View style={styles.pickerWrapper}>
+      <Picker
+        selectedValue={value}
+        onValueChange={onChange}
+        style={styles.picker}
+        dropdownIconColor={isDarkMode ? '#FFF' : '#4A6FA5'}
+      >
+        {termsDesc.map(t => (
+          <Picker.Item
+            key={t.key}
+            label={t.label}
+            value={t.key}
+            style={{
+              color: isDarkMode ? '#FFF' : '#2C3E50',
+              backgroundColor: isDarkMode ? '#23262F' : '#fff',
+            }}
+          />
+        ))}
+      </Picker>
+    </View>
+  );
+
+  // --- Modals ---------------------------------------------------------------------
+
   const renderGoalSettingModal = () => (
-    <Modal visible={isTargetModalVisible} animationType="slide" transparent>
+    <Modal
+      visible={isTargetModalVisible}
+      animationType="slide"
+      transparent
+      supportedOrientations={['portrait', 'landscape']}
+      onRequestClose={() => setIsTargetModalVisible(false)}
+    >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           <Text style={styles.modalTitle}>Set Target Scores</Text>
-          <ScrollView style={styles.modalScrollView}>
-            {subjects.map(subject => (
+          <ScrollView style={styles.modalScrollView} keyboardShouldPersistTaps="handled">
+            {subjects.length === 0 ? (
+              <Text style={styles.noDataText}>No subjects for this term yet.</Text>
+            ) : subjects.map(subject => (
               <View key={subject} style={styles.modalRow}>
                 <Text style={styles.modalLabel}>{subject}</Text>
                 <TextInput
                   style={styles.modalInput}
-                  placeholder="Target"
-                  keyboardType="numeric"
-                  onChangeText={(text) => setTargetScores(prev => ({
-                    ...prev,
-                    [subject]: text
-                  }))}
+                  placeholder="0–100"
+                  placeholderTextColor="#7F8C8D"
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  onChangeText={(text) => setTarget(subject, text)}
                   value={targetScores[subject]?.toString() || ''}
+                  accessibilityLabel={`Target score for ${subject}`}
                 />
               </View>
             ))}
           </ScrollView>
           <View style={styles.modalButtonContainer}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.modalButton, styles.saveButton]}
-              onPress={() => {
-                setIsTargetModalVisible(false);
-                Alert.alert('Success', 'Target scores saved');
-              }}
-            >
-              <Text style={styles.buttonText}>Save Targets</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.modalButton, styles.cancelButton]}
               onPress={() => setIsTargetModalVisible(false)}
             >
-              <Text style={styles.buttonText}>Cancel</Text>
+              <Text style={styles.buttonText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -583,27 +605,32 @@ const ProgressScreen = () => {
     </Modal>
   );
 
-  // Render subject analysis modal
   const renderSubjectAnalysisModal = () => (
-    <Modal visible={isSubjectModalVisible} animationType="slide" transparent>
+    <Modal
+      visible={!!selectedSubject}
+      animationType="slide"
+      transparent
+      supportedOrientations={['portrait', 'landscape']}
+      onRequestClose={() => setSelectedSubject(null)}
+    >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           <Text style={styles.modalTitle}>{selectedSubject?.subject_name} Analysis</Text>
           <ScrollView style={styles.modalScrollView}>
             <Text style={styles.sectionTitle}>Performance by Term:</Text>
-            {selectedSubject?.scoresByTerm.map((term, index) => (
-              <View key={index} style={styles.termRow}>
-                <Text style={styles.termLabel}>{term.term}:</Text>
-                <Text style={styles.termScore}>{term.score}%</Text>
+            {selectedSubject?.scoresByTerm.map(item => (
+              <View key={item.term} style={styles.termRow}>
+                <Text style={styles.termLabel}>{item.term}:</Text>
+                <Text style={[styles.termScore, { color: scoreColor(item.score) }]}>{item.score}%</Text>
               </View>
             ))}
             <Text style={styles.averageScore}>
               Average Score: {selectedSubject?.averageScore.toFixed(1)}%
             </Text>
           </ScrollView>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.modalButton, styles.closeButton]}
-            onPress={() => setIsSubjectModalVisible(false)}
+            onPress={() => setSelectedSubject(null)}
           >
             <Text style={styles.buttonText}>Close</Text>
           </TouchableOpacity>
@@ -612,71 +639,40 @@ const ProgressScreen = () => {
     </Modal>
   );
 
-  // Render download modal
   const renderDownloadModal = () => (
-    <Modal visible={isDownloadModalVisible} animationType="slide" transparent>
+    <Modal
+      visible={isDownloadModalVisible}
+      animationType="slide"
+      transparent
+      supportedOrientations={['portrait', 'landscape']}
+      onRequestClose={closeDownloadModal}
+    >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           <Text style={styles.modalTitle}>Export Report</Text>
-          <View style={styles.pickerWrapper}>
-            <Picker
-              selectedValue={selectedDownloadTerm}
-              onValueChange={setSelectedDownloadTerm}
-              style={styles.picker}
-              dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"}
-            >
-              {terms.map(term => (
-                <Picker.Item
-                  key={term}
-                  label={term}
-                  value={term}
-                  style={{
-                    color: isDarkMode ? '#FFF' : '#2C3E50',
-                    backgroundColor: isDarkMode ? '#23262F' : '#fff',
-                  }}
-                />
-              ))}
-            </Picker>
-          </View>
+          {termPicker(downloadTermKey || selectedTermKey, setDownloadTermKey)}
           {isDownloading ? (
             <View style={styles.downloadingContainer}>
               <ActivityIndicator size="large" color="#4A6FA5" />
               <Text style={styles.downloadingText}>Generating report...</Text>
               <TouchableOpacity
                 style={[styles.exportButton, styles.cancelExportButton, { marginTop: 10 }]}
-                onPress={() => {
-                  exportCancelledRef.current = true;
-                  setIsDownloadModalVisible(false);
-                  setIsDownloading(false);
-                }}
+                onPress={closeDownloadModal}
               >
                 <Text style={styles.exportButtonText}>Cancel</Text>
               </TouchableOpacity>
             </View>
           ) : (
             <View style={styles.exportButtonsContainer}>
-              <TouchableOpacity
-                style={[styles.exportButton, styles.pdfButton]}
-                onPress={() => handleExport('pdf')}
-              >
+              <TouchableOpacity style={[styles.exportButton, styles.pdfButton]} onPress={() => handleExport('pdf')}>
                 <Icon name="picture-as-pdf" size={20} color="#fff" />
                 <Text style={styles.exportButtonText}>Export as PDF</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.exportButton, styles.csvButton]}
-                onPress={() => handleExport('csv')}
-              >
+              <TouchableOpacity style={[styles.exportButton, styles.csvButton]} onPress={() => handleExport('csv')}>
                 <Icon name="grid-on" size={20} color="#fff" />
                 <Text style={styles.exportButtonText}>Export as CSV</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.exportButton, styles.cancelExportButton]}
-                onPress={() => {
-                  exportCancelledRef.current = true;
-                  setIsDownloadModalVisible(false);
-                  setIsDownloading(false);
-                }}
-              >
+              <TouchableOpacity style={[styles.exportButton, styles.cancelExportButton]} onPress={closeDownloadModal}>
                 <Text style={styles.exportButtonText}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -686,357 +682,293 @@ const ProgressScreen = () => {
     </Modal>
   );
 
-  // Load target scores from AsyncStorage on mount
-  useEffect(() => {
-    const loadTargets = async () => {
-      try {
-        const stored = await AsyncStorage.getItem('targetScores');
-        if (stored) setTargetScores(JSON.parse(stored));
-      } catch {}
-    };
-    loadTargets();
-  }, []);
+  // --- Screen states ------------------------------------------------------------
 
-  // Save target scores to AsyncStorage when changed
-  useEffect(() => {
-    AsyncStorage.setItem('targetScores', JSON.stringify(targetScores)).catch(() => {});
-  }, [targetScores]);
-
-  // Helper to determine if chart needs scrolling
-  const chartNeedsScroll = subjects.length > 6;
+  const screenBg = isDarkMode ? '#181A20' : '#037f8c';
 
   if (loading) {
     return (
-      <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#037f8c'}>
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={isDarkMode ? "#0984e3" : "#037f8c"} />
-        <Text style={styles.loadingText}>Loading {selectedTerm} data...</Text>
-      </View>
+      <Screen maxWidth={900} background={screenBg}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={isDarkMode ? '#0984e3' : '#fff'} />
+          <Text style={styles.loadingText}>Loading your progress...</Text>
+        </View>
       </Screen>
     );
   }
 
+  if (loadError && !student) {
+    return (
+      <Screen maxWidth={900} background={screenBg}>
+        <View style={styles.loadingContainer}>
+          <Icon name="cloud-off" size={48} color={isDarkMode ? '#0984e3' : '#fff'} />
+          <Text style={styles.loadingText}>We couldn't load your progress.</Text>
+          <TouchableOpacity style={[styles.modalButton, styles.saveButton, { marginTop: 16, flex: 0, paddingHorizontal: 32 }]} onPress={retry}>
+            <Text style={styles.buttonText}>Try again</Text>
+          </TouchableOpacity>
+        </View>
+      </Screen>
+    );
+  }
+
+  const chartWidth = Math.max(chartAreaWidth, subjects.length * MIN_SLOT_WIDTH);
+  const visibleReports = showAllSubjects ? termReports : termReports.slice(0, 5);
+  const att = attendance.value;
+
   return (
-    <Screen maxWidth={900} background={isDarkMode ? '#181A20' : '#037f8c'} keyboard>
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.headerContainer}>
-        <Text style={styles.headerTitle}>Academic Progress</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity 
-            style={styles.iconButton}
-            onPress={() => setIsDownloadModalVisible(true)}
-          >
-            <Icon name="download" size={24} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.iconButton}
-            onPress={() => setIsTargetModalVisible(true)}
-            accessibilityLabel="Add/Edit Targets"
-          >
-            <Icon name="add" size={28} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Term Selector */}
-      <View style={styles.termSelectorContainer}>
-        <Text style={styles.sectionLabel}>Select Term</Text>
-        <View style={styles.pickerWrapper}>
-          <Picker
-            selectedValue={selectedTerm}
-            onValueChange={setSelectedTerm}
-            style={styles.picker}
-            dropdownIconColor={isDarkMode ? "#FFF" : "#4A6FA5"}
-          >
-            {terms.map(term => (
-              <Picker.Item 
-                key={term} 
-                label={term} 
-                value={term} 
-                style={{
-                  color: isDarkMode ? '#FFF' : '#2C3E50',
-                  backgroundColor: isDarkMode ? '#23262F' : '#fff',
-                }}
-              />
-            ))}
-          </Picker>
-        </View>
-      </View>
-
-      {/* Scrollable Cards Section */}
-      <ScrollView
-        style={{ flex: 1, backgroundColor: isDarkMode ? '#181A20' : '#037f8c' }}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }}
-        nestedScrollEnabled={true}
-      >
-        {/* Performance Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.cardTitle}>Performance Overview</Text>
-              <Icon name="insights" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
-            </View>
-            <Text style={styles.termBadge}>{selectedTerm}</Text>
+    <Screen maxWidth={900} background={screenBg} keyboard>
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.headerContainer}>
+          <Text style={styles.headerTitle}>Academic Progress</Text>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={() => setIsDownloadModalVisible(true)}
+              disabled={!termsAsc.length}
+              accessibilityRole="button"
+              accessibilityLabel="Export report"
+            >
+              <Icon name="download" size={24} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={() => setIsTargetModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Set target scores"
+            >
+              <Icon name="flag" size={24} color="#fff" />
+            </TouchableOpacity>
           </View>
-          {/* Always render chart in a horizontal ScrollView for swiping */}
-          {chartData && chartData.datasets[0].data.some(v => typeof v === 'number' && isFinite(v) && v !== 0) ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: Math.max(600, subjects.length * 100), paddingBottom: 8 }}>
-              <View style={{ minWidth: Math.max(600, subjects.length * 100) }}>
-                {/* We create a NEW dataset that includes 0 and 100 as anchors */}
-                {(() => {
-                  const originalLabels = chartData.labels || [];
-                  const originalScores = chartData.datasets[0].data || [];
-                  // No anchor points, just use real subjects and scores
-                  return (
-                    <LineChart
-                      data={{
-                        labels: originalLabels,
-                        datasets: [
-                          {
-                            data: originalScores,
-                            color: chartData.datasets[0].color,
-                            strokeWidth: chartData.datasets[0].strokeWidth,
-                          },
-                        ],
-                      }}
-                      width={Math.max(600, subjects.length * 100)}
-                      height={220}
-                      yAxisLabel=""
-                      yAxisSuffix="%"
-                      fromZero={true}
-                      yAxisInterval={25}
-                      segments={4} // 0, 25, 50, 75, 100
-                      chartConfig={{
-                        backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
-                        backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
-                        backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
-                        decimalPlaces: 0,
-                        color: (opacity = 1) =>
-                          isDarkMode
-                            ? `rgba(9, 132, 227, ${opacity})`
-                            : `rgba(74, 111, 165, ${opacity})`,
-                        labelColor: (opacity = 1) =>
-                          isDarkMode
-                            ? `rgba(255,255,255,${opacity})`
-                            : `rgba(0,0,0,${opacity})`,
-                        style: {
-                          borderRadius: 16,
-                        },
-                        propsForDots: {
-                          r: 5,
-                          strokeWidth: 2,
-                          stroke: isDarkMode ? '#0984e3' : '#4A6FA5',
-                        },
-                        propsForLabels: {
-                          fontSize: 10,
-                          textAlign: 'center',
-                        },
-                        formatYLabel: (value) => `${value}%`,
-                        horizontalGridLines: {
-                          color: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
-                        },
-                        contentInset: { top: 10, bottom: 10 },
-                      }}
-                      bezier
-                      style={{
-                        marginVertical: 4,
-                        borderRadius: 12,
-                        alignSelf: 'stretch',
-                        minWidth: Math.max(600, subjects.length * 100),
-                        maxWidth: 900,
-                      }}
-                      renderDotContent={({ x, y, index, indexData }) => {
-                        const realIndex = index;
-                        if (!subjects[realIndex]) return null;
-                        const report = reports.find(r => r.report_type === subjects[realIndex]);
-                        return (
-                          <Text
-                            key={`dot-label-${realIndex}`}
-                            style={{
-                              position: 'absolute',
-                              left: x - 16,
-                              top: y - 28,
-                              width: 32,
-                              textAlign: 'center',
-                              color: report?.score >= 70 ? '#28B463' : report?.score >= 50 ? '#F39C12' : '#E74C3C',
-                              fontWeight: 'bold',
-                              fontSize: 13,
-                              backgroundColor: 'rgba(255,255,255,0.85)',
-                              borderRadius: 6,
-                              overflow: 'hidden',
-                              paddingHorizontal: 2,
-                            }}
-                          >
-                            {report ? `${report.score}%` : 'N/A'}
-                          </Text>
-                        );
-                      }}
-                    />
-                  );
-                })()}
-              </View>
-            </ScrollView>
-          ) : (
-            <View style={styles.noDataContainer}>
-              <Icon name="error-outline" size={24} color="#7F8C8D" />
-              <Text style={styles.noDataText}>No chart data available for {selectedTerm}</Text>
-            </View>
-          )}
         </View>
 
-        {/* Subjects Card */}
-        <View style={[styles.card, { marginBottom: 20 }]}> 
-          <View style={styles.cardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.cardTitle}>Subject Performance</Text>
-              <Icon name="bar-chart" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
-            </View>
-          </View>
-          <ScrollView
-            style={{ maxHeight: 600 }}
-            contentContainerStyle={{ flexGrow: 1 }}
-            nestedScrollEnabled={true}
-          >
-            <View>
-              <View className="tableHeader" style={styles.tableHeader}>
-                <Text style={[styles.headerCell, { flex: 2, textAlign: 'left' }]}>Subject</Text>
-                <Text style={[styles.headerCell, { flex: 1 }]}>Score</Text>
-                <Text style={[styles.headerCell, { flex: 1 }]}>Target</Text>
-                <Text style={[styles.headerCell, { flex: 1 }]}>Trend</Text>
-              </View>
-              {subjects.length > 0 ? (
-                (showAllSubjects ? subjects : subjects.slice(0, 5)).map((subject, index) => {
-                  const report = reports.find(r => r.report_type === subject);
-                  return (
-                    <View
-                      key={`${subject}-${index}`}
-                      style={[
-                        styles.tableRow,
-                        index % 2 === 0 ? styles.evenRow : styles.oddRow
-                      ]}
-                    >
-                      {/* Subject */}
-                      <View style={{ flex: 2, flexDirection: 'column', justifyContent: 'center' }}>
-                        <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{subject}</Text>
-                        {badges[subject] && (
-                          <Text style={styles.badge}>{badges[subject]}</Text>
-                        )}
-                      </View>
-                      {/* Score */}
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.cell,
-                            {
-                              textAlign: 'center',
-                              color: report?.score >= 70
-                                ? '#28B463'
-                                : report?.score >= 50
-                                ? '#F39C12'
-                                : '#E74C3C',
-                              fontWeight: '600'
-                            }
-                          ]}
-                        >
-                          {report ? `${report.score}%` : 'N/A'}
-                        </Text>
-                      </View>
-                      {/* Target */}
-                      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                        <Text style={styles.cell}>
-                          {targetScores[subject] || 'N/A'}
-                        </Text>
-                      </View>
-                      {/* Trend */}
-                      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                        {getTrendIndicator(subject)}
-                      </View>
-                    </View>
-                  );
-                })
-              ) : (
-                <View style={styles.noDataContainer}>
-                  <Icon name="error-outline" size={24} color="#7F8C8D" />
-                  <Text style={styles.noDataText}>No data available for {selectedTerm}</Text>
-                </View>
-              )}
-            </View>
-          </ScrollView>
-          {subjects.length > 5 && (
-            <View style={{ alignItems: 'center', marginTop: 12 }}>
-              <TouchableOpacity
-                style={{
-                  paddingHorizontal: 24,
-                  paddingVertical: 10,
-                  backgroundColor: '#4A6FA5',
-                  borderRadius: 20,
-                  minWidth: 120,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                onPress={() => setShowAllSubjects(prev => !prev)}
-              >
-                <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>
-                  {showAllSubjects ? 'View Less' : 'View All'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-
-        {/* Attendance Card */}
-        {attendance && attendance.total_days > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={styles.cardTitle}>Attendance Summary</Text>
-                <Icon name="event-available" size={20} color={isDarkMode ? '#0984e3' : '#4A6FA5'} style={{ marginLeft: 8 }} />
-              </View>
-            </View>
-            <View style={styles.attendanceContent}>
-              <View style={styles.attendanceStats}>
-                <View style={styles.statItem}>
-                  <Text style={styles.statValue}>{attendance.attendance}</Text>
-                  <Text style={styles.statLabel}>Days Present</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={styles.statValue}>{attendance.total_days}</Text>
-                  <Text style={styles.statLabel}>Total Days</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={[styles.statValue, { color: '#4A6FA5' }]}>
-                    {
-                      attendance.total_days > 0
-                        ? ((attendance.attendance / attendance.total_days) * 100).toFixed(1) + '%'
-                        : 'N/A'
-                    }
-                  </Text>
-                  <Text style={styles.statLabel}>Attendance Rate</Text>
-                </View>
-              </View>
-              <View style={styles.progressBarContainer}>
-                <View style={styles.progressBar}>
-                  <View style={{
-                    width: attendance.total_days > 0
-                      ? `${(attendance.attendance / attendance.total_days) * 100}%`
-                      : '0%',
-                    height: '100%',
-                    backgroundColor: '#4A6FA5',
-                    borderRadius: 5,
-                  }} />
-                </View>
-              </View>
-            </View>
+        {/* Term Selector */}
+        {termsAsc.length > 0 ? (
+          <View style={styles.termSelectorContainer}>
+            <Text style={styles.sectionLabel}>Select Term</Text>
+            {termPicker(selectedTermKey, setSelectedTermKey)}
           </View>
         ) : null}
 
-        {/* Modals */}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />}
+        >
+          {loadError ? (
+            <Text style={[styles.noDataText, { color: '#fff', marginBottom: 12 }]}>
+              Couldn't refresh. Showing the last loaded data — pull down to try again.
+            </Text>
+          ) : null}
+
+          {/* Performance Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
+                <Text style={styles.cardTitle}>Performance Overview</Text>
+                <Icon name="insights" size={20} color={accent} style={{ marginLeft: 8 }} />
+              </View>
+              {selectedTerm ? <Text style={styles.termBadge}>{selectedTerm.label}</Text> : null}
+            </View>
+            <View onLayout={e => setChartAreaWidth(Math.floor(e.nativeEvent.layout.width))}>
+              {termReports.length === 0 ? (
+                <View style={styles.noDataContainer}>
+                  <Icon name="error-outline" size={24} color="#7F8C8D" />
+                  <Text style={styles.noDataText}>
+                    {selectedTerm ? `No results yet for ${selectedTerm.label}` : 'No results yet'}
+                  </Text>
+                </View>
+              ) : chartAreaWidth === 0 ? (
+                <View style={{ height: CHART_HEIGHT }} />
+              ) : (
+                <ScrollView
+                  horizontal
+                  scrollEnabled={chartWidth > chartAreaWidth}
+                  showsHorizontalScrollIndicator={chartWidth > chartAreaWidth}
+                  accessible
+                  accessibilityLabel={`Scores for ${selectedTerm?.label}: ${termReports.map(r => `${r.report_type} ${r.score}%`).join(', ')}`}
+                >
+                  <LineChart
+                    data={{
+                      labels: subjects,
+                      datasets: [
+                        { data: termReports.map(r => r.score), strokeWidth: 2 },
+                        // invisible anchors so the y-axis always spans 0–100
+                        { data: [100], withDots: false, color: () => 'transparent' },
+                      ],
+                    }}
+                    width={chartWidth}
+                    height={CHART_HEIGHT}
+                    yAxisSuffix="%"
+                    fromZero
+                    segments={4}
+                    chartConfig={{
+                      backgroundColor: isDarkMode ? '#23262F' : '#FFFFFF',
+                      backgroundGradientFrom: isDarkMode ? '#23262F' : '#FFFFFF',
+                      backgroundGradientTo: isDarkMode ? '#23262F' : '#FFFFFF',
+                      decimalPlaces: 0,
+                      color: (opacity = 1) =>
+                        isDarkMode ? `rgba(9, 132, 227, ${opacity})` : `rgba(74, 111, 165, ${opacity})`,
+                      labelColor: (opacity = 1) =>
+                        isDarkMode ? `rgba(255,255,255,${opacity})` : `rgba(0,0,0,${opacity})`,
+                      propsForDots: { r: 5, strokeWidth: 2, stroke: accent },
+                      propsForLabels: { fontSize: 10 },
+                    }}
+                    formatXLabel={(label) => (label.length > 10 ? `${label.slice(0, 9)}…` : label)}
+                    bezier
+                    style={{ marginVertical: 4, borderRadius: 12 }}
+                    renderDotContent={({ x, y, index, indexData }) => {
+                      const report = termReports[index];
+                      // skip the invisible 0–100 anchor series
+                      if (!report || indexData !== report.score) return null;
+                      return (
+                        <Text
+                          key={`dot-label-${index}`}
+                          style={{
+                            position: 'absolute',
+                            left: x - 18,
+                            top: y - 26,
+                            width: 36,
+                            textAlign: 'center',
+                            color: scoreColor(report.score),
+                            fontWeight: 'bold',
+                            fontSize: 12,
+                          }}
+                        >
+                          {report.score}%
+                        </Text>
+                      );
+                    }}
+                  />
+                </ScrollView>
+              )}
+            </View>
+          </View>
+
+          {/* Subjects Card */}
+          <View style={[styles.card, { marginBottom: 20 }]}>
+            <View style={styles.cardHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.cardTitle}>Subject Performance</Text>
+                <Icon name="bar-chart" size={20} color={accent} style={{ marginLeft: 8 }} />
+              </View>
+            </View>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.headerCell, { flex: 2, textAlign: 'left' }]}>Subject</Text>
+              <Text style={[styles.headerCell, { flex: 1 }]}>Score</Text>
+              <Text style={[styles.headerCell, { flex: 1 }]}>Target</Text>
+              <Text style={[styles.headerCell, { flex: 1 }]}>Trend</Text>
+            </View>
+            {termReports.length > 0 ? (
+              visibleReports.map((report, index) => (
+                <Pressable
+                  key={report.report_type}
+                  onPress={() => setSelectedSubject(analysisFor(report.report_type))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${report.report_type}, ${report.score} percent. View history`}
+                  style={({ pressed }) => [
+                    styles.tableRow,
+                    index % 2 === 0 ? styles.evenRow : styles.oddRow,
+                    pressed && { opacity: 0.6 },
+                  ]}
+                >
+                  <View style={{ flex: 2, justifyContent: 'center' }}>
+                    <Text style={[styles.cell, { textAlign: 'left', fontWeight: '500' }]}>{report.report_type}</Text>
+                    {badges[report.report_type] ? <Text style={styles.badge}>{badges[report.report_type]}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, justifyContent: 'center' }}>
+                    <Text style={[styles.cell, { textAlign: 'center', color: scoreColor(report.score), fontWeight: '600' }]}>
+                      {report.score}%
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={styles.cell}>{targetScores[report.report_type] ? `${targetScores[report.report_type]}%` : '—'}</Text>
+                  </View>
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                    {trendView(report.report_type)}
+                  </View>
+                </Pressable>
+              ))
+            ) : (
+              <View style={styles.noDataContainer}>
+                <Icon name="error-outline" size={24} color="#7F8C8D" />
+                <Text style={styles.noDataText}>
+                  {selectedTerm ? `No data available for ${selectedTerm.label}` : 'No data available'}
+                </Text>
+              </View>
+            )}
+            {termReports.length > 5 && (
+              <View style={{ alignItems: 'center', marginTop: 12 }}>
+                <TouchableOpacity
+                  style={{
+                    paddingHorizontal: 24,
+                    paddingVertical: 10,
+                    backgroundColor: '#4A6FA5',
+                    borderRadius: 20,
+                    minWidth: 120,
+                    alignItems: 'center',
+                  }}
+                  onPress={() => setShowAllSubjects(prev => !prev)}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>
+                    {showAllSubjects ? 'View Less' : `View All (${termReports.length})`}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {/* Attendance Card */}
+          {selectedTerm ? (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={styles.cardTitle}>Attendance Summary</Text>
+                  <Icon name="event-available" size={20} color={accent} style={{ marginLeft: 8 }} />
+                </View>
+                {attendance.status === 'loading' ? <ActivityIndicator size="small" color={accent} /> : null}
+              </View>
+              {attendance.status === 'error' ? (
+                <Text style={styles.noDataText}>Couldn't load attendance. Pull down to try again.</Text>
+              ) : !att ? (
+                attendance.status === 'loading' ? null : <Text style={styles.noDataText}>No attendance data.</Text>
+              ) : att.total === 0 ? (
+                <Text style={styles.noDataText}>No attendance recorded for {selectedTerm.label} yet.</Text>
+              ) : (
+                <View style={styles.attendanceContent}>
+                  <View style={styles.attendanceStats}>
+                    <View style={styles.statItem}>
+                      <Text style={styles.statValue}>{att.attended}</Text>
+                      <Text style={styles.statLabel}>Sessions Attended</Text>
+                    </View>
+                    <View style={styles.statItem}>
+                      <Text style={styles.statValue}>{att.total}</Text>
+                      <Text style={styles.statLabel}>Sessions Recorded</Text>
+                    </View>
+                    <View style={styles.statItem}>
+                      <Text style={[styles.statValue, { color: accent }]}>{att.rate.toFixed(1)}%</Text>
+                      <Text style={styles.statLabel}>Attendance Rate</Text>
+                    </View>
+                  </View>
+                  <View style={styles.progressBarContainer}>
+                    <View
+                      style={styles.progressBar}
+                      accessibilityRole="progressbar"
+                      accessibilityValue={{ min: 0, max: 100, now: Math.round(att.rate) }}
+                    >
+                      <View style={{ width: `${att.rate}%`, height: '100%', backgroundColor: accent, borderRadius: 5 }} />
+                    </View>
+                  </View>
+                </View>
+              )}
+            </View>
+          ) : null}
+        </ScrollView>
+
         {renderGoalSettingModal()}
         {renderSubjectAnalysisModal()}
         {renderDownloadModal()}
-      </ScrollView>
-    </View>
+      </View>
     </Screen>
   );
 };
