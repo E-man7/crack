@@ -51,12 +51,13 @@ export const formatSize = (bytes) => {
  * Upload one picked document and return its assignment_files fields.
  * Sends the real bytes (the old code uploaded base64 text, corrupting files).
  */
-export async function uploadAssignmentFile(asset, userId) {
+export async function uploadAssignmentFile(asset, userId, folder = `assignments/${userId}`) {
   if (asset.size && asset.size > MAX_FILE_MB * 1024 * 1024) {
     throw new Error(`${asset.name} is larger than ${MAX_FILE_MB} MB.`);
   }
   const ext = extOf(asset.name) || 'bin';
-  const path = `assignments/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  // `folder` lets student submissions live under submissions/<adm_no>/<assignment>.
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const contentType = asset.mimeType || MIME[ext] || 'application/octet-stream';
 
   let body;

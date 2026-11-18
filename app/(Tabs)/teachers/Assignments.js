@@ -503,6 +503,7 @@ const AssignmentsScreen = () => {
       {detail && (
         <AssignmentDetail
           assignment={detail}
+          schoolId={schoolId}
           isDarkMode={isDarkMode}
           onClose={() => setDetail(null)}
           onEdit={() => openEdit(detail)}

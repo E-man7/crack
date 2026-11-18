@@ -9,12 +9,14 @@ import {
   openAssignmentFile, fileIcon, formatSize, formatDeadline, dueInfo, isDraft, SUBMISSION_TYPES,
 } from '../../utils/assignments';
 import ModalScreen from '../layout/ModalScreen';
+import SubmissionsPanel from './SubmissionsPanel';
 import { MAX_SCALE } from '../../constants/typography';
 
-export default function AssignmentDetail({ assignment, isDarkMode, onClose, onEdit, onRemind, onDelete, onPublish }) {
+export default function AssignmentDetail({ assignment, schoolId, isDarkMode, onClose, onEdit, onRemind, onDelete, onPublish }) {
   const c = palette(isDarkMode);
   const s = useMemo(() => makeStyles(c), [isDarkMode]);
   const [opening, setOpening] = useState(null);
+  const [showSubmissions, setShowSubmissions] = useState(false);
   if (!assignment) return null;
 
   const due = dueInfo(assignment);
@@ -68,6 +70,22 @@ export default function AssignmentDetail({ assignment, isDarkMode, onClose, onEd
             {submission && <Meta icon="assignment-turned-in">{submission}</Meta>}
           </View>
 
+          {!draft && (
+            <TouchableOpacity
+              style={s.submissionsButton}
+              onPress={() => setShowSubmissions(true)}
+              accessibilityRole="button"
+              accessibilityLabel="View and grade submissions"
+            >
+              <MaterialIcons name="fact-check" size={22} color={c.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.submissionsTitle}>Submissions & grading</Text>
+                <Text style={s.muted}>See who handed in, open their work and grade it</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={22} color={c.muted} />
+            </TouchableOpacity>
+          )}
+
           <Text style={s.sectionTitle}>Instructions</Text>
           <Text style={s.content} selectable>{assignment.content || 'No instructions.'}</Text>
 
@@ -110,6 +128,15 @@ export default function AssignmentDetail({ assignment, isDarkMode, onClose, onEd
           )}
         </View>
       </View>
+      {/* Rendered inside this modal so it stacks correctly on iOS. */}
+      {showSubmissions && (
+        <SubmissionsPanel
+          assignment={assignment}
+          schoolId={schoolId}
+          isDarkMode={isDarkMode}
+          onClose={() => setShowSubmissions(false)}
+        />
+      )}
     </ModalScreen>
   );
 }
@@ -141,6 +168,8 @@ const makeStyles = (c) => StyleSheet.create({
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, marginBottom: 8 },
   fileName: { color: c.text, fontWeight: '600' },
   note: { flexDirection: 'row', gap: 8, marginTop: 20, padding: 12, borderRadius: 10, backgroundColor: c.cardAlt },
+  submissionsButton: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, marginTop: 16, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: c.primary, backgroundColor: c.primarySoft },
+  submissionsTitle: { color: c.text, fontWeight: '700', fontSize: 15 },
   noteText: { flex: 1, color: c.muted },
   footer: { flexDirection: 'row', gap: 10, padding: 12, borderTopWidth: 1, borderTopColor: c.border },
   footerAction: { minHeight: 50, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
