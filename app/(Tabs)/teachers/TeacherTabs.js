@@ -21,6 +21,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Timetable from './Timetable';
+import { cancelLessonReminders } from '../../../utils/lessonReminders';
 import TransportTabs from '../Transport/TransportTabs';
 
 const Tab = createBottomTabNavigator();
@@ -202,6 +203,7 @@ const MainTabs = ({ navigation }) => {
           text: 'Sign Out', 
           style: 'destructive',
           onPress: async () => {
+            await cancelLessonReminders().catch(() => {});
             await supabase.auth.signOut();
             if (Platform.OS === 'web') {
               window.location.href = '/'; // Redirect to root instead of reload

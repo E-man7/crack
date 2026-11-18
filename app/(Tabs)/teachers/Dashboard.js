@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { 
   View, Text, StyleSheet, SafeAreaView, Image, FlatList, TouchableOpacity, 
   Modal, ActivityIndicator, Alert, Switch, StatusBar, ScrollView, Platform,
-  Dimensions
+  Dimensions, Linking
 } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { LineChart } from 'react-native-chart-kit';
@@ -10,7 +10,10 @@ import supabase from '../../supabase';
 import profileUpload from '../../profileUpload'; // adjust path as needed
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import * as Notifications from 'expo-notifications';
+import {
+  syncLessonReminders, cancelLessonReminders, ensureNotificationPermission,
+  getPeriodTime, dayName, isBreak,
+} from '../../../utils/lessonReminders';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
@@ -21,10 +24,6 @@ const modalWidth = Math.min(screenWidth * 0.95, 400);
 const profileImageSize = Math.min(90, screenWidth * 0.22);
 const avatarImageSize = Math.min(70, screenWidth * 0.16);
 
-// Add days and todayName logic (keep in sync with Timetable.js)
-const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const todayIdx = new Date().getDay(); // 0=Sunday, 1=Monday, ...
-const todayName = days[(todayIdx + 6) % 7]; // shift so Monday=0
 
 const styles = StyleSheet.create({
   container: {
@@ -395,21 +394,6 @@ const dynamicStyles = {
   // Add any other keys you use in your JSX
 };
 
-// Helper: Convert period number to start/end times
-const getPeriodTime = (period) => {
-  const schedule = {
-    1: { start: '08:00', end: '08:40' },
-    2: { start: '08:45', end: '09:25' },
-    3: { start: '09:30', end: '10:10' },
-    4: { start: '10:30', end: '11:10' },
-    5: { start: '11:15', end: '11:55' },
-    6: { start: '12:00', end: '12:40' },
-    7: { start: '14:00', end: '14:40' },
-    8: { start: '14:45', end: '15:25' },
-  };
-  return schedule[period] || { start: '08:00', end: '09:00' };
-};
-
 const ProfileScreen = () => {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
@@ -433,170 +417,23 @@ const ProfileScreen = () => {
   const [lessonRemindersEnabled, setLessonRemindersEnabled] = useState(true);
   const [loadingPreferences, setLoadingPreferences] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const notificationListener = useRef();
-  const responseListener = useRef();
   const { isDarkMode } = useTheme(); 
-  const notificationsScheduledRef = useRef(false);
-  const [showAllLessons, setShowAllLessons] = useState(false); // <-- Add this line
+  const [showAllLessons, setShowAllLessons] = useState(false);
   const [schoolId, setSchoolId] = useState(null);
   const [userSchoolId, setUserSchoolId] = useState(null); // Track user's school_id
+  const scheduleLoadedRef = useRef(false);
 
+  // Keep lesson reminders in sync with the timetable and the user's preference.
+  // Reminders are weekly OS notifications: they stay scheduled when the user
+  // leaves this screen or closes the app.
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-    
-    const requestPermissions = async () => {
-      try {
-        const { status } = await Notifications.requestPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert(
-            'Notification Permission',
-            'Please enable notifications to receive lesson reminders',
-            [{ text: 'OK' }]
-          );
-        }
-      } catch (error) {
-        console.warn('Failed to request notification permissions:', error);
-      }
-    };
-    
-    requestPermissions();
-    
-    return () => {
-      if (notificationListener.current) {
-        notificationListener.current.remove();
-      }
-      if (responseListener.current) {
-        responseListener.current.remove();
-      }
-    };
-  }, []);
+    if (Platform.OS === 'web' || loadingPreferences || scheduleLoading || scheduleError) return;
 
-  
-  useEffect(() => {
-    notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
-      console.log('Notification received:', notification);
-    });
-
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-      console.log('Notification response:', response);
-    });
-
-    return () => {
-      if (notificationListener.current) {
-        notificationListener.current.remove();
-      }
-      if (responseListener.current) {
-        responseListener.current.remove();
-      }
-    };
-  }, []);
-
-
-  useEffect(() => {
-    if (!lessonRemindersEnabled || !lessonSchedule.length || !isFocused || Platform.OS === 'web') return;
-
-    // Cancel all notifications and reschedule on every schedule change
-    let isMounted = true;
-    const scheduledNotificationIds = [];
-
-    const scheduleReminders = async () => {
-      try {
-        await Notifications.cancelAllScheduledNotificationsAsync();
-
-        // Use a Set to avoid duplicate notifications for the same lesson time
-        const scheduledTimes = new Set();
-        let notificationCount = 0;
-
-        for (const lesson of lessonSchedule) {
-          // Only schedule for lessons belonging to this teacher (if tsc_number is present)
-          if (lesson.tsc_number && lesson.tsc_number !== tscNumber) continue;
-
-          const [hours, minutes] = lesson.start_time.split(':').map(Number);
-          const lessonDay = getExpoWeekday(lesson.day);
-
-          // Calculate notification time 5 minutes before lesson
-          let notifHour = hours;
-          let notifMinute = minutes - 5;
-          if (notifMinute < 0) {
-            notifHour = notifHour - 1;
-            notifMinute = 60 + notifMinute;
-            if (notifHour < 0) notifHour = 23;
-          }
-
-          // Prevent duplicates
-          const key = `${lessonDay}-${notifHour}-${notifMinute}-${lesson.subject}`;
-          if (scheduledTimes.has(key)) continue;
-          scheduledTimes.add(key);
-
-          // Only schedule if within Expo's notification limit
-          if (notificationCount >= 64) {
-            if (notificationCount === 64) {
-              console.warn('Expo notification limit reached (64). Some lessons will not have reminders.');
-            }
-            continue;
-          }
-
-          // Only schedule for future times today, otherwise let repeats handle future weeks
-          const now = new Date();
-          const todayExpoWeekday = now.getDay() === 0 ? 1 : now.getDay() + 1; // Expo: 1=Sunday, 2=Monday, ..., 7=Saturday
-          let shouldSchedule = true;
-          if (lessonDay === todayExpoWeekday) {
-            if (
-              notifHour < now.getHours() ||
-              (notifHour === now.getHours() && notifMinute <= now.getMinutes())
-            ) {
-              // Time has already passed today, skip scheduling for today
-              shouldSchedule = false;
-            }
-          }
-
-          if (shouldSchedule) {
-            const id = await Notifications.scheduleNotificationAsync({
-              content: {
-                title: 'Upcoming Lesson',
-                body: `Your ${lesson.subject} class starts in 5 minutes`,
-                sound: true,
-                priority: Notifications.AndroidNotificationPriority.HIGH,
-              },
-              trigger: {
-                weekday: lessonDay,
-                hour: notifHour,
-                minute: notifMinute,
-                repeats: true,
-              },
-            });
-            scheduledNotificationIds.push(id);
-            notificationCount++;
-          }
-        }
-        notificationsScheduledRef.current = true;
-      } catch (error) {
-        console.warn('Notification scheduling failed:', error);
-      }
-    };
-
-    scheduleReminders();
-
-    return () => {
-      if (isMounted && Platform.OS !== 'web') {
-        try {
-          Notifications.cancelAllScheduledNotificationsAsync();
-        } catch (error) {
-          console.warn('Failed to cancel notifications:', error);
-        }
-      }
-      notificationsScheduledRef.current = false;
-      isMounted = false;
-    };
-  }, [lessonSchedule, lessonRemindersEnabled, isFocused, tscNumber]);
-
-  // Helper: Map day name to Expo weekday (1=Sunday, 2=Monday, ..., 7=Saturday)
-  const getExpoWeekday = (dayName) => {
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    // Expo: 1=Sunday, 2=Monday, ..., 7=Saturday
-    const idx = days.findIndex(day => day.toLowerCase() === dayName.toLowerCase());
-    return idx === 0 ? 1 : idx + 1;
-  };
+    const work = lessonRemindersEnabled
+      ? syncLessonReminders(lessonSchedule)
+      : cancelLessonReminders();
+    work.catch(error => console.warn('Lesson reminder sync failed:', error));
+  }, [lessonSchedule, lessonRemindersEnabled, loadingPreferences, scheduleLoading, scheduleError]);
 
   // Fetch user preferences (including reminder settings)
   useEffect(() => {
@@ -605,40 +442,20 @@ const ProfileScreen = () => {
     const fetchUserPreferences = async () => {
       try {
         setLoadingPreferences(true);
-        
-        // Get the current authenticated user for RLS compliance
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError) throw userError;
-        
-        if (!user) {
-          console.log('No authenticated user found for preferences');
-          setLessonRemindersEnabled(true); // Default value
-          return;
-        }
-
         const { data, error } = await supabase
           .from('user_preferences')
           .select('lesson_reminders')
           .eq('user_id', tscNumber)
-          .single();
+          .maybeSingle();
 
-        if (error && error.code !== 'PGRST116' && error.code !== 'OFFLINE_NO_CACHE') {
-          // Log but don't throw for RLS errors, just use default
-          if (error.code === '42501') {
-            console.log('RLS policy restricting access to user preferences, using default');
-            setLessonRemindersEnabled(true);
-            return;
-          }
-          throw error; // Ignore "no rows" error and offline cache miss
+        if (error && error.code !== 'OFFLINE_NO_CACHE') {
+          // RLS or other read errors: fall back to the default
+          console.log('Could not read user preferences, using default:', error.message);
         }
-        
-        // Set to stored preference or default to true
         setLessonRemindersEnabled(data?.lesson_reminders ?? true);
       } catch (error) {
         console.error('Error fetching user preferences:', error);
-        if (error.code !== 'OFFLINE_NO_CACHE') {
-          Alert.alert('Error', 'Failed to load user preferences');
-        }
+        setLessonRemindersEnabled(true);
       } finally {
         setLoadingPreferences(false);
       }
@@ -647,43 +464,37 @@ const ProfileScreen = () => {
     fetchUserPreferences();
   }, [tscNumber]);
 
-  // Save user preferences when they change
-  useEffect(() => {
-    if (!tscNumber || loadingPreferences) return;
-
-    const saveUserPreferences = async () => {
-      try {
-        // Get the current authenticated user
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError) throw userError;
-        
-        if (!user) {
-          throw new Error('No authenticated user found');
-        }
-
-        const { error } = await supabase
-          .from('user_preferences')
-          .upsert({
-            user_id: tscNumber,
-            lesson_reminders: lessonRemindersEnabled,
-            updated_at: new Date().toISOString(),
-          }, {
-            onConflict: 'user_id'
-          });
-
-        if (error) throw error;
-      } catch (error) {
-        console.error('Error saving user preferences:', error);
-        // Only revert and show alert if it's not an offline error
-        if (error.code !== 'OFFLINE_NO_CACHE') {
-          setLessonRemindersEnabled(prev => !prev);
-          Alert.alert('Error', 'Failed to save reminder preference. Please try again.');
-        }
+  // Toggle reminders: update the UI, then persist. On failure revert once
+  // (no save-effect loop).
+  const toggleLessonReminders = async (enabled) => {
+    if (!tscNumber) return;
+    if (enabled && Platform.OS !== 'web') {
+      const granted = await ensureNotificationPermission().catch(() => false);
+      if (!granted) {
+        Alert.alert(
+          'Notifications are off',
+          'Allow notifications for this app in your device settings to receive lesson reminders.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          ]
+        );
+        return;
       }
-    };
-
-    saveUserPreferences();
-  }, [lessonRemindersEnabled, tscNumber]);
+    }
+    setLessonRemindersEnabled(enabled);
+    const { error } = await supabase
+      .from('user_preferences')
+      .upsert(
+        { user_id: tscNumber, lesson_reminders: enabled, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id' }
+      );
+    if (error && error.code !== 'OFFLINE_NO_CACHE') {
+      console.error('Error saving user preferences:', error);
+      setLessonRemindersEnabled(!enabled);
+      Alert.alert('Error', 'Failed to save reminder preference. Please try again.');
+    }
+  };
 
   // Fetch user session
   useEffect(() => {
@@ -786,7 +597,7 @@ const ProfileScreen = () => {
   useEffect(() => {
     const fetchLessonSchedule = async () => {
       try {
-        setScheduleLoading(true);
+        if (!scheduleLoadedRef.current) setScheduleLoading(true);
         const { data: { user }, error: userError } = await supabase.auth.getUser();
         if (userError || !user) {
           setScheduleError('User not authenticated');
@@ -835,10 +646,15 @@ const ProfileScreen = () => {
         }
 
         // Map to expected lessonSchedule structure
-        const mapped = filtered.map(lesson => {
+        // Periods without a bell time are skipped rather than shown at a made-up time.
+        const mapped = filtered
+          .filter(lesson => getPeriodTime(lesson.period))
+          .sort((a, b) => a.period - b.period)
+          .map(lesson => {
           const time = getPeriodTime(lesson.period);
           return {
             day: lesson.day,
+            period: lesson.period,
             start_time: time.start,
             end_time: time.end,
             subject: lesson.subject || '—',
@@ -850,6 +666,7 @@ const ProfileScreen = () => {
 
         setLessonSchedule(mapped);
         setScheduleError(null);
+        scheduleLoadedRef.current = true;
       } catch (error) {
         console.error('Error fetching timetable:', error);
         setScheduleError(error.message || 'Failed to load schedule');
@@ -859,10 +676,11 @@ const ProfileScreen = () => {
       }
     };
 
-    if (userType === 'teacher' && userSchoolId) {
+    // Refetch on focus so timetable changes reach the screen and the reminders.
+    if (userType === 'teacher' && userSchoolId && isFocused) {
       fetchLessonSchedule();
     }
-  }, [userType, userSchoolId]);
+  }, [userType, userSchoolId, isFocused]);
 
   // Fetch subjects (no change needed unless you want to restrict subjects by school)
   useEffect(() => {
@@ -1141,12 +959,8 @@ const ProfileScreen = () => {
   // Replace renderScheduleSection with the new layout for today's lessons only
   const renderScheduleSection = () => {
     // Filter today's lessons (excluding breaks/lunch)
-    const todaysLessons = lessonSchedule
-      .filter(
-        l => l.day === todayName &&
-        l.subject &&
-        !/break|lunch/i.test(l.subject)
-      );
+    const todayName = dayName();
+    const todaysLessons = lessonSchedule.filter(l => l.day === todayName && !isBreak(l.subject));
 
     const visibleLessons = showAllLessons ? todaysLessons : todaysLessons.slice(0, 4);
 
@@ -1170,7 +984,7 @@ const ProfileScreen = () => {
             ) : (
               <Switch
                 value={lessonRemindersEnabled}
-                onValueChange={() => setLessonRemindersEnabled(prev => !prev)}
+                onValueChange={toggleLessonReminders}
                 trackColor={{ false: "#767577", true: isDarkMode ? "#0984e3" : "#81b0ff" }}
                 thumbColor={lessonRemindersEnabled ? (isDarkMode ? "#0984e3" : "#037f8c") : "#f4f3f4"}
                 ios_backgroundColor={isDarkMode ? "#23262F" : "#3e3e3e"}
@@ -1193,7 +1007,7 @@ const ProfileScreen = () => {
           <>
             <View style={styles.scheduleList}>
               {visibleLessons.map(item => (
-                <View key={`${item.day}-${item.start_time}-${item.subject}`}>
+                <View key={`${item.day}-${item.period}`}>
                   {renderLessonItem({ item })}
                 </View>
               ))}

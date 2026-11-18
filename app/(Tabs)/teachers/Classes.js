@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator,
   ScrollView, TextInput, Dimensions, Image, Modal, Alert, Platform
@@ -6,14 +6,14 @@ import {
 import { Picker } from '@react-native-picker/picker';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import * as FileSystem from 'expo-file-system';
+// The root expo-file-system API throws for these functions since SDK 54.
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { Linking } from 'react-native';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
-import { FaWhatsapp, FaPhone, FaEnvelope } from "react-icons/fa6";
-import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 
 const { width: screenWidth } = Dimensions.get('window');
 const cardMaxWidth = Math.min(screenWidth * 0.98, 600);
@@ -22,6 +22,89 @@ const pickerWidth = Math.max(90, Math.min(140, screenWidth * 0.32));
 const badgeSize = Math.max(28, Math.min(38, screenWidth * 0.09));
 const avatarSizeSmall = Math.max(32, Math.min(44, screenWidth * 0.11));
 const avatarSizeLarge = Math.max(48, Math.min(70, screenWidth * 0.18));
+
+// ---- Date helpers -----------------------------------------------------------
+// Dates are handled as local calendar days ("YYYY-MM-DD"). new Date('2026-11-20')
+// is midnight UTC (03:00 in Kenya) and toISOString() converts back to UTC, which
+// shifted attendance dates and rejected the last day of term.
+const pad2 = (n) => String(n).padStart(2, '0');
+const toLocalDateStr = (date) =>
+  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+const dayStr = (value) => String(value || '').slice(0, 10);
+const parseLocalDate = (value) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+};
+const formatDay = (value) => parseLocalDate(value).toLocaleDateString();
+const isWithinTerm = (date, term) => {
+  const d = toLocalDateStr(date);
+  return d >= dayStr(term.opening_date) && d <= dayStr(term.closing_date);
+};
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+// Start/end day for the attendance history filter.
+const attendanceRange = (filter, term) => {
+  const today = startOfToday();
+  const mondayOffset = (today.getDay() + 6) % 7; // days since Monday
+  switch (filter) {
+    case 'thisWeek': {
+      const start = new Date(today);
+      start.setDate(today.getDate() - mondayOffset);
+      return { start, end: today };
+    }
+    case 'lastWeek': {
+      const start = new Date(today);
+      start.setDate(today.getDate() - mondayOffset - 7);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      return { start, end };
+    }
+    case 'month': {
+      const start = new Date(today);
+      start.setMonth(today.getMonth() - 1);
+      return { start, end: today };
+    }
+    case 'term':
+      if (term) return { start: parseLocalDate(term.opening_date), end: parseLocalDate(term.closing_date) };
+      return { start: today, end: today };
+    default:
+      return { start: today, end: today };
+  }
+};
+
+// "Term 2", "term 2 2026", "TERM 2" -> "Term 2" (grades/reports use this label).
+const termLabel = (termName) => {
+  const m = /term\s*(\d)/i.exec(String(termName || ''));
+  return m ? `Term ${m[1]}` : null;
+};
+
+// ---- Other helpers ----------------------------------------------------------
+const matchesSearch = (student, query) => {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return String(student.name ?? '').toLowerCase().includes(q) ||
+    String(student.adm_no ?? '').toLowerCase().includes(q);
+};
+
+// Kenyan numbers: 07xx/01xx -> 2547xx/2541xx for WhatsApp links.
+const toWhatsAppNumber = (phone) => {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = '254' + digits.slice(1);
+  return digits;
+};
+
+const formatMoney = (value) => `KES ${Number(value || 0).toLocaleString()}`;
+
+const csvCell = (value) => {
+  const text = String(value ?? '');
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+const ATTENDED_STATUSES = ['present', 'late'];
 
 const ClassesTab = () => {
   const [classes, setClasses] = useState([]);
@@ -36,7 +119,10 @@ const ClassesTab = () => {
   });
   const [displayOption, setDisplayOption] = useState('progress');
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); // class / student list
+  const [detailsLoading, setDetailsLoading] = useState(false); // selected student's details
+  const [schoolError, setSchoolError] = useState(null);
+  const detailsRequestRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [teacherClass, setTeacherClass] = useState(null);
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
@@ -56,10 +142,11 @@ const ClassesTab = () => {
   const [studentsCollapsed, setStudentsCollapsed] = useState(false);
   const [showStudentListModal, setShowStudentListModal] = useState(false);
   const [myClasses, setMyClasses] = useState([]);
-  const [activeClassMode, setActiveClassMode] = useState('my'); // 'my' or 'all'
+  const [activeClassMode, setActiveClassMode] = useState('all'); // 'my' or 'all'
+  const [allClasses, setAllClasses] = useState([]);
 
   
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: isDarkMode ? '#181A20' : '#49AAAE',
@@ -686,17 +773,30 @@ const ClassesTab = () => {
       borderLeftWidth: 4,
       borderLeftColor: '#0984e3',
     },
-  });
+  }), [isDarkMode]);
 
   useEffect(() => {
     // Fetch schoolId first, then fetch classes, teacher class, school terms, and myClasses
     const init = async () => {
       const id = await getCurrentUserSchoolId();
+      if (!id) {
+        // Without a school every query would be unfiltered: show nothing instead.
+        setSchoolError('Could not determine your school. Please sign out and sign in again.');
+        return;
+      }
       setSchoolId(id);
-      fetchClasses(id);
-      fetchTeacherClass(id);
       fetchSchoolTerms();
-      fetchMyClasses(id);
+      const [all, mine] = await Promise.all([fetchClasses(id), fetchMyClasses(id)]);
+      const teacherCls = await fetchTeacherClass(id);
+      if (mine.length > 0) {
+        setActiveClassMode('my');
+        setClasses(mine);
+      } else {
+        setActiveClassMode('all');
+        setClasses(all);
+      }
+      const first = teacherCls || (mine.length > 0 ? mine[0] : all[0]);
+      if (first) selectClass(first, id);
     };
     init();
   }, []);
@@ -716,13 +816,13 @@ const ClassesTab = () => {
       // Auto-select the current active term
       if (data && data.length > 0) {
         const currentDate = new Date();
-        const activeTerm = data.find(term => {
-          const openingDate = new Date(term.opening_date);
-          const closingDate = new Date(term.closing_date);
-          return currentDate >= openingDate && currentDate <= closingDate;
-        });
+        const activeTerm = data.find(term => isWithinTerm(currentDate, term));
         
-        setSelectedSchoolTerm(activeTerm || data[0]);
+        const term = activeTerm || data[0];
+        setSelectedSchoolTerm(term);
+        // Show grades/reports for the current term instead of always Term 1.
+        const label = termLabel(term.term_name);
+        if (label) setSelectedTerm(label);
       }
     } catch (error) {
       console.error('Error fetching school terms:', error);
@@ -733,7 +833,7 @@ const ClassesTab = () => {
   const fetchTeacherClass = async (schoolIdParam) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) return null;
 
       const { data, error } = await supabase
         .from('teachers')
@@ -743,42 +843,37 @@ const ClassesTab = () => {
 
       if (error) throw error;
       // Only set if teacher is in this school
-      if (data && data.class_teacher && (!schoolIdParam || data.school_id === schoolIdParam)) {
+      if (data && data.class_teacher && data.school_id === schoolIdParam) {
         setTeacherClass(data.class_teacher);
-        setSelectedClass(data.class_teacher);
-        fetchStudentsByClass(data.class_teacher, schoolIdParam);
+        return data.class_teacher;
       }
+      return null;
     } catch (error) {
       console.error('Error fetching teacher class:', error);
+      return null;
     }
   };
 
   // Update fetchClasses to accept schoolId and filter by it
+  // Class names in this school (filtered by the database, not after download).
   const fetchClasses = async (schoolIdParam) => {
+    if (!schoolIdParam) return [];
     setIsLoading(true);
     try {
       const { data, error } = await supabase
         .from('students')
-        .select('class, school_id')
-        .neq('class', null);
+        .select('class')
+        .eq('school_id', schoolIdParam)
+        .not('class', 'is', null);
 
       if (error) throw error;
 
-      // Use filterBySchoolId utility
-      const filtered = schoolIdParam ? filterBySchoolId(data, schoolIdParam) : data;
-      const uniqueClasses = [...new Set(filtered.map(item => item.class))];
-      
-      if (teacherClass) {
-        const teacherClassIndex = uniqueClasses.indexOf(teacherClass);
-        if (teacherClassIndex > -1) {
-          uniqueClasses.splice(teacherClassIndex, 1);
-          uniqueClasses.unshift(teacherClass);
-        }
-      }
-
-      setClasses(uniqueClasses);
+      const uniqueClasses = [...new Set((data || []).map(item => item.class))].sort();
+      setAllClasses(uniqueClasses);
+      return uniqueClasses;
     } catch (error) {
       console.error('Error fetching classes:', error);
+      return [];
     } finally {
       setIsLoading(false);
     }
@@ -788,45 +883,82 @@ const ClassesTab = () => {
   const fetchMyClasses = async (schoolIdParam) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) return [];
       // Get teacher id
       const { data: teacher, error: teacherError } = await supabase
         .from('teachers')
         .select('id')
         .eq('tsc_number', user.user_metadata?.tsc_number)
         .single();
-      if (teacherError || !teacher) return;
+      if (teacherError || !teacher) return [];
 
       // Get classes from timetable for this teacher
       const { data: timetable, error: timetableError } = await supabase
         .from('timetable')
-        .select('class_name, school_id')
-        .eq('teacher_id', teacher.id);
+        .select('class_name')
+        .eq('teacher_id', teacher.id)
+        .eq('school_id', schoolIdParam);
 
-      if (timetableError) return;
+      if (timetableError) throw timetableError;
 
-      // Filter by school
-      const filtered = schoolIdParam ? timetable.filter(item => item.school_id === schoolIdParam) : timetable;
-      // Unique class names
-      const uniqueClasses = [...new Set(filtered.map(item => item.class_name).filter(Boolean))];
+      const uniqueClasses = [...new Set((timetable || []).map(item => item.class_name).filter(Boolean))].sort();
       setMyClasses(uniqueClasses);
+      return uniqueClasses;
     } catch (error) {
-      // ignore
+      console.error('Error fetching my classes:', error);
+      return [];
     }
   };
 
+  const selectClass = (className, schoolIdParam) => {
+    setSelectedClass(className);
+    setSearchQuery('');
+    fetchStudentsByClass(className, schoolIdParam);
+  };
+
+  const switchClassMode = (mode) => {
+    if (mode === 'my' && myClasses.length === 0) {
+      Alert.alert('No classes', 'You have no classes on the timetable yet. Showing all classes.');
+      return;
+    }
+    const list = mode === 'my' ? myClasses : allClasses;
+    setActiveClassMode(mode);
+    setClasses(list);
+    if (!list.includes(selectedClass)) {
+      if (list.length > 0) {
+        selectClass(list[0]);
+      } else {
+        setSelectedClass(null);
+        setStudents([]);
+        setSelectedStudent(null);
+      }
+    }
+  };
+
+  // The class-teacher's own class is always listed first.
+  const orderedClasses = useMemo(() => {
+    if (!teacherClass || !classes.includes(teacherClass)) return classes;
+    return [teacherClass, ...classes.filter(c => c !== teacherClass)];
+  }, [classes, teacherClass]);
+
   // Remove fetchStudentDetails from fetchStudentsByClass
   const fetchStudentsByClass = async (className, schoolIdParam) => {
+    const sid = schoolIdParam || schoolId;
+    if (!sid) return;
     setIsLoading(true);
+    // Fees tab only exists for the class teacher's own class.
+    setDisplayOption('progress');
     try {
       const { data, error } = await supabase
         .from('students')
         .select('*')
-        .eq('class', className);
+        .eq('class', className)
+        .eq('school_id', sid)
+        .order('name', { ascending: true });
 
       if (error) throw error;
 
-      const filtered = schoolIdParam || schoolId ? filterBySchoolId(data, schoolIdParam || schoolId) : data;
+      const filtered = data || [];
       // Use first student, not random
       setStudents(filtered);
 
@@ -847,6 +979,8 @@ const ClassesTab = () => {
       }
     } catch (error) {
       console.error('Error fetching students:', error);
+      setStudents([]);
+      setSelectedStudent(null);
     } finally {
       setIsLoading(false);
     }
@@ -860,108 +994,56 @@ const ClassesTab = () => {
   }, [selectedStudent, selectedTerm, attendanceFilter, selectedSchoolTerm]);
 
   const fetchStudentDetails = async (admNo) => {
-    setIsLoading(true);
+    // Only the newest request may update the screen (fast taps / filter changes).
+    const requestId = ++detailsRequestRef.current;
+    const isCurrent = () => requestId === detailsRequestRef.current;
+    setDetailsLoading(true);
     try {
-      const now = new Date();
-      let startDate = new Date();
-      let endDate = new Date();
+      const { start, end } = attendanceRange(attendanceFilter, selectedSchoolTerm);
+      const includeFees = teacherClass && teacherClass === selectedClass;
 
-      // Use school term dates if available, otherwise use filter dates
-      if (selectedSchoolTerm && attendanceFilter === 'term') {
-        startDate = new Date(selectedSchoolTerm.opening_date);
-        endDate = new Date(selectedSchoolTerm.closing_date);
-      } else {
-        switch (attendanceFilter) {
-          case 'week':
-            startDate.setDate(now.getDate() - 7);
-            break;
-          case 'month':
-            startDate.setMonth(now.getMonth() - 1);
-            break;
-          case 'threeMonths':
-            startDate.setMonth(now.getMonth() - 3);
-            break;
-          default:
-            startDate = now;
-            endDate = now;
-        }
-      }
-
-      const startDateStr = startDate.toISOString().split('T')[0];
-      const endDateStr = endDate.toISOString().split('T')[0];
-
-      // Attendance
-      let attendanceData = [];
-      {
-        const { data: attendanceDataRaw, error } = await supabase
+      const [attendanceRes, gradesRes, reportsRes, feesRes, emergencyContacts] = await Promise.all([
+        supabase
           .from('attendance')
           .select('*')
           .eq('adm_no', admNo)
-          .gte('date', startDateStr)
-          .lte('date', endDateStr)
-          .order('date', { ascending: false });
-        if (error) {
-          console.error('Attendance fetch error:', error);
-        }
-        attendanceData = attendanceDataRaw || [];
-      }
-
-      // Grades (use grades table, join subject)
-      let gradesData = [];
-      {
-        const { data: gradesDataRaw, error: gradesError } = await supabase
+          .gte('date', toLocalDateStr(start))
+          .lte('date', toLocalDateStr(end))
+          .order('date', { ascending: false }),
+        supabase
           .from('grades')
           .select(`
             *,
             subjects:subject_id (subject_name)
           `)
           .eq('adm_no', admNo)
-          .eq('term', selectedTerm);
-        if (gradesError) {
-          console.error('Grades fetch error:', gradesError);
-        }
-        gradesData = gradesDataRaw || [];
-      }
-
-      // Reports
-      let reportsData = [];
-      {
-        const { data: reportsDataRaw, error } = await supabase
+          .eq('term', selectedTerm),
+        supabase
           .from('reports')
           .select('*')
           .eq('adm_no', admNo)
-          .eq('period', selectedTerm);
-        if (error) {
-          console.error('Reports fetch error:', error);
-        }
-        reportsData = reportsDataRaw || [];
-      }
+          .eq('period', selectedTerm),
+        includeFees
+          ? supabase.from('fees').select('*').eq('adm_no', admNo)
+          : Promise.resolve({ data: [] }),
+        fetchEmergencyContacts(admNo),
+      ]);
+      if (attendanceRes.error) console.error('Attendance fetch error:', attendanceRes.error);
+      if (gradesRes.error) console.error('Grades fetch error:', gradesRes.error);
+      if (reportsRes.error) console.error('Reports fetch error:', reportsRes.error);
+      if (feesRes.error) console.error('Fees fetch error:', feesRes.error);
 
-      // Fees (use fees table, adm_no as PK)
-      let feesData = [];
-      if (teacherClass === selectedClass) {
-        const { data: feesRaw, error } = await supabase
-          .from('fees')
-          .select('*')
-          .eq('adm_no', admNo);
-        if (error) {
-          console.error('Fees fetch error:', error);
-        }
-        feesData = feesRaw || [];
-      }
-
-      // Emergency contacts
-      const emergencyContacts = await fetchEmergencyContacts(admNo);
-
+      if (!isCurrent()) return;
       setStudentDetails({
-        attendance: attendanceData,
-        scores: gradesData,
-        reports: reportsData,
-        fees: feesData,
+        attendance: attendanceRes.data || [],
+        scores: gradesRes.data || [],
+        reports: reportsRes.data || [],
+        fees: feesRes.data || [],
         emergency_contacts: emergencyContacts
       });
     } catch (error) {
       console.error('Error fetching student details:', error);
+      if (!isCurrent()) return;
       setStudentDetails({
         attendance: [],
         scores: [],
@@ -970,23 +1052,8 @@ const ClassesTab = () => {
         emergency_contacts: []
       });
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setDetailsLoading(false);
     }
-  };
-
-  const getGrade = (score) => {
-    if (score >= 80) return 'A';
-    if (score >= 75) return 'A-';
-    if (score >= 70) return 'B+';
-    if (score >= 65) return 'B';
-    if (score >= 60) return 'B-';
-    if (score >= 55) return 'C+';
-    if (score >= 50) return 'C';
-    if (score >= 45) return 'C-';
-    if (score >= 40) return 'D+';
-    if (score >= 35) return 'D';
-    if (score >= 30) return 'D-';
-    return 'E';
   };
 
   const getGradeColor = (grade) => {
@@ -1026,15 +1093,13 @@ const ClassesTab = () => {
 
   const handleDateChange = (event, selectedDate) => {
     setShowDatePicker(false);
+    if (event?.type === 'dismissed') return;
     if (selectedDate && selectedSchoolTerm) {
-      const openingDate = new Date(selectedSchoolTerm.opening_date);
-      const closingDate = new Date(selectedSchoolTerm.closing_date);
-      
-      // Validate that the selected date is within the school term
-      if (selectedDate < openingDate || selectedDate > closingDate) {
+      // Validate that the selected day is within the school term (inclusive)
+      if (!isWithinTerm(selectedDate, selectedSchoolTerm)) {
         Alert.alert(
           'Invalid Date',
-          `Please select a date between ${openingDate.toLocaleDateString()} and ${closingDate.toLocaleDateString()} for ${selectedSchoolTerm.term_name}.`
+          `Please select a date between ${formatDay(selectedSchoolTerm.opening_date)} and ${formatDay(selectedSchoolTerm.closing_date)} for ${selectedSchoolTerm.term_name}.`
         );
         return;
       }
@@ -1060,85 +1125,88 @@ const ClassesTab = () => {
   };
 
   const submitAttendance = async () => {
+    if (students.length === 0) {
+      Alert.alert('No students', 'There are no students in this class to mark.');
+      return;
+    }
     setIsMarkingAttendance(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Additional validation for future dates
-      const today = new Date();
-      today.setHours(23, 59, 59, 999); // Set to end of today
+      const dateStr = toLocalDateStr(attendanceDate);
+      if (dateStr > toLocalDateStr(new Date())) {
+        Alert.alert('Invalid Date', 'Attendance cannot be marked for future dates.');
+        return;
+      }
 
-      // FIX: Use attendanceDate directly (it's a Date object)
-      if (attendanceDate > today) {
+      // Check if the attendance day falls within the selected school term (inclusive)
+      if (selectedSchoolTerm && !isWithinTerm(attendanceDate, selectedSchoolTerm)) {
         Alert.alert(
-          'Invalid Date', 
-          'Attendance cannot be marked for future dates.'
+          'Invalid Date',
+          `Attendance can only be marked between ${formatDay(selectedSchoolTerm.opening_date)} and ${formatDay(selectedSchoolTerm.closing_date)} for ${selectedSchoolTerm.term_name}.`
         );
         return;
       }
 
-      // Check if the attendance date falls within the selected school term
-      if (selectedSchoolTerm) {
-        const openingDate = new Date(selectedSchoolTerm.opening_date);
-        const closingDate = new Date(selectedSchoolTerm.closing_date);
-
-        if (attendanceDate < openingDate || attendanceDate > closingDate) {
-          Alert.alert(
-            'Invalid Date', 
-            `Attendance can only be marked between ${openingDate.toLocaleDateString()} and ${closingDate.toLocaleDateString()} for ${selectedSchoolTerm.term_name}.`
-          );
-          return;
-        }
-      }
-  
-      const dateStr = attendanceDate.toISOString().split('T')[0];
       const month = attendanceDate.toLocaleString('default', { month: 'long' });
       const year = attendanceDate.getFullYear();
-      
-      // Check for existing attendance for each student
-      const attendanceChecks = await Promise.all(
-        students.map(async student => {
-          const { data, error } = await supabase
-            .from('attendance')
-            .select('*')
-            .eq('adm_no', student.adm_no)
-            .eq('date', dateStr)
-            .eq('session', attendanceSession);
-          
-          if (error) throw error;
-          return data && data.length > 0;
-        })
-      );
-      
-      if (attendanceChecks.some(check => check)) {
-        throw new Error('Attendance already marked for this session on selected date');
+
+      // One query for the whole class: who is already marked for this session?
+      const { data: existing, error: existingError } = await supabase
+        .from('attendance')
+        .select('adm_no')
+        .in('adm_no', students.map(st => st.adm_no))
+        .eq('date', dateStr)
+        .eq('session', attendanceSession);
+      if (existingError) throw existingError;
+
+      const alreadyMarked = new Set((existing || []).map(r => r.adm_no));
+      const toMark = students.filter(st => !alreadyMarked.has(st.adm_no));
+      if (toMark.length === 0) {
+        throw new Error('Attendance is already marked for every student in this session on the selected date.');
       }
-  
-      const recordsToInsert = students.map(student => ({
-        adm_no: student.adm_no,
-        date: dateStr,
-        status: attendanceRecords[student.adm_no],
-        reason: attendanceRecords[student.adm_no] === 'absent' ? absentReasons[student.adm_no] : null,
-        month,
-        year,
-        term: selectedSchoolTerm ? selectedSchoolTerm.term_name : selectedTerm,
-        school_calendar_id: selectedSchoolTerm ? selectedSchoolTerm.id : null,
-        teacher_tsc_number: user.user_metadata?.tsc_number,
-        attendance: attendanceRecords[student.adm_no] === 'present' ? 1 : 0,
-        total_days: 1,
-        session: attendanceSession,
-        notes: '',
-        modified_at: new Date().toISOString()
-      }));
-  
+
+      const recordsToInsert = toMark.map(student => {
+        const status = attendanceRecords[student.adm_no] || 'present';
+        const reason = (absentReasons[student.adm_no] || '').trim();
+        return {
+          adm_no: student.adm_no,
+          date: dateStr,
+          status,
+          // Absent, late and excused all keep their reason.
+          reason: status !== 'present' && reason ? reason : null,
+          month,
+          year,
+          term: selectedSchoolTerm ? selectedSchoolTerm.term_name : selectedTerm,
+          school_calendar_id: selectedSchoolTerm ? selectedSchoolTerm.id : null,
+          teacher_tsc_number: user.user_metadata?.tsc_number,
+          // Late students attended; absent and excused did not.
+          attendance: ATTENDED_STATUSES.includes(status) ? 1 : 0,
+          total_days: 1,
+          session: attendanceSession,
+          notes: '',
+          modified_at: new Date().toISOString()
+        };
+      });
+
       const { error } = await supabase
         .from('attendance')
         .insert(recordsToInsert);
-  
-      if (error) throw error;
-  
-      Alert.alert('Success', 'Attendance marked successfully');
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Attendance for this session was just marked from another device. Reopen the form to see who is left.');
+        }
+        throw error;
+      }
+
+      Alert.alert(
+        'Success',
+        alreadyMarked.size > 0
+          ? `Marked ${toMark.length} student(s). ${alreadyMarked.size} were already marked for this session and were left unchanged.`
+          : 'Attendance marked successfully'
+      );
       setShowAttendanceModal(false);
       if (selectedStudent) {
         fetchStudentDetails(selectedStudent.adm_no);
@@ -1158,26 +1226,37 @@ const ClassesTab = () => {
         return;
       }
 
-      const dateStr = attendanceDate.toISOString().split('T')[0];
-      const formattedDate = attendanceDate.toLocaleDateString();
-      
-      let csvContent = 'Admission No,Name,Status,Date,Class,Session\n';
-      
-      students.forEach(student => {
-        const status = attendanceRecords[student.adm_no] === 'late' ? 'present' : 
-                       attendanceRecords[student.adm_no] === 'excused' ? 'absent' : 
-                       attendanceRecords[student.adm_no];
-        csvContent += `${student.adm_no},${student.name},${status},${formattedDate},${selectedClass},${attendanceSession}\n`;
+      const dateStr = toLocalDateStr(attendanceDate);
+      const header = ['Admission No', 'Name', 'Status', 'Reason', 'Date', 'Class', 'Session'];
+      const rows = students.map(student => {
+        const status = attendanceRecords[student.adm_no] || 'present';
+        const reason = status !== 'present' ? (absentReasons[student.adm_no] || '').trim() : '';
+        return [student.adm_no, student.name, status, reason, dateStr, selectedClass, attendanceSession];
       });
+      const csvContent = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+      const fileName = `attendance_${String(selectedClass).replace(/[^\w-]+/g, '_')}_${dateStr}.csv`;
 
-      const fileUri = FileSystem.documentDirectory + `attendance_${selectedClass}_${dateStr}.csv`;
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      const fileUri = FileSystem.documentDirectory + fileName;
       await FileSystem.writeAsStringAsync(fileUri, csvContent, {
         encoding: FileSystem.EncodingType.UTF8,
       });
 
       await Sharing.shareAsync(fileUri, {
         mimeType: 'text/csv',
-        dialogTitle: `Attendance Sheet - ${selectedClass} - ${formattedDate}`,
+        dialogTitle: `Attendance Sheet - ${selectedClass} - ${attendanceDate.toLocaleDateString()}`,
         UTI: 'public.comma-separated-values-text',
       });
     } catch (error) {
@@ -1193,11 +1272,7 @@ const ClassesTab = () => {
         selectedClass === item && styles.selectedItem,
         teacherClass === item && styles.teacherClassItem
       ]}
-      onPress={() => {
-        setSelectedClass(item);
-        fetchStudentsByClass(item);
-        // REMOVE: setSelectedStudent(null);
-      }}
+      onPress={() => selectClass(item)}
     >
       <MaterialCommunityIcons 
         name={selectedClass === item ? 'account-group' : 'account-group-outline'} 
@@ -1251,13 +1326,11 @@ const ClassesTab = () => {
         <View style={styles.cardHeader}>
           <MaterialIcons name="calendar-today" size={20} color="#0984e3" />
           <Text style={styles.cardTitle}>Attendance</Text>
+          {detailsLoading && <ActivityIndicator size="small" color="#0984e3" style={{ marginHorizontal: 6 }} />}
           <Picker
             selectedValue={attendanceFilter}
             style={styles.smallPicker}
-            onValueChange={(itemValue) => {
-              setAttendanceFilter(itemValue);
-              if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
-            }}
+            onValueChange={(itemValue) => setAttendanceFilter(itemValue)}
             dropdownIconColor="#0984e3"
           >
             <Picker.Item label="Today" value="today" />
@@ -1283,7 +1356,7 @@ const ClassesTab = () => {
             {studentDetails.attendance.map((att, index) => (
               <View key={index} style={styles.attendanceTableRow}>
                 <Text style={styles.attendanceTableCell}>
-                  {new Date(att.date).toLocaleDateString()}
+                  {formatDay(att.date)}
                 </Text>
                 <Text style={styles.attendanceTableCell}>{att.session}</Text>
                 <View style={[
@@ -1377,6 +1450,132 @@ const ClassesTab = () => {
     </View>
   );
 
+  const renderFeesSection = () => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <MaterialIcons name="attach-money" size={20} color="#0984e3" />
+        <Text style={styles.cardTitle}>Fees Information</Text>
+      </View>
+      {studentDetails.fees.length > 0 ? (
+        studentDetails.fees.map((fee, index) => {
+          const total = Number(fee.total_fees) || 0;
+          const paid = Number(fee.paid_fees) || 0;
+          const balance = total - paid;
+          // A zero total counts as fully paid instead of NaN%.
+          const ratio = total > 0 ? Math.min(Math.max(paid / total, 0), 1) : 1;
+          return (
+            <View key={fee.id ?? index} style={styles.feeItem}>
+              <View style={styles.feeInfo}>
+                <Text style={styles.feeLabel}>Total Fees:</Text>
+                <Text style={styles.feeAmount}>{formatMoney(total)}</Text>
+              </View>
+              <View style={styles.feeInfo}>
+                <Text style={styles.feeLabel}>Paid:</Text>
+                <Text style={styles.feeAmount}>{formatMoney(paid)}</Text>
+              </View>
+              <View style={styles.feeInfo}>
+                <Text style={styles.feeLabel}>Balance:</Text>
+                <Text style={[styles.feeAmount, { color: balance > 0 ? '#E53935' : '#4CAF50' }]}>
+                  {formatMoney(balance)}
+                </Text>
+              </View>
+              <View style={styles.progressContainer}>
+                <View style={styles.progressBar}>
+                  <View style={[
+                    styles.progressFill,
+                    { width: `${ratio * 100}%`, backgroundColor: ratio >= 1 ? '#4CAF50' : '#5D3FD3' }
+                  ]} />
+                </View>
+                <Text style={styles.progressText}>{Math.round(ratio * 100)}% paid</Text>
+              </View>
+            </View>
+          );
+        })
+      ) : (
+        <Text style={styles.noDataText}>No fees records found</Text>
+      )}
+    </View>
+  );
+
+  const renderContactsSection = () => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <MaterialIcons name="contacts" size={20} color="#0984e3" />
+        <Text style={styles.cardTitle}>Emergency Contacts</Text>
+      </View>
+      {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
+        studentDetails.emergency_contacts.map((contact, index) => {
+          const phone = String(contact.phone_number || '').trim();
+          return (
+            <View
+              key={contact.id ?? index}
+              style={{
+                marginBottom: 12,
+                padding: 10,
+                borderRadius: 8,
+                backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa'
+              }}
+            >
+              <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
+                {contact.full_name || 'Unnamed contact'}{contact.relationship ? ` (${contact.relationship})` : ''} {contact.is_primary ? '⭐' : ''}
+              </Text>
+              <Text style={{ color: phone ? '#0984e3' : '#888', marginTop: 2 }}>{phone || 'No phone number'}</Text>
+              {contact.alternate_phone_number ? (
+                <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
+              ) : null}
+              {contact.email ? (
+                <Text style={{ color: '#888' }}>{contact.email}</Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8, gap: 16 }}>
+                {phone ? (
+                  <>
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await Clipboard.setStringAsync(phone);
+                        Alert.alert('Copied', 'Phone number copied to clipboard');
+                      }}
+                      style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                    >
+                      <MaterialIcons name="content-copy" size={18} color="#0984e3" />
+                      <Text style={{ color: '#0984e3', marginLeft: 4 }}>Copy</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() =>
+                        Alert.alert('Error', 'Calling is not available on this device'))}
+                      style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                    >
+                      <MaterialIcons name="call" size={18} color="#0984e3" />
+                      <Text style={{ color: '#0984e3', marginLeft: 4 }}>Call</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(`https://wa.me/${toWhatsAppNumber(phone)}`).catch(() =>
+                        Alert.alert('Error', 'Could not open WhatsApp'))}
+                      style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
+                    >
+                      <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
+                      <Text style={{ color: '#25D366', marginLeft: 4 }}>WhatsApp</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+                {contact.email ? (
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+                    style={{ flexDirection: 'row', alignItems: 'center' }}
+                  >
+                    <MaterialIcons name="email" size={18} color="#0984e3" />
+                    <Text style={{ color: '#0984e3', marginLeft: 4 }}>Email</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          );
+        })
+      ) : (
+        <Text style={styles.noDataText}>No emergency contacts found</Text>
+      )}
+    </View>
+  );
+
   // Helper to wrap content for scrollability on web
   const MainContent = (
     <>
@@ -1386,12 +1585,10 @@ const ClassesTab = () => {
           <Text style={styles.subtitle}>Class Teacher: {teacherClass}</Text>
         )}
       </View>
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#5D3FD3" />
-        </View>
+      {schoolError ? (
+        <Text style={[styles.noDataText, { color: '#E53935' }]}>{schoolError}</Text>
       ) : (
-        <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 8, marginBottom: 8, gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 8, marginBottom: 8, gap: 8 }}>
           <TouchableOpacity
             style={{
               backgroundColor: activeClassMode === 'my' ? '#0984e3' : (isDarkMode ? '#23262F' : '#e9ecef'),
@@ -1402,14 +1599,7 @@ const ClassesTab = () => {
               borderWidth: 1,
               borderColor: '#0984e3',
             }}
-            onPress={() => {
-              setActiveClassMode('my');
-              setClasses(myClasses);
-              if (myClasses.length > 0) {
-                setSelectedClass(myClasses[0]);
-                fetchStudentsByClass(myClasses[0]);
-              }
-            }}
+            onPress={() => switchClassMode('my')}
           >
             <Text style={{ color: activeClassMode === 'my' ? '#fff' : '#0984e3', fontWeight: 'bold' }}>My Classes</Text>
           </TouchableOpacity>
@@ -1422,13 +1612,11 @@ const ClassesTab = () => {
               borderWidth: 1,
               borderColor: '#0984e3',
             }}
-            onPress={() => {
-              setActiveClassMode('all');
-              fetchClasses(schoolId);
-            }}
+            onPress={() => switchClassMode('all')}
           >
             <Text style={{ color: activeClassMode === 'all' ? '#fff' : '#0984e3', fontWeight: 'bold' }}>All Classes</Text>
           </TouchableOpacity>
+          {isLoading && <ActivityIndicator size="small" color="#5D3FD3" style={{ marginLeft: 8 }} />}
         </View>
       )}
 
@@ -1444,13 +1632,10 @@ const ClassesTab = () => {
                   <Picker
                     selectedValue={selectedClass}
                     style={{ height: 32, color: '#212529' }}
-                    onValueChange={(itemValue) => {
-                      setSelectedClass(itemValue);
-                      fetchStudentsByClass(itemValue);
-                    }}
+                    onValueChange={(itemValue) => selectClass(itemValue)}
                     dropdownIconColor="#0984e3"
                   >
-                    {classes.map((item) => (
+                    {orderedClasses.map((item) => (
                       <Picker.Item
                         key={item}
                         label={`Grade ${item}`}
@@ -1483,10 +1668,7 @@ const ClassesTab = () => {
               </View>
               {/* FULL student list — always visible, no collapse */}
               <ScrollView style={{ maxHeight: 480 }}>
-                {students.filter(student =>
-                  student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
-                ).map(student => (
+                {students.filter(student => matchesSearch(student, searchQuery)).map(student => (
                   <TouchableOpacity key={student.adm_no}
                     style={[styles.webStudentRow, selectedStudent?.adm_no === student.adm_no && styles.webStudentRowSelected]}
                     onPress={() => setSelectedStudent(student)}
@@ -1567,10 +1749,7 @@ const ClassesTab = () => {
                           <Picker
                             selectedValue={selectedTerm}
                             style={{ height: 32, color: '#212529' }}
-                            onValueChange={(itemValue) => {
-                              setSelectedTerm(itemValue);
-                              if (selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
-                            }}
+                            onValueChange={(itemValue) => setSelectedTerm(itemValue)}
                             dropdownIconColor="#0984e3"
                           >
                             <Picker.Item label="Term 1" value="Term 1" />
@@ -1586,128 +1765,9 @@ const ClassesTab = () => {
                     </>
                   )}
 
-                  {displayOption === 'fees' && teacherClass === selectedClass && (
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <MaterialIcons name="attach-money" size={20} color="#0984e3" />
-                        <Text style={styles.cardTitle}>Fees Information</Text>
-                      </View>
-                      {studentDetails.fees.length > 0 ? (
-                        studentDetails.fees.map((fee, index) => (
-                          <View key={index} style={styles.feeItem}>
-                            <View style={styles.feeInfo}>
-                              <Text style={styles.feeLabel}>Total Fees:</Text>
-                              <Text style={styles.feeAmount}>${fee.total_fees}</Text>
-                            </View>
-                            <View style={styles.feeInfo}>
-                              <Text style={styles.feeLabel}>Paid:</Text>
-                              <Text style={styles.feeAmount}>${fee.paid_fees}</Text>
-                            </View>
-                            <View style={styles.feeInfo}>
-                              <Text style={styles.feeLabel}>Balance:</Text>
-                              <Text style={[
-                                styles.feeAmount,
-                                { color: fee.total_fees - fee.paid_fees > 0 ? '#E53935' : '#4CAF50' }
-                              ]}>
-                                ${fee.total_fees - fee.paid_fees}
-                              </Text>
-                            </View>
-                            <View style={styles.progressContainer}>
-                              <View style={styles.progressBar}>
-                                <View style={[
-                                  styles.progressFill,
-                                  { 
-                                    width: `${(fee.paid_fees / fee.total_fees) * 100}%`,
-                                    backgroundColor: fee.paid_fees / fee.total_fees >= 1 ? '#4CAF50' : '#5D3FD3'
-                                  }
-                                ]} />
-                              </View>
-                              <Text style={styles.progressText}>
-                                {Math.round((fee.paid_fees / fee.total_fees) * 100)}% paid
-                              </Text>
-                            </View>
-                          </View>
-                        ))
-                      ) : (
-                        <Text style={styles.noDataText}>No fees records found</Text>
-                      )}
-                    </View>
-                  )}
+                  {displayOption === 'fees' && teacherClass === selectedClass && renderFeesSection()}
 
-                  {displayOption === 'contacts' && (
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <MaterialIcons name="contacts" size={20} color="#0984e3" />
-                        <Text style={styles.cardTitle}>Emergency Contacts</Text>
-                      </View>
-                      {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
-                        studentDetails.emergency_contacts.map((contact, index) => (
-                          <View
-                            key={contact.id}
-                            style={{
-                              marginBottom: 12,
-                              padding: 10,
-                              borderRadius: 8,
-                              backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa'
-                            }}
-                          >
-                            <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
-                              {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
-                            </Text>
-                            <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
-                            {contact.alternate_phone_number && (
-                              <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
-                            )}
-                            {contact.email && (
-                              <Text style={{ color: '#888' }}>{contact.email}</Text>
-                            )}
-                            {/* Actions */}
-                            <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
-                              {/* Copy phone number */}
-                              <TouchableOpacity
-                                onPress={() => {
-                                  Clipboard.setStringAsync(contact.phone_number);
-                                  Alert.alert('Copied', 'Phone number copied to clipboard');
-                                }}
-                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                              >
-                                <MaterialIcons name="content-copy" size={18} color="#0984e3" />
-                                <Text style={{ color: '#0984e3', marginLeft: 4 }}>Copy</Text>
-                              </TouchableOpacity>
-                              {/* Call */}
-                              <TouchableOpacity
-                                onPress={() => Linking.openURL(`tel:${contact.phone_number.replace(/\s/g, '')}`)}
-                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                              >
-                                <MaterialIcons name="call" size={18} color="#0984e3" />
-                                <Text style={{ color: '#0984e3', marginLeft: 4 }}>Call</Text>
-                              </TouchableOpacity>
-                              {/* WhatsApp */}
-                              <TouchableOpacity
-                                onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/\D/g, '')}`)}
-                                style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                              >
-                                <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
-                                <Text style={{ color: '#25D366', marginLeft: 4 }}>WhatsApp</Text>
-                              </TouchableOpacity>
-                              {/* Email */}
-                              {contact.email ? (
-                                <TouchableOpacity
-                                  onPress={() => Linking.openURL(`mailto:${contact.email}`)}
-                                  style={{ flexDirection: 'row', alignItems: 'center' }}
-                                >
-                                  <MaterialIcons name="email" size={18} color="#0984e3" />
-                                  <Text style={{ color: '#0984e3', marginLeft: 4 }}>Email</Text>
-                                </TouchableOpacity>
-                              ) : null}
-                            </View>
-                          </View>
-                        ))
-                      ) : (
-                        <Text style={styles.noDataText}>No emergency contacts found</Text>
-                      )}
-                    </View>
-                  )}
+                  {displayOption === 'contacts' && renderContactsSection()}
                 </ScrollView>
               )}
             </View>
@@ -1721,13 +1781,10 @@ const ClassesTab = () => {
                 <Picker
                   selectedValue={selectedClass}
                   style={styles.picker}
-                  onValueChange={(itemValue) => {
-                    setSelectedClass(itemValue);
-                    fetchStudentsByClass(itemValue);
-                  }}
+                  onValueChange={(itemValue) => selectClass(itemValue)}
                   dropdownIconColor="#0984e3"
                 >
-                  {classes.map((item) => (
+                  {orderedClasses.map((item) => (
                     <Picker.Item
                       key={item}
                       label={`Grade ${item}`}
@@ -1762,11 +1819,8 @@ const ClassesTab = () => {
             {/* Collapse all except selected student when a student is selected */}
             <FlatList
               style={{ maxHeight: 220 }}
-              data={students.filter(student =>
-                student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
-              )}
-              keyExtractor={(item) => item.adm_no}
+              data={students.filter(student => matchesSearch(student, searchQuery))}
+              keyExtractor={(item) => String(item.adm_no)}
               renderItem={({ item }) => {
                 // If a student is selected, only show the selected student fully, others collapsed
                 const isSelected = selectedStudent?.adm_no === item.adm_no;
@@ -1851,10 +1905,7 @@ const ClassesTab = () => {
                   />
                 </View>
                 <ScrollView style={{ flex: 1 }}>
-                  {students.filter(student =>
-                    student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    student.adm_no.toLowerCase().includes(searchQuery.toLowerCase())
-                  ).map(student => (
+                  {students.filter(student => matchesSearch(student, searchQuery)).map(student => (
                     <TouchableOpacity
                       key={student.adm_no}
                       style={styles.studentItem}
@@ -1939,11 +1990,7 @@ const ClassesTab = () => {
                 <Picker
                   selectedValue={selectedTerm}
                   style={styles.picker}
-                  onValueChange={(itemValue) => {
-                    setSelectedTerm(itemValue);
-                    // Use selectedStudent.adm_no only
-                    if ( selectedStudent?.adm_no) fetchStudentDetails(selectedStudent.adm_no);
-                  }}
+                  onValueChange={(itemValue) => setSelectedTerm(itemValue)}
                   dropdownIconColor="#0984e3"
                 >
                   <Picker.Item label="Term 1" value="Term 1" />
@@ -1958,128 +2005,9 @@ const ClassesTab = () => {
             </>
           )}
 
-          {displayOption === 'fees' && teacherClass === selectedClass && (
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <MaterialIcons name="attach-money" size={20} color="#0984e3" />
-                <Text style={styles.cardTitle}>Fees Information</Text>
-              </View>
-              {studentDetails.fees.length > 0 ? (
-                studentDetails.fees.map((fee, index) => (
-                  <View key={index} style={styles.feeItem}>
-                    <View style={styles.feeInfo}>
-                      <Text style={styles.feeLabel}>Total Fees:</Text>
-                      <Text style={styles.feeAmount}>${fee.total_fees}</Text>
-                    </View>
-                    <View style={styles.feeInfo}>
-                      <Text style={styles.feeLabel}>Paid:</Text>
-                      <Text style={styles.feeAmount}>${fee.paid_fees}</Text>
-                    </View>
-                    <View style={styles.feeInfo}>
-                      <Text style={styles.feeLabel}>Balance:</Text>
-                      <Text style={[
-                        styles.feeAmount,
-                        { color: fee.total_fees - fee.paid_fees > 0 ? '#E53935' : '#4CAF50' }
-                      ]}>
-                        ${fee.total_fees - fee.paid_fees}
-                      </Text>
-                    </View>
-                    <View style={styles.progressContainer}>
-                      <View style={styles.progressBar}>
-                        <View style={[
-                          styles.progressFill,
-                          { 
-                            width: `${(fee.paid_fees / fee.total_fees) * 100}%`,
-                            backgroundColor: fee.paid_fees / fee.total_fees >= 1 ? '#4CAF50' : '#5D3FD3'
-                          }
-                        ]} />
-                      </View>
-                      <Text style={styles.progressText}>
-                        {Math.round((fee.paid_fees / fee.total_fees) * 100)}% paid
-                      </Text>
-                    </View>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.noDataText}>No fees records found</Text>
-              )}
-            </View>
-          )}
+          {displayOption === 'fees' && teacherClass === selectedClass && renderFeesSection()}
 
-          {displayOption === 'contacts' && (
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <MaterialIcons name="contacts" size={20} color="#0984e3" />
-                <Text style={styles.cardTitle}>Emergency Contacts</Text>
-              </View>
-              {studentDetails.emergency_contacts && studentDetails.emergency_contacts.length > 0 ? (
-                studentDetails.emergency_contacts.map((contact, index) => (
-                  <View
-                    key={contact.id}
-                    style={{
-                      marginBottom: 12,
-                      padding: 10,
-                      borderRadius: 8,
-                      backgroundColor: isDarkMode ? '#23262F' : '#f4f6fa'
-                    }}
-                  >
-                    <Text style={{ fontWeight: 'bold', fontSize: 16, color: isDarkMode ? '#FFF' : '#333' }}>
-                      {contact.full_name} ({contact.relationship}) {contact.is_primary ? '⭐' : ''}
-                    </Text>
-                    <Text style={{ color: '#0984e3', marginTop: 2 }}>{contact.phone_number}</Text>
-                    {contact.alternate_phone_number && (
-                      <Text style={{ color: '#888' }}>Alt: {contact.alternate_phone_number}</Text>
-                    )}
-                    {contact.email && (
-                      <Text style={{ color: '#888' }}>{contact.email}</Text>
-                    )}
-                    {/* Actions */}
-                    <View style={{ flexDirection: 'row', marginTop: 8, gap: 16 }}>
-                      {/* Copy phone number */}
-                      <TouchableOpacity
-                        onPress={() => {
-                          Clipboard.setStringAsync(contact.phone_number);
-                          Alert.alert('Copied', 'Phone number copied to clipboard');
-                        }}
-                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                      >
-                        <MaterialIcons name="content-copy" size={18} color="#0984e3" />
-                        <Text style={{ color: '#0984e3', marginLeft: 4 }}>Copy</Text>
-                      </TouchableOpacity>
-                      {/* Call */}
-                      <TouchableOpacity
-                        onPress={() => Linking.openURL(`tel:${contact.phone_number.replace(/\s/g, '')}`)}
-                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                      >
-                        <MaterialIcons name="call" size={18} color="#0984e3" />
-                        <Text style={{ color: '#0984e3', marginLeft: 4 }}>Call</Text>
-                      </TouchableOpacity>
-                      {/* WhatsApp */}
-                      <TouchableOpacity
-                        onPress={() => Linking.openURL(`https://wa.me/${contact.phone_number.replace(/\D/g, '')}`)}
-                        style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12 }}
-                      >
-                        <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
-                        <Text style={{ color: '#25D366', marginLeft: 4 }}>WhatsApp</Text>
-                      </TouchableOpacity>
-                      {/* Email */}
-                      {contact.email ? (
-                        <TouchableOpacity
-                          onPress={() => Linking.openURL(`mailto:${contact.email}`)}
-                          style={{ flexDirection: 'row', alignItems: 'center' }}
-                        >
-                          <MaterialIcons name="email" size={18} color="#0984e3" />
-                          <Text style={{ color: '#0984e3', marginLeft: 4 }}>Email</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.noDataText}>No emergency contacts found</Text>
-              )}
-            </View>
-          )}
+          {displayOption === 'contacts' && renderContactsSection()}
         </ScrollView>
       )}
 
@@ -2108,7 +2036,7 @@ const ClassesTab = () => {
             </TouchableOpacity>
             {selectedSchoolTerm && (
               <Text style={[styles.dateLabel, { fontSize: 12, marginTop: 4, color: '#666' }]}>
-                Valid range: {new Date(selectedSchoolTerm.opening_date).toLocaleDateString()} - {new Date(selectedSchoolTerm.closing_date).toLocaleDateString()}
+                Valid range: {formatDay(selectedSchoolTerm.opening_date)} - {formatDay(selectedSchoolTerm.closing_date)}
               </Text>
             )}
             {showDatePicker && (
@@ -2117,8 +2045,14 @@ const ClassesTab = () => {
                 mode="date"
                 display="default"
                 onChange={handleDateChange}
-                minimumDate={selectedSchoolTerm ? new Date(selectedSchoolTerm.opening_date) : undefined}
-                maximumDate={selectedSchoolTerm ? new Date(selectedSchoolTerm.closing_date) : undefined}
+                minimumDate={selectedSchoolTerm ? parseLocalDate(selectedSchoolTerm.opening_date) : undefined}
+                maximumDate={(() => {
+                  // Never later than today; never past the end of term.
+                  const today = startOfToday();
+                  if (!selectedSchoolTerm) return today;
+                  const closing = parseLocalDate(selectedSchoolTerm.closing_date);
+                  return closing < today ? closing : today;
+                })()}
               />
             )}
           </View>
@@ -2131,17 +2065,15 @@ const ClassesTab = () => {
               onValueChange={(itemValue) => {
                 const term = schoolTerms.find(t => t.id === itemValue);
                 setSelectedSchoolTerm(term);
-                
-                // Update attendance date to be within term range if needed
                 if (term) {
-                  const openingDate = new Date(term.opening_date);
-                  const closingDate = new Date(term.closing_date);
-                  const currentDate = new Date(attendanceDate);
-                  
-                  if (currentDate < openingDate) {
-                    setAttendanceDate(openingDate);
-                  } else if (currentDate > closingDate) {
-                    setAttendanceDate(closingDate);
+                  const label = termLabel(term.term_name);
+                  if (label) setSelectedTerm(label);
+                  // Keep the attendance date inside the new term
+                  const d = toLocalDateStr(attendanceDate);
+                  if (d < dayStr(term.opening_date)) {
+                    setAttendanceDate(parseLocalDate(term.opening_date));
+                  } else if (d > dayStr(term.closing_date)) {
+                    setAttendanceDate(parseLocalDate(term.closing_date));
                   }
                 }
               }}

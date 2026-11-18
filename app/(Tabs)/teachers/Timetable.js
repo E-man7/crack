@@ -1,92 +1,85 @@
 import React, { useEffect, useState } from "react";
 import supabase from "../../supabase";
 import { Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import { getPeriodTime, dayName } from '../../../utils/lessonReminders';
 
 const days = ["Monday","Tuesday","Wednesday","Thursday","Friday"]; // Only weekdays
+const DEFAULT_PERIODS = 8;
+const MAX_LESSONS_LIMIT = 12;
 
-// Get today's day name (only highlight if today is a weekday)
-const todayIdx = new Date().getDay(); // 0=Sunday, 1=Monday, ...
-const todayName = days[todayIdx - 1]; // Monday=1, ..., Friday=5; returns undefined on weekends
+function notify(message) {
+  if (Platform.OS === 'web') window.alert(message);
+  else alert(message);
+}
 
 const Timetable = () => {
+  const isFocused = useIsFocused();
+  const [teacher, setTeacher] = useState(null); // { id, tsc_number, subjects, max_lessons_per_day }
   const [schedule, setSchedule] = useState([]);
   const [selectedLesson, setSelectedLesson] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [selectedSubjects, setSelectedSubjects] = useState([]);
   const [savingSubjects, setSavingSubjects] = useState(false);
-  const [maxLessonsPerDay, setMaxLessonsPerDay] = useState(6);
+  const [maxLessonsPerDay, setMaxLessonsPerDay] = useState('6');
   const [savingMaxLessons, setSavingMaxLessons] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Today is recomputed on every render so the highlight moves at midnight.
+  const todayName = dayName();
 
   useEffect(() => {
-    fetchSchedule();
-    fetchSubjects();
-    fetchTeacherMaxLessons();
+    if (isFocused) load();
     // eslint-disable-next-line
-  }, []);
+  }, [isFocused]);
 
-  // Fetch timetable for the current teacher
-  async function fetchSchedule() {
-    // Get teacher id from Supabase auth
+  async function load() {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) return;
-    const tscNumber = user.user_metadata?.tsc_number;
-    if (!tscNumber) return;
-    // Get teacher's id from teachers table
-    const { data: teacher, error: teacherError } = await supabase
-      .from("teachers")
-      .select("id")
-      .eq("tsc_number", tscNumber)
-      .single();
-    if (teacherError || !teacher) return;
-    // Fetch timetable rows for this teacher
-    const { data, error } = await supabase
+    const tscNumber = user?.user_metadata?.tsc_number;
+    if (userError || !tscNumber) {
+      setError("Could not identify your teacher account. Please sign in again.");
+      return;
+    }
+
+    const [{ data: t, error: teacherError }, { data: subjectRows, error: subjectsError }] = await Promise.all([
+      supabase
+        .from("teachers")
+        .select("id, tsc_number, subjects, max_lessons_per_day")
+        .eq("tsc_number", tscNumber)
+        .single(),
+      supabase.from("subjects").select("id, subject_name").order("subject_name"),
+    ]);
+    if (teacherError || !t) {
+      setError("Teacher record not found.");
+      return;
+    }
+    if (subjectsError) console.error(subjectsError);
+    const subjectList = subjectRows || [];
+
+    setTeacher(t);
+    setSubjects(subjectList);
+    // Pre-select the subjects already saved, so "Save Subjects" never wipes them.
+    const saved = Array.isArray(t.subjects) ? t.subjects : [];
+    setSelectedSubjects(subjectList.filter(s => saved.includes(s.subject_name)).map(s => s.id));
+    if (typeof t.max_lessons_per_day === 'number') setMaxLessonsPerDay(String(t.max_lessons_per_day));
+
+    const { data, error: timetableError } = await supabase
       .from("timetable")
       .select("*")
-      .eq("teacher_id", teacher.id)
-      .order("day", { ascending: true })
+      .eq("teacher_id", t.id)
       .order("period", { ascending: true });
-    if (error) console.error(error);
-    else setSchedule(data);
-  }
-
-  async function fetchSubjects() {
-    const { data, error } = await supabase
-      .from("subjects")
-      .select("id, subject_name");
-    if (error) console.error(error);
-    else setSubjects(data);
-  }
-
-  async function fetchTeacherMaxLessons() {
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) return;
-    const tscNumber = user.user_metadata?.tsc_number;
-    if (!tscNumber) return;
-    const { data, error } = await supabase
-      .from("teachers")
-      .select("max_lessons_per_day")
-      .eq("tsc_number", tscNumber)
-      .single();
-    if (!error && data && typeof data.max_lessons_per_day === 'number') {
-      setMaxLessonsPerDay(data.max_lessons_per_day);
+    if (timetableError) {
+      console.error(timetableError);
+      setError("Failed to load your timetable.");
+    } else {
+      setSchedule(data || []);
+      setError(null);
     }
   }
 
   async function saveTeacherSubjects() {
+    if (!teacher) return notify("Could not get teacher credentials. Please sign in again.");
     setSavingSubjects(true);
-    // Get current teacher's tsc_number from Supabase auth
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) {
-      setSavingSubjects(false);
-      alert("Could not get teacher credentials. Please sign in again.");
-      return;
-    }
-    const tscNumber = user.user_metadata?.tsc_number;
-    if (!tscNumber) {
-      setSavingSubjects(false);
-      alert("No TSC number found in your profile.");
-      return;
-    }
     const subjectNames = subjects
       .filter(s => selectedSubjects.includes(s.id))
       .map(s => s.subject_name);
@@ -94,41 +87,35 @@ const Timetable = () => {
     const { error } = await supabase
       .from("teachers")
       .update({ subjects: subjectNames })
-      .eq("tsc_number", tscNumber);
+      .eq("id", teacher.id);
 
     setSavingSubjects(false);
     if (error) {
-      alert("Failed to save subjects");
       console.error(error);
+      notify("Failed to save subjects");
     } else {
-      alert("Subjects saved!");
+      setTeacher(prev => ({ ...prev, subjects: subjectNames }));
+      notify("Subjects saved!");
     }
   }
 
   async function saveMaxLessonsPerDay() {
+    if (!teacher) return notify("Could not get teacher credentials. Please sign in again.");
+    const value = parseInt(maxLessonsPerDay, 10);
+    if (!Number.isInteger(value) || value < 1 || value > MAX_LESSONS_LIMIT) {
+      return notify(`Max lessons per day must be between 1 and ${MAX_LESSONS_LIMIT}.`);
+    }
     setSavingMaxLessons(true);
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) {
-      setSavingMaxLessons(false);
-      alert("Could not get teacher credentials. Please sign in again.");
-      return;
-    }
-    const tscNumber = user.user_metadata?.tsc_number;
-    if (!tscNumber) {
-      setSavingMaxLessons(false);
-      alert("No TSC number found in your profile.");
-      return;
-    }
     const { error } = await supabase
       .from("teachers")
-      .update({ max_lessons_per_day: maxLessonsPerDay })
-      .eq("tsc_number", tscNumber);
+      .update({ max_lessons_per_day: value })
+      .eq("id", teacher.id);
     setSavingMaxLessons(false);
     if (error) {
-      alert("Failed to save max lessons per day");
       console.error(error);
+      notify("Failed to save max lessons per day");
     } else {
-      alert("Max lessons per day saved!");
+      notify("Max lessons per day saved!");
     }
   }
 
@@ -138,10 +125,6 @@ const Timetable = () => {
         ? prev.filter(sid => sid !== id)
         : [...prev, id]
     );
-  }
-
-  function formatTime(t) {
-    return t ? t.slice(0,5) : "";
   }
 
   // Map: day-period => lesson
@@ -154,17 +137,34 @@ const Timetable = () => {
     return scheduleMap[`${day}-${period}`];
   }
 
+  // Show every period that has a lesson, not just the first 8.
+  const periodCount = Math.max(DEFAULT_PERIODS, ...schedule.map(l => Number(l.period) || 0));
+  const periods = Array.from({ length: periodCount }, (_, i) => i + 1);
+
+  function periodLabel(period) {
+    const time = getPeriodTime(period);
+    return time ? `P${period} · ${time.start}` : `P${period}`;
+  }
+
+  function lessonTimeText(lesson) {
+    const time = getPeriodTime(lesson.period);
+    return time ? `${time.start}–${time.end}` : `Period ${lesson.period}`;
+  }
+
   // Native/modal editing not implemented for mobile; just show the timetable
   if (Platform.OS === 'web') {
     return (
       <div className="p-6">
         <h1 className="text-2xl font-bold mb-4">Lesson Timetable</h1>
+        {error ? <p className="text-red-600 mb-2">{error}</p> : null}
         <div className="overflow-x-auto">
           <table className="table-auto border-collapse border border-gray-400 w-full text-sm">
             <thead>
               <tr className="bg-gray-200">
                 <th className="border border-gray-400 px-2 py-1">Day</th>
-                {/* Removed period counter columns */}
+                {periods.map(p => (
+                  <th key={p} className="border border-gray-400 px-2 py-1 whitespace-nowrap">{periodLabel(p)}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -178,8 +178,8 @@ const Timetable = () => {
                   >
                     {day}
                   </td>
-                  {[...Array(8)].map((_, period) => {
-                    const lesson = getLesson(day, period + 1);
+                  {periods.map(period => {
+                    const lesson = getLesson(day, period);
                     // Always render the cell, show info if lesson exists
                     return (
                       <td
@@ -195,7 +195,7 @@ const Timetable = () => {
                           <div>
                             <p className="font-semibold">{lesson.subject}</p>
                             <p className="text-xs">Class: {lesson.class_name}</p>
-                            <p className="text-xs">Period: {lesson.period}</p>
+                            <p className="text-xs">{lessonTimeText(lesson)}</p>
                           </div>
                         ) : null}
                       </td>
@@ -206,6 +206,16 @@ const Timetable = () => {
             </tbody>
           </table>
         </div>
+        {selectedLesson && (
+          <div className="mt-4 p-4 border border-gray-300 rounded">
+            <p className="font-bold mb-1">Lesson Details</p>
+            <p>Subject: {selectedLesson.subject}</p>
+            <p>Class: {selectedLesson.class_name}</p>
+            <p>Day: {selectedLesson.day}</p>
+            <p>Time: {lessonTimeText(selectedLesson)} (period {selectedLesson.period})</p>
+            <button className="mt-2 px-3 py-1 rounded bg-sky-700 text-white" onClick={() => setSelectedLesson(null)}>Close</button>
+          </div>
+        )}
       </div>
     );
   }
@@ -214,6 +224,7 @@ const Timetable = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Lesson Timetable</Text>
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
       {/* Subject selection section */}
       <View style={styles.subjectSection}>
         <Text style={styles.subjectSectionTitle}>Select Subjects You Teach</Text>
@@ -248,8 +259,8 @@ const Timetable = () => {
         <TextInput
           style={styles.maxLessonsInput}
           keyboardType="number-pad"
-          value={String(maxLessonsPerDay)}
-          onChangeText={v => setMaxLessonsPerDay(Number(v.replace(/[^0-9]/g, '')))}
+          value={maxLessonsPerDay}
+          onChangeText={v => setMaxLessonsPerDay(v.replace(/[^0-9]/g, ''))}
           maxLength={2}
         />
         <TouchableOpacity
@@ -264,7 +275,12 @@ const Timetable = () => {
       </View>
       <ScrollView horizontal>
         <View>
-          {/* Removed period counter row */}
+          <View style={styles.row}>
+            <Text style={[styles.cell, styles.bold, styles.headerCell]}>Day</Text>
+            {periods.map(p => (
+              <Text key={p} style={[styles.cell, styles.bold, styles.headerCell]}>{periodLabel(p)}</Text>
+            ))}
+          </View>
           {days.map(day => (
             <View key={day} style={styles.row}>
               <Text
@@ -277,8 +293,8 @@ const Timetable = () => {
               >
                 {day}
               </Text>
-              {[...Array(8)].map((_, period) => {
-                const lesson = getLesson(day, period + 1);
+              {periods.map(period => {
+                const lesson = getLesson(day, period);
                 // Always render the cell, show info if lesson exists
                 return (
                   <View
@@ -296,7 +312,7 @@ const Timetable = () => {
                       >
                         <Text style={styles.lessonSubject}>{lesson.subject}</Text>
                         <Text style={styles.lessonType}>Class: {lesson.class_name}</Text>
-                        <Text style={styles.lessonTime}>Period: {lesson.period}</Text>
+                        <Text style={styles.lessonTime}>{lessonTimeText(lesson)}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -312,7 +328,7 @@ const Timetable = () => {
           <Text>Subject: {selectedLesson.subject}</Text>
           <Text>Class: {selectedLesson.class_name}</Text>
           <Text>Day: {selectedLesson.day}</Text>
-          <Text>Period: {selectedLesson.period}</Text>
+          <Text>Time: {lessonTimeText(selectedLesson)} (period {selectedLesson.period})</Text>
           <TouchableOpacity onPress={() => setSelectedLesson(null)} style={styles.closeBtn}>
             <Text style={{color: '#fff'}}>Close</Text>
           </TouchableOpacity>
@@ -335,6 +351,7 @@ const styles = StyleSheet.create({
   lessonType: { fontSize: 12, color: '#334155' },
   lessonTime: { fontSize: 12, color: '#64748b' },
   empty: { color: '#cbd5e1', textAlign: 'center' },
+  errorText: { color: '#dc2626', textAlign: 'center', marginBottom: 12 },
   selectedLesson: { marginTop: 20, backgroundColor: '#fff', padding: 16, borderRadius: 8, elevation: 2 },
   selectedTitle: { fontWeight: 'bold', fontSize: 16, marginBottom: 8 },
   closeBtn: { marginTop: 10, backgroundColor: '#0369a1', padding: 8, borderRadius: 6, alignItems: 'center' },

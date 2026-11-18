@@ -718,14 +718,19 @@ const AssignmentsScreen = () => {
   
       if (error) throw error;
   
-      // Schedule local notification
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: reminder.title,
-          body: reminder.content,
-        },
-        trigger: { date: reminder.reminderDate },
-      });
+      // Schedule local notification (a trigger without `type` fires immediately)
+      if (Platform.OS !== 'web' && reminder.reminderDate > new Date()) {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: reminder.title,
+            body: reminder.content,
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: reminder.reminderDate,
+          },
+        });
+      }
   
       setReminder({
         title: '',
