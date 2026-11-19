@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import tw from 'twrnc';
 import { dateRange, formatDisplayDate, localTimeHM } from '../../utils/transportTime';
 import {
@@ -7,6 +8,9 @@ import {
   SelectList, TIME_PRESETS, TRIP_TYPE_CONFIG, TimeField, TripType, rpc, tripTypesFor,
 } from './tripShared';
 import ModalScreen from '../layout/ModalScreen';
+import { notify } from '../../utils/classroom';
+
+const TRIP_TYPES: TripType[] = ['morning', 'afternoon', 'special'];
 
 interface Props {
   visible: boolean;
@@ -19,6 +23,8 @@ interface Props {
   tz: string;
   today: string;
   initialDate: string;
+  /** Reloads the routes list after a drop-off route is created here. */
+  onRoutesChanged: () => Promise<void>;
 }
 
 export default function ScheduleTripModal(props: Props) {
@@ -31,9 +37,13 @@ export default function ScheduleTripModal(props: Props) {
   const [busId, setBusId] = useState<string | null>(null);
   const [driverId, setDriverId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [creatingFrom, setCreatingFrom] = useState<string | null>(null);
 
   const dateOptions = dateRange(today, 14);
   const route = routes.find(r => r.id === routeId) ?? null;
+  // Trip type decides the route direction (morning ⇔ pickup, afternoon ⇔ dropoff).
+  const typeRoutes = type ? routes.filter(r => tripTypesFor(r.direction).includes(type)) : [];
+  const pickupRoutes = routes.filter(r => r.direction === 'pickup');
   const students = routeId ? studentCounts[routeId] ?? 0 : 0;
   const nowHM = localTimeHM(tz);
   const timeProblem = (t: string) => (date === today && t <= nowHM ? 'That time has already passed today' : null);
@@ -45,13 +55,10 @@ export default function ScheduleTripModal(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  // Picking a route fixes which trip types are valid; default to the regular one.
   const selectRoute = (id: string) => {
-    const r = routes.find(x => x.id === id)!;
+    const r = routes.find(x => x.id === id);
+    if (!r) return;
     setRouteId(id);
-    const t = tripTypesFor(r.direction)[0];
-    setType(t);
-    setTime(TRIP_TYPE_CONFIG[t].time);
     // Default to the route's assigned bus if it is usable for this route.
     const students = studentCounts[id] ?? 0;
     const assigned = buses.find(b => b.id === r.bus_id && b.capacity >= students);
@@ -68,6 +75,23 @@ export default function ScheduleTripModal(props: Props) {
   const selectType = (t: TripType) => {
     setType(t);
     setTime(TRIP_TYPE_CONFIG[t].time);
+    if (route && !tripTypesFor(route.direction).includes(t)) { setRouteId(null); selectBus(null); }
+  };
+
+  // Same stops in reverse; students of the pickup route get it as their drop-off leg.
+  const createDropoffRoute = async (pickupRouteId: string) => {
+    setCreatingFrom(pickupRouteId);
+    try {
+      const newId = await rpc<string>('create_return_route', { p_route_id: pickupRouteId });
+      await props.onRoutesChanged();
+      setRouteId(newId);
+      notify('Drop-off route created',
+        'It has the same stops in reverse order. Check it in the Routes tab; if it is still a draft, activate it there before scheduling.');
+    } catch (err: any) {
+      notify('Could not create drop-off route', err.message);
+    } finally {
+      setCreatingFrom(null);
+    }
   };
 
   const effectiveTime = time && !timeProblem(time) ? time : null;
@@ -86,7 +110,7 @@ export default function ScheduleTripModal(props: Props) {
       });
       props.onScheduled(`${TRIP_TYPE_CONFIG[type].label} scheduled for ${formatDisplayDate(date)} at ${effectiveTime}.`);
     } catch (err: any) {
-      Alert.alert('Could not schedule trip', err.message);
+      notify('Could not schedule trip', err.message);
     } finally {
       setSubmitting(false);
     }
@@ -98,25 +122,56 @@ export default function ScheduleTripModal(props: Props) {
         <ModalHeader title="Schedule Trip" onClose={props.onClose} />
 
         <ScrollView style={tw`flex-1`} contentContainerStyle={tw`px-5 pt-5 pb-10`}>
-          <FieldLabel>Route *</FieldLabel>
-          <SelectList
-            items={routes}
-            value={routeId}
-            onChange={selectRoute}
-            icon="routes"
-            title={r => r.name}
-            subtitle={r => `${r.direction === 'pickup' ? 'Pickup' : 'Dropoff'} · ${studentCounts[r.id] ?? 0} students`}
-            empty="No active routes. Create a route and activate it in the Routes tab first."
+          <FieldLabel>Trip Type *</FieldLabel>
+          <ChipRow
+            options={TRIP_TYPES.map(t => ({ value: t, label: TRIP_TYPE_CONFIG[t].label }))}
+            value={type}
+            onChange={selectType}
           />
+
+          {type && (
+            <>
+              <FieldLabel>Route *</FieldLabel>
+              <SelectList
+                items={typeRoutes}
+                value={routeId}
+                onChange={selectRoute}
+                icon="routes"
+                title={r => r.name}
+                subtitle={r => `${r.direction === 'pickup' ? 'Pickup' : 'Dropoff'} · ${studentCounts[r.id] ?? 0} students`}
+                empty={type === 'afternoon'
+                  ? (pickupRoutes.length ? '' : 'No active routes. Create a route and activate it in the Routes tab first.')
+                  : `No active ${type === 'morning' ? 'pickup ' : ''}routes. Create one and activate it in the Routes tab first.`}
+              />
+
+              {type === 'afternoon' && typeRoutes.length === 0 && pickupRoutes.length > 0 && (
+                <View style={tw`bg-purple-50 rounded-xl p-3 mb-2`}>
+                  <Text style={tw`text-purple-900 text-sm font-semibold mb-1`}>No drop-off routes yet</Text>
+                  <Text style={tw`text-purple-800 text-xs mb-2`}>
+                    Afternoon trips run on drop-off routes. Create one from a pickup route: same stops, reverse order.
+                  </Text>
+                  {pickupRoutes.map(r => (
+                    <TouchableOpacity
+                      key={r.id}
+                      disabled={!!creatingFrom}
+                      onPress={() => createDropoffRoute(r.id)}
+                      style={tw`flex-row items-center bg-white rounded-lg px-3 py-2.5 mt-1.5 border border-purple-200`}
+                    >
+                      {creatingFrom === r.id
+                        ? <ActivityIndicator size="small" color="#7c3aed" />
+                        : <MaterialCommunityIcons name="swap-horizontal" size={18} color="#7c3aed" />}
+                      <Text style={tw`ml-2 text-purple-800 text-sm font-semibold flex-1`}>
+                        Create drop-off route from "{r.name}"
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
 
           {route && type && (
             <>
-              <FieldLabel>Trip Type *</FieldLabel>
-              <ChipRow
-                options={tripTypesFor(route.direction).map(t => ({ value: t, label: TRIP_TYPE_CONFIG[t].label }))}
-                value={type}
-                onChange={selectType}
-              />
 
               <FieldLabel>Date *</FieldLabel>
               <ChipRow

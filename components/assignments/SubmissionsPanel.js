@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, FlatList, StyleSheet, ActivityIndicator, RefreshControl,
 } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../app/supabase';
 import { notify, palette, classLabel } from '../../utils/classroom';
 import { openAssignmentFile, fileIcon, formatSize, formatDeadline } from '../../utils/assignments';

@@ -2,12 +2,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform, Alert, TextInput } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { saveTextFile } from '../../../utils/saveTextFile';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Screen from '../../../components/layout/Screen';
 // Cards are 96% wide (see styles) and never wider than this on tablets / web.
 const cardMaxWidth = 700;
@@ -495,9 +494,8 @@ const AcademicPerformanceAnalytics = () => {
         mimeType = 'text/plain';
       }
 
-      const fileUri = `${FileSystem.documentDirectory}${filename}`;
-      await FileSystem.writeAsStringAsync(fileUri, content);
-      await Sharing.shareAsync(fileUri, { mimeType, dialogTitle: `Export ${type.toUpperCase()}` });
+      // Browser download on web, share sheet on phones.
+      await saveTextFile(filename, content, { mimeType, dialogTitle: `Export ${type.toUpperCase()}` });
     } catch (err) {
       console.error('Export error:', err);
       Alert.alert('Export Failed', 'Could not generate report.');

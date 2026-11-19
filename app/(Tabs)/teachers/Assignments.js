@@ -5,7 +5,7 @@
 //  assignment, its file rows and its stored files.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput, ScrollView, Modal, ActivityIndicator, Platform, RefreshControl, useWindowDimensions, Pressable } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import AssignmentForm from '../../../components/assignments/AssignmentForm';
@@ -458,7 +458,7 @@ const AssignmentsScreen = () => {
   ] : [];
 
   return (
-    <Screen background={c.screen}>
+    <Screen background={c.screen} maxWidth={1280}>
       <FlatList
         key={`cols-${columns}`}
         data={loading || loadError ? [] : list}

@@ -48,11 +48,14 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "output": "single",
+      "favicon": "./assets/images/icon.png",
+      "name": "L-Track",
+      "shortName": "L-Track",
+      "themeColor": "#037f8c",
+      "backgroundColor": "#F8F9FA"
     },
     "plugins": [
-      "expo-router",
       [
         "expo-splash-screen",
         {
@@ -81,9 +84,6 @@
         }
       ]
     ],
-    "experiments": {
-      "typedRoutes": true
-    },
     "assetBundlePatterns": ["**/*"],
     "extra": {
       "fonts": {

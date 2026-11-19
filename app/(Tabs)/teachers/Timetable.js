@@ -355,7 +355,11 @@ const styles = StyleSheet.create({
   lessonTime: { fontSize: 12, color: '#64748b' },
   empty: { color: '#cbd5e1', textAlign: 'center' },
   errorText: { color: '#dc2626', textAlign: 'center', marginBottom: 12 },
-  selectedLesson: { marginTop: 20, backgroundColor: '#fff', padding: 16, borderRadius: 8, elevation: 2 },
+  selectedLesson: {
+    marginTop: 20, backgroundColor: '#fff', padding: 16, borderRadius: 8,
+    elevation: 2, // Android
+    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, // iOS and web
+  },
   selectedTitle: { fontWeight: 'bold', fontSize: 16, marginBottom: 8 },
   closeBtn: { marginTop: 10, backgroundColor: '#0369a1', padding: 8, borderRadius: 6, alignItems: 'center' },
   lessonStream: { fontSize: 12, color: '#2563eb' },

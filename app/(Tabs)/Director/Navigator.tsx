@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { View, TouchableOpacity, StyleSheet, Modal, Text, Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
+import AdaptiveTabBar, { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import { useTheme } from '../../ThemeContext';
@@ -25,6 +26,8 @@ const Navigator: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [userInfo, setUserInfo] = useState(null);
   const [currentTab, setCurrentTab] = useState('Dashboard');
+  // Bottom tabs on phones, rail / sidebar on tablets and desktop.
+  const nav = useNavLayout();
 
   useEffect(() => {
     checkUserInfo();
@@ -156,7 +159,8 @@ const Navigator: React.FC = () => {
     <>
 
       {/* Floating Hamburger Menu - Only show on Dashboard tab */}
-      {currentTab === 'Dashboard' && (
+      {/* On wide screens the same actions are in the sidebar. */}
+      {currentTab === 'Dashboard' && !nav.isSide && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={() => setModalVisible(true)}>
             <Icon name="menu" size={28} color={isDarkMode ? "#1976d2" : "#1976d2"} />
@@ -241,8 +245,20 @@ const Navigator: React.FC = () => {
       </Modal>
 
       <Tab.Navigator
+        tabBar={(props: any) => (
+          <AdaptiveTabBar
+            {...props}
+            mode={nav.mode}
+            header={{ name: (userInfo as any)?.name || 'Director', subtitle: 'School Director' }}
+            menu={[
+              { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
+              { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
+            ]}
+          />
+        )}
         screenOptions={({ route }) => ({
           headerShown: false,
+          tabBarPosition: nav.position,
           tabBarStyle,
           tabBarLabel: renderTabLabel,
           tabBarIcon: ({ focused, color, size }) => {

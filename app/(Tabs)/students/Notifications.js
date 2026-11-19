@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Modal, Pressable } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../supabase';
-import { format, isToday, isThisWeek, parseISO } from 'date-fns';
+import { format } from 'date-fns/format';
+import { isToday } from 'date-fns/isToday';
+import { isThisWeek } from 'date-fns/isThisWeek';
+import { parseISO } from 'date-fns/parseISO';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../ThemeContext'; 
 import Screen from '../../../components/layout/Screen';

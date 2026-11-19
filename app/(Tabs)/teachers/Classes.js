@@ -3,7 +3,8 @@
 // Web:   class overview + student list on the left, student details on the right.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, ScrollView, TextInput, Platform, RefreshControl, BackHandler, Linking } from 'react-native';
-import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Clipboard from 'expo-clipboard';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
@@ -1018,7 +1019,7 @@ const ClassesTab = () => {
   if (phoneView === 'student' && selectedStudent) {
     return (
       <StyleCtx.Provider value={styleValue}>
-      <Screen background={c.screen}>
+      <Screen background={c.screen} maxWidth={1100}>
         <TouchableOpacity style={s.backBar} onPress={() => setPhoneView('class')} accessibilityLabel="Back to class">
           <MaterialIcons name="arrow-back" size={24} color="#fff" />
           <Text style={s.backText}>{classLabel(selectedClass)}</Text>
@@ -1048,7 +1049,7 @@ const ClassesTab = () => {
   // ---- Phone: class screen ----
   return (
     <StyleCtx.Provider value={styleValue}>
-    <Screen background={c.screen}>
+    <Screen background={c.screen} maxWidth={1100}>
       {body ? (
         <ScrollView
           contentContainerStyle={{ padding: 12 }}

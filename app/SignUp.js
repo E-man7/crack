@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, Image, StyleSheet, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Image, StyleSheet, Platform, ScrollView } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import supabase from './supabase';
 import tw from 'twrnc';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Screen from '../components/layout/Screen';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 const SignUp = () => {
   const [selectedSchool, setSelectedSchool] = useState('');
@@ -21,6 +23,9 @@ const SignUp = () => {
   const [schools, setSchools] = useState([]);
   const [availableRoles, setAvailableRoles] = useState([]);
   const [admid, setAdmid] = useState('');
+  // Inline messages: Alert.alert is a no-op on web.
+  const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const navigation = useNavigation();
 
   // Refs for input fields
@@ -29,11 +34,16 @@ const SignUp = () => {
   const emailRef = useRef();
   const passwordRef = useRef();
 
+  // Any edit dismisses the previous error.
+  useEffect(() => {
+    if (errorMsg) setErrorMsg('');
+  }, [selectedSchool, selectedRole, adm_no, tsc_number, admid, email, password]);
+
   // Calculate password strength
   useEffect(() => {
     let strength = 0;
     if (password.length > 0) strength += 1;
-    if (password.length >= 6) strength += 1;
+    if (password.length >= MIN_PASSWORD_LENGTH) strength += 1;
     if (/[A-Z]/.test(password)) strength += 1;
     if (/[0-9]/.test(password)) strength += 1;
     if (/[^A-Za-z0-9]/.test(password)) strength += 1;
@@ -85,187 +95,125 @@ const SignUp = () => {
     fetchRoles();
   }, [selectedSchool, schools]);
 
-  // Validate Admission Number for Parents
-  const validateAdmNo = async (adm_no) => {
-    const { data, error } = await supabase.from('students').select('adm_no').eq('adm_no', adm_no);
-    return !error && data.length > 0;
+  const IDENTITY_MESSAGES = {
+    teacher: {
+      not_found: 'That TSC number is not registered at the selected school.',
+      taken: 'An account already exists for this TSC number. Sign in, or use Forgot Password.',
+    },
+    parent: {
+      not_found: 'That admission number is not registered at the selected school.',
+      taken: 'An account already exists for this admission number. Sign in, or use Forgot Password.',
+    },
   };
 
-  // Validate TSC Number for Teachers (now checks for school_id too)
-  const validateTscNumber = async (tsc_number, school_id) => {
-    const { data, error } = await supabase
-      .from('teachers')
-      .select('tsc_number')
-      .eq('tsc_number', tsc_number)
-      .eq('school_id', school_id);
-    return !error && data.length > 0;
-  };
-
-  // Sign-up function
+  // Sign-up function. The database (trigger on auth.users) re-checks the ID
+  // and creates the profile row; the checks here only give friendlier errors.
   const handleSignUp = async () => {
-    if (!email || !password || !selectedSchool || !selectedRole) {
-      Alert.alert('Error', 'All fields are required');
+    if (isSubmitting) return;
+    setErrorMsg('');
+    setInfoMsg('');
+
+    const cleanEmail = email.trim().toLowerCase();
+    const identifier = (selectedRole === 'teacher' ? tsc_number : selectedRole === 'parent' ? adm_no : admid).trim();
+
+    if (!cleanEmail || !password || !selectedSchool || !selectedRole) {
+      setErrorMsg('All fields are required');
       return;
     }
-    if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters long');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Enter a valid email address');
       return;
     }
-    if (selectedRole === 'teacher' && !tsc_number) {
-      Alert.alert('Error', 'TSC Number is required for teachers');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrorMsg(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`);
       return;
     }
-    if (selectedRole === 'parent' && !adm_no) {
-      Alert.alert('Error', 'Admission Number is required for parents');
+    if (!identifier) {
+      setErrorMsg(
+        selectedRole === 'teacher' ? 'TSC Number is required for teachers'
+          : selectedRole === 'parent' ? 'Admission Number is required for parents'
+          : 'Admin ID (admid) is required for admins'
+      );
       return;
     }
-    if (selectedRole === 'admin' && !admid) {
-      Alert.alert('Error', 'Admin ID (admid) is required for admins');
+
+    const schoolObj = schools.find(s => s.school_name === selectedSchool);
+    if (!schoolObj) {
+      setErrorMsg('Selected school not found.');
       return;
     }
 
     setIsSubmitting(true);
-
     try {
-      // Find the selected school object
-      const schoolObj = schools.find(s => s.school_name === selectedSchool);
-      if (!schoolObj) {
-        Alert.alert('Error', 'Selected school not found.');
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Validate TSC Number / Admission Number
-      if (selectedRole === 'teacher') {
-        const valid = await validateTscNumber(tsc_number, schoolObj.id);
-        if (!valid) {
-          Alert.alert('Error', 'Invalid TSC Number for the selected school');
-          setIsSubmitting(false);
+      if (selectedRole === 'admin') {
+        // Admin flow is still in testing; same pre-check as before.
+        const { data: adminRole, error: adminError } = await supabase
+          .from('admin_roles')
+          .select('admid')
+          .eq('school_id', schoolObj.id)
+          .eq('admid', identifier)
+          .maybeSingle();
+        if (adminError || !adminRole) {
+          setErrorMsg('No admin role found for this school and admid. Cannot create admin user.');
+          return;
+        }
+      } else {
+        const { data: status, error: statusError } = await supabase.rpc('signup_identity_status', {
+          p_school_id: schoolObj.id,
+          p_role: selectedRole,
+          p_identifier: identifier,
+        });
+        if (statusError) throw statusError;
+        if (status !== 'ok') {
+          setErrorMsg(IDENTITY_MESSAGES[selectedRole]?.[status] || 'Those details could not be verified.');
           return;
         }
       }
-      if (selectedRole === 'parent' && !(await validateAdmNo(adm_no))) {
-        Alert.alert('Error', 'Invalid Admission Number');
-        setIsSubmitting(false);
-        return;
-      }
 
-      // Sign up the user with Supabase Auth
-      const { data: user, error } = await supabase.auth.signUp({
-        email,
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
         password,
         options: {
           data: {
-            adm_no: selectedRole === 'parent' ? adm_no : null,
-            tsc_number: selectedRole === 'teacher' ? tsc_number : null,
-            school: selectedSchool,
             role: selectedRole,
+            school: selectedSchool,
+            school_id: schoolObj.id,
+            adm_no: selectedRole === 'parent' ? identifier : null,
+            tsc_number: selectedRole === 'teacher' ? identifier : null,
+            admid: selectedRole === 'admin' ? identifier : null,
           },
         },
       });
 
       if (error) {
-        Alert.alert('Error', error.message);
-        setIsSubmitting(false);
+        // The database trigger rejected the details (e.g. someone registered
+        // the same ID a moment ago). GoTrue hides the reason.
+        setErrorMsg(
+          /database error/i.test(error.message)
+            ? 'Those details could not be verified. Check them and try again.'
+            : error.message
+        );
+        return;
+      }
+      if (!data?.user) {
+        setErrorMsg('Sign up failed. Please try again.');
         return;
       }
 
-      if (!user || !user.user) {
-        Alert.alert('Error', 'Sign up failed. Please try again.');
-        setIsSubmitting(false);
+      if (!data.session) {
+        // Email confirmation is switched on: no session until they confirm.
+        setInfoMsg('Account created. Check your email to confirm it, then sign in.');
         return;
       }
 
-      let userId = user.user.id;
-
-      // For teachers, update the teacher's uuid_id to match the new auth.users.id
-      if (selectedRole === 'teacher') {
-        // REMOVE the following block since 'uuid_id' does not exist:
-        // const { error: updateTeacherError } = await supabase
-        //   .from('teachers')
-        //   .update({ uuid_id: userId })
-        //   .eq('tsc_number', tsc_number)
-        //   .eq('school_id', schoolObj.id);
-        // if (updateTeacherError) {
-        //   console.error('Failed to link teacher record:', updateTeacherError);
-        //   Alert.alert(
-        //     'Error',
-        //     `Failed to link teacher record. Please ensure the TSC Number and School are correct, and try again.`
-        //   );
-        //   setIsSubmitting(false);
-        //   return;
-        // }
-      }
-
-      if (selectedRole === 'admin') {
-        // Find admin_roles.admid for this school and admid
-        const { data: adminRole, error: adminError } = await supabase
-          .from('admin_roles')
-          .select('admid')
-          .eq('school_id', schoolObj.id)
-          .eq('admid', admid)
-          .maybeSingle();
-
-        if (adminError || !adminRole || !adminRole.admid) {
-          Alert.alert('Error', 'No admin role found for this school and admid. Cannot create admin user.');
-          setIsSubmitting(false);
-          return;
-        }
-
-        // Insert user details into `users` table
-        const { error: insertError } = await supabase.from('users').insert([
-          {
-            id: userId,
-            email,
-            role: 'admin',
-            school: selectedSchool,
-            admid: adminRole.admid,
-            adm_no: null,
-            tsc_number: null,
-          },
-        ]);
-
-        if (insertError) {
-          console.error('Error inserting admin user:', insertError);
-          Alert.alert('Error', 'Failed to save admin user data. Try again.');
-          setIsSubmitting(false);
-          return;
-        }
-
-        // Optionally, update admin_roles with email (if needed)
-        await supabase
-          .from('admin_roles')
-          .update({ email })
-          .eq('admid', adminRole.admid)
-          .eq('school_id', schoolObj.id);
-      } else {
-        const { error: insertError } = await supabase.from('users').insert([
-          {
-            id: userId,
-            email,
-            role: selectedRole,
-            school: selectedSchool,
-            adm_no: selectedRole === 'parent' ? adm_no : null,
-            tsc_number: selectedRole === 'teacher' ? tsc_number : null,
-          },
-        ]);
-
-        if (insertError) {
-          console.error('Error inserting user data:', insertError);
-          Alert.alert('Error', 'Failed to save user data. Try again.');
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      Alert.alert('Success', 'Account created successfully! Check your email for verification.');
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
     } catch (error) {
-      Alert.alert('Error', error.message || 'Failed to create account');
+      console.error('Sign-up failed:', error);
+      setErrorMsg('Could not create your account right now. Check your connection and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -295,14 +243,14 @@ const SignUp = () => {
         exiting={FadeOut}
         style={[
           tw`items-center`,
-          Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
+          Platform.OS === 'web' ? { marginBottom: 4, marginTop: 20 } /* web: card fits a 900px-tall laptop screen */ : { marginBottom: 24, marginTop: 40 }
         ]}
       >
         <Image
           source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={[
             styles.logo,
-            Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
+            Platform.OS === 'web' && { width: 130, height: 130, marginBottom: 8 }
           ]}
         />
       </Animated.View>
@@ -354,7 +302,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           School
@@ -401,7 +349,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Select Role
@@ -452,7 +400,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               Admin ID (admid)
@@ -470,6 +418,8 @@ const SignUp = () => {
               placeholder="Enter Admin ID (admid)"
               value={admid}
               onChangeText={setAdmid}
+              autoCapitalize="none"
+              autoCorrect={false}
               placeholderTextColor="#9ca3af"
               returnKeyType="next"
               blurOnSubmit={false}
@@ -483,7 +433,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               TSC Number
@@ -502,6 +452,8 @@ const SignUp = () => {
               placeholder="Enter TSC Number"
               value={tsc_number}
               onChangeText={setTscNumber}
+              autoCapitalize="none"
+              autoCorrect={false}
               placeholderTextColor="#9ca3af"
               returnKeyType="next"
               onSubmitEditing={() => emailRef.current && emailRef.current.focus()}
@@ -516,7 +468,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               Admission Number
@@ -535,6 +487,8 @@ const SignUp = () => {
               placeholder="Enter Admission Number"
               value={adm_no}
               onChangeText={setAdmNo}
+              autoCapitalize="none"
+              autoCorrect={false}
               placeholderTextColor="#9ca3af"
               returnKeyType="next"
               onSubmitEditing={() => emailRef.current && emailRef.current.focus()}
@@ -547,7 +501,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Email
@@ -566,6 +520,9 @@ const SignUp = () => {
           placeholder="Enter Email"
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
           value={email}
           onChangeText={setEmail}
           placeholderTextColor="#9ca3af"
@@ -578,7 +535,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Password *
@@ -600,10 +557,14 @@ const SignUp = () => {
               tw`flex-1 px-5 py-4 text-base text-gray-900`,
               Platform.OS === 'web' && { backgroundColor: 'transparent' }
             ]}
-            placeholder={password ? '' : 'Enter Password *'}
+            placeholder={`Password (min ${MIN_PASSWORD_LENGTH} characters) *`}
             secureTextEntry={!passwordVisible}
             value={password}
             onChangeText={setPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            textContentType="newPassword"
             placeholderTextColor="#9ca3af"
             returnKeyType="done"
             onSubmitEditing={handleSignUp}
@@ -625,6 +586,27 @@ const SignUp = () => {
           <View style={tw`flex-1 ${passwordStrength >= 4 ? 'bg-blue-500' : 'bg-gray-600'}`} />
           <View style={tw`flex-1 ${passwordStrength >= 5 ? 'bg-green-500' : 'bg-gray-600'} rounded-r-full`} />
         </View>
+
+        {!!errorMsg && (
+          <Text
+            data-cy="sign-up-error"
+            testID="sign-up-error"
+            accessibilityLiveRegion="polite"
+            style={[tw`w-full text-red-600 text-center mb-4`, Platform.OS === 'web' && { maxWidth: 320, color: '#fecaca' }]}
+          >
+            {errorMsg}
+          </Text>
+        )}
+        {!!infoMsg && (
+          <Text
+            data-cy="sign-up-info"
+            testID="sign-up-info"
+            accessibilityLiveRegion="polite"
+            style={[tw`w-full text-green-700 text-center mb-4`, Platform.OS === 'web' && { maxWidth: 320, color: '#bbf7d0' }]}
+          >
+            {infoMsg}
+          </Text>
+        )}
 
         {/* Sign Up Button */}
         <TouchableOpacity
@@ -711,11 +693,16 @@ const styles = StyleSheet.create({
     paddingLeft: 20,
     fontSize: 16,
     color: '#111827',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    backdropFilter: 'blur(10px)',
-    WebkitBackdropFilter: 'blur(10px)',
+    // Same light fill as the text fields (was 15 percent white: dark text on grey).
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     outline: 'none',
     appearance: 'none',
+    // appearance:none removes the native arrow; draw one so it reads as a dropdown.
+    paddingRight: 44,
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234b5563' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 20px center',
+    cursor: 'pointer',
   },
   glassButton: {
     backgroundColor: 'rgba(59, 130, 246, 0.6)',

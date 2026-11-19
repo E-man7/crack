@@ -83,5 +83,7 @@ yarn-error.*
 
 # typescript
 *.tsbuildinfo
+#claude 
+.claude/settings.local.json
 
 # @end expo-cli

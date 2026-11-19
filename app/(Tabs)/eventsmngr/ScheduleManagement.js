@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput,
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import PinchZoomView from 'react-native-pinch-zoom-view';
+// Pinch needs two fingers; on the web use a plain view (browser zoom works there).
+const ZoomView = Platform.OS === 'web' ? View : PinchZoomView;
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
@@ -611,7 +613,7 @@ const ScheduleManagement = ({ navigation }) => {
             </View>
 
             {/* ZOOMABLE GRID */}
-            <PinchZoomView
+            <ZoomView
               style={{ flex: 1, minHeight: 300 }}
               maxScale={3}
               minScale={0.8}
@@ -674,7 +676,7 @@ const ScheduleManagement = ({ navigation }) => {
                   </View>
                 ))}
               </View>
-            </PinchZoomView>
+            </ZoomView>
           </>
         ) : (
           /* CREATE MODE */

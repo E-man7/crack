@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, useWindowDimensions } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Map, Marker, Source, Layer } from 'react-map-gl';
 import type { MapRef, MapMouseEvent } from 'react-map-gl';
 import type { CircleLayer } from 'mapbox-gl';

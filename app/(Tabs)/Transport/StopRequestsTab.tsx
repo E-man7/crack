@@ -19,7 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import tw from 'twrnc';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
@@ -302,7 +302,9 @@ const StopRequestsTab = () => {
                   <Text style={tw`text-sm font-semibold ${selected ? 'text-white' : 'text-gray-700'}`}>{r.name}</Text>
                   <Text style={tw`text-xs ${selected ? 'text-blue-100' : 'text-gray-400'}`}>
                     {r.direction}{r.status !== 'active' ? ` · ${r.status}` : ''}
-                    {r.direction !== req.kind ? ' · direction differs' : ''}
+                    {r.direction !== req.kind
+                      ? ` · adds a ${req.kind === 'pickup' ? 'pickup' : 'drop-off'} stop`
+                      : ''}
                   </Text>
                 </TouchableOpacity>
               );

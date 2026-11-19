@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
+import AdaptiveTabBar, { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { registerForPushNotifications, unregisterPushNotifications } from '../../../utils/pushNotifications';
 import Home from './Home';
@@ -44,42 +45,14 @@ const TabNavigator = ({ navigation }) => {
   // All hooks must be called unconditionally at the top
   const [modalVisible, setModalVisible] = useState(false);
   const [currentTab, setCurrentTab] = useState('Home');
-  const [webTabIndex, setWebTabIndex] = useState(0);
-  const [profileImage, setProfileImage] = useState(null);
-  const [isSmallWeb, setIsSmallWeb] = useState(false);
   const [studentInfo, setStudentInfo] = useState(null);
+  // Bottom tabs on phones, rail / sidebar on tablets and desktop (web and native).
+  const nav = useNavLayout();
 
   // Register this phone for transport push alerts (student and parent accounts).
   useEffect(() => {
     registerForPushNotifications().catch(error =>
       console.warn('Push registration failed:', error?.message || error));
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      const checkSize = () => setIsSmallWeb(window.innerWidth < 800);
-      checkSize();
-      window.addEventListener('resize', checkSize);
-      return () => window.removeEventListener('resize', checkSize);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      (async () => {
-        try {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user?.user_metadata?.adm_no) {
-            const { data: student } = await supabase
-              .from('students')
-              .select('profile_image')
-              .eq('adm_no', user.user_metadata.adm_no)
-              .maybeSingle();
-            if (student?.profile_image) setProfileImage(student.profile_image);
-          }
-        } catch (e) {}
-      })();
-    }
   }, []);
 
   useEffect(() => {
@@ -116,216 +89,41 @@ const TabNavigator = ({ navigation }) => {
     setModalVisible(false);
   };
 
-  const handleWebSignOut = async () => {
-    const confirmed = window.confirm('Are you sure you want to sign out?');
-    if (confirmed) {
-      await supabase.auth.signOut();
+  const signOut = async () => {
+    await unregisterPushNotifications();
+    await supabase.auth.signOut();
+    if (Platform.OS === 'web') {
       window.location.reload();
+    } else {
+      navigation.replace('SignIn');
     }
   };
 
-  // Sidebar for large web screens
-  if (Platform.OS === 'web' && !isSmallWeb) {
-    return (
-      <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
-        <View style={{
-          width: 220,
-          backgroundColor: isDarkMode ? '#23262F' : '#fff',
-          borderRightWidth: 1,
-          borderRightColor: isDarkMode ? '#181A20' : '#ddd',
-          height: '100vh',
-          position: 'fixed',
-          left: 0,
-          top: 0,
-          display: 'flex',
-        }}>
-          <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee', alignItems: 'center' }}>
-            {profileImage ? (
-              <TouchableOpacity onPress={() => setWebTabIndex(-1)}>
-                <Image
-                  source={{ uri: profileImage }}
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: 32,
-                    borderWidth: 3,
-                    borderColor: isDarkMode ? '#0984e3' : '#037f8c',
-                    marginBottom: 8,
-                  }}
-                />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={() => setWebTabIndex(-1)}>
-                <Icon name="account-circle" size={64} color={isDarkMode ? "#49AAAE" : "#037f8c"} style={{ marginBottom: 8 }} />
-              </TouchableOpacity>
-            )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-              <TouchableOpacity onPress={() => setWebTabIndex(-1)} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ color: isDarkMode ? '#fff' : '#000', fontWeight: 'bold', fontSize: 16 }}>
-                  Profile
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setWebTabIndex(-1)}
-                style={{ marginLeft: 6 }}
-                title="Edit Profile"
-              >
-                <Icon name="pencil" size={18} color={isDarkMode ? "#49AAAE" : "#037f8c"} />
-              </TouchableOpacity>
-            </View>
-          </View>
-          {tabRoutes.map((route, idx) => {
-            if (route.name === 'Others') return null;
-            const isFocused = webTabIndex === idx;
-            return (
-              <TouchableOpacity
-                key={route.name}
-                onPress={() => setWebTabIndex(idx)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingVertical: 14,
-                  paddingHorizontal: 16,
-                  backgroundColor: isFocused ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
-                  borderLeftWidth: isFocused ? 4 : 0,
-                  borderLeftColor: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
-                }}
-              >
-                <Icon
-                  name={isFocused ? route.iconActive : route.icon}
-                  size={20}
-                  color={isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
-                  style={{ marginRight: 10 }}
-                />
-                <Text style={{
-                  color: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
-                  fontWeight: isFocused ? 'bold' : 'normal',
-                }}>
-                  {route.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            onPress={() => setWebTabIndex(-2)}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingVertical: 14,
-              paddingHorizontal: 16,
-              backgroundColor: webTabIndex === -2 ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
-              borderLeftWidth: webTabIndex === -2 ? 4 : 0,
-              borderLeftColor: webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
-            }}
-          >
-            <Icon
-              name="calendar-month"
-              size={20}
-              color={webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
-              style={{ marginRight: 10 }}
-            />
-            <Text style={{
-              color: webTabIndex === -2 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
-              fontWeight: webTabIndex === -2 ? 'bold' : 'normal',
-            }}>
-              Calendar
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setWebTabIndex(-3)}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingVertical: 14,
-              paddingHorizontal: 16,
-              backgroundColor: webTabIndex === -3 ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
-              borderLeftWidth: webTabIndex === -3 ? 4 : 0,
-              borderLeftColor: webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
-            }}
-          >
-            <Icon
-              name="map-marker-path"
-              size={20}
-              color={webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
-              style={{ marginRight: 10 }}
-            />
-            <Text style={{
-              color: webTabIndex === -3 ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
-              fontWeight: webTabIndex === -3 ? 'bold' : 'normal',
-            }}>
-              Trip Monitor
-            </Text>
-          </TouchableOpacity>
-          {tabRoutes.map((route, idx) => {
-            if (route.name !== 'Others') return null;
-            const isFocused = webTabIndex === idx;
-            return (
-              <TouchableOpacity
-                key={route.name}
-                onPress={() => setWebTabIndex(idx)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingVertical: 14,
-                  paddingHorizontal: 16,
-                  backgroundColor: isFocused ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
-                  borderLeftWidth: isFocused ? 4 : 0,
-                  borderLeftColor: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : 'transparent',
-                }}
-              >
-                <Icon
-                  name={isFocused ? route.iconActive : route.icon}
-                  size={20}
-                  color={isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
-                  style={{ marginRight: 10 }}
-                />
-                <Text style={{
-                  color: isFocused ? (isDarkMode ? '#49AAAE' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
-                  fontWeight: isFocused ? 'bold' : 'normal',
-                }}>
-                  {route.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            onPress={toggleTheme}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
-          >
-            <Icon name={isDarkMode ? "weather-sunny" : "weather-night"} size={20} color={isDarkMode ? "#f59e0b" : "#6366f1"} style={{ marginRight: 10 }} />
-            <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>
-              {isDarkMode ? 'Light Mode' : 'Dark Mode'}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleWebSignOut}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
-          >
-            <Icon name="logout" size={20} color="#ef4444" style={{ marginRight: 10 }} />
-            <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Sign Out</Text>
-          </TouchableOpacity>
-        </View>
-        <View
-          style={{
-            flex: 1,
-            marginLeft: 220,
-            minHeight: '100vh',
-            height: '100vh',
-            backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-            overflow: 'auto',
-          }}
-        >
-          {webTabIndex === -1
-            ? <Profile navigation={navigation} />
-            : webTabIndex === -2
-              ? <CalendarViewer navigation={navigation} />
-            : webTabIndex === -3
-              ? <TripMonitorScreen navigation={navigation} />
-              : React.createElement(tabRoutes[webTabIndex].component, { navigation })}
-        </View>
-      </View>
-    );
-  }
+  // Sidebar / rail on wide screens: the hamburger menu's items, always visible.
+  const renderTabBar = (props) => (
+    <AdaptiveTabBar
+      {...props}
+      mode={nav.mode}
+      header={{
+        name: studentInfo?.name || 'Student',
+        subtitle: 'Student',
+        avatarUrl: studentInfo?.profile_image,
+        onPress: () => navigation.navigate('Profile'),
+      }}
+      menu={[
+        { key: 'calendar', label: 'Calendar', icon: 'calendar-month', onPress: () => navigation.navigate('CalendarViewer') },
+        { key: 'trip', label: 'Trip Monitor', icon: 'map-marker-path', onPress: () => navigation.navigate('TripMonitor') },
+        { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
+        {
+          key: 'signout', label: 'Sign Out', icon: 'logout', danger: true,
+          onPress: () => Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Sign Out', style: 'destructive', onPress: signOut },
+          ]),
+        },
+      ]}
+    />
+  );
 
   const styles = StyleSheet.create({
     hamburger: {
@@ -415,7 +213,8 @@ const TabNavigator = ({ navigation }) => {
   return (
     <>
       {/* Hamburger menu always visible on Home tab */}
-      {(Platform.OS !== 'web' || isSmallWeb) && currentTab === 'Home' && (
+      {/* On wide screens the same actions are in the sidebar. */}
+      {!nav.isSide && currentTab === 'Home' && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={openModal}>
             <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />
@@ -519,13 +318,7 @@ const TabNavigator = ({ navigation }) => {
                 style={styles.menuItem}
                 onPress={async () => {
                   closeModal();
-                  await unregisterPushNotifications();
-                  await supabase.auth.signOut();
-                  if (Platform.OS === 'web') {
-                    window.location.reload();
-                  } else {
-                    navigation.replace('SignIn');
-                  }
+                  await signOut();
                 }}
                 activeOpacity={0.7}
               >
@@ -538,7 +331,9 @@ const TabNavigator = ({ navigation }) => {
       </Modal>
 
       <Tab.Navigator
+        tabBar={renderTabBar}
         screenOptions={({ route }) => ({
+          tabBarPosition: nav.position,
           tabBarIcon: ({ focused, color, size }) => {
             // Use MaterialCommunityIcons for all icons for consistency
             let iconName;

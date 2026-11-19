@@ -1,55 +1,94 @@
-import React, { Suspense } from 'react';
+import React, { useEffect } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
+import { NavigationContainer } from '@react-navigation/native';
 import { ActivityIndicator, View } from 'react-native';
 import SignIn from './SignIn';
 import SignUp from './SignUp';
 import TeacherTabs from './(Tabs)/teachers/TeacherTabs';
 import StudentTabs from './(Tabs)/students/Tabs';
-import TransportTabs from './(Tabs)/Transport/TransportTabs'; // <-- Add this import
+import TransportTabs from './(Tabs)/Transport/TransportTabs';
 import { useUser } from './context/UserContext';
 import ForgotPassword from './ForgotPassword';
+import UpdatePassword from './UpdatePassword';
+import supabase from './supabase';
+import { linking, documentTitle } from './navigation/linking';
 
 const Stack = createStackNavigator();
+
+const Loading = () => (
+  <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+    <ActivityIndicator size="large" />
+  </View>
+);
+
+// Where a signed-in account belongs.
+const homeFor = (user) => {
+  switch (user?.role) {
+    case 'teacher': return 'TeacherTabs';
+    case 'parent':
+    case 'student': return 'Home';
+    default: return 'SignIn';
+  }
+};
+
+// Role guard. Every screen stays registered (sign-in navigates to them by
+// name), but opening one by address – a bookmark, a refresh, a typed URL –
+// only shows it to the right account:
+//   signed out          → Sign in
+//   wrong role          → that account's own home
+//   profile still loading (just signed in) → wait
+function guarded(Component, roles) {
+  function Guarded(props) {
+    const { session, user } = useUser();
+    const pending = !!session && user?.id !== session.user.id;
+    const allowed = !!session && !pending && roles.includes(user?.role);
+
+    useEffect(() => {
+      if (allowed || pending) return undefined;
+      let cancelled = false;
+      if (session) {
+        props.navigation.replace(homeFor(user));
+      } else {
+        // Sign-in navigates here before the auth listener has caught up;
+        // ask the client directly before sending anyone away.
+        supabase.auth.getSession().then(({ data }) => {
+          if (!cancelled && !data.session) props.navigation.replace('SignIn');
+        });
+      }
+      return () => { cancelled = true; };
+    }, [allowed, pending, session, user]);
+
+    return allowed ? <Component {...props} /> : <Loading />;
+  }
+  Guarded.displayName = `Guarded(${Component.displayName || Component.name || 'Screen'})`;
+  return Guarded;
+}
+
+const StudentScreen = guarded(StudentTabs, ['parent', 'student']);
+const TeacherScreen = guarded(TeacherTabs, ['teacher']);
 
 const AppNavigator = () => {
   const { session, loading, user } = useUser();
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  if (loading) return <Loading />;
 
-  // Determine initial route based on session and user role
-  const getInitialRoute = () => {
-    if (!session || !user) {
-      return 'SignIn';
-    }
-    switch (user.role) {
-      case 'teacher':
-        return 'TeacherTabs';
-      case 'admin':
-        return 'AdminTabs'; // ✅ Correct!
-      case 'parent':
-      case 'student':
-        return 'Home';
-      default:
-        return 'SignIn';
-    }
-  };
-  
+  // Initial screen when the address does not name one (e.g. "/").
+  const initialRoute = session && user ? homeFor(user) : 'SignIn';
 
   return (
-    <Stack.Navigator initialRouteName={getInitialRoute()}>
-      <Stack.Screen name="SignIn" component={SignIn} options={{ headerShown: false }} />
-      <Stack.Screen name="SignUp" component={SignUp} options={{ headerShown: false }} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ headerShown: false }} />
-      <Stack.Screen name="Home" component={StudentTabs} options={{ headerShown: false }} />
-      <Stack.Screen name="TeacherTabs" component={TeacherTabs} options={{ headerShown: false }} />
-      <Stack.Screen name="TransportTabs" component={TransportTabs} options={{ headerShown: false }} />
-    </Stack.Navigator>
+    <NavigationContainer linking={linking} documentTitle={documentTitle} fallback={<Loading />}>
+      <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="SignIn" component={SignIn} />
+        <Stack.Screen name="SignUp" component={SignUp} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
+        <Stack.Screen name="ResetPassword" component={UpdatePassword} />
+        <Stack.Screen name="Home" component={StudentScreen} />
+        <Stack.Screen name="TeacherTabs" component={TeacherScreen} />
+        {/* Not guarded: the admin sign-in (still in testing) opens this
+            without a Supabase session. Its data is protected by RLS. */}
+        <Stack.Screen name="TransportTabs" component={TransportTabs} />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 };
 

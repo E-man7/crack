@@ -12,6 +12,7 @@ export const TripTransitions: Record<TripStatus, TripStatus[]> = {
 
   [TripStatus.BOARDING]: [
     TripStatus.ACTIVE,
+    TripStatus.COMPLETED,
     TripStatus.CANCELLED,
   ],
 

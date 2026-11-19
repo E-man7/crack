@@ -1,44 +1,133 @@
-import React from 'react';
-import { Image, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Layer, Map, Marker, NavigationControl, Source } from 'react-map-gl';
+import type { MapRef } from 'react-map-gl';
 import { circleRing } from '../../utils/geo';
 import { GeofenceMapProps, fenceColor } from './GeofenceMap.types';
 
-// Web has no @rnmapbox/maps: draw the fences with the Mapbox Static Images
-// API (geojson overlay, auto-fit). Selection and editing happen in the list
-// below the map; stops are moved with the coordinate fields on web.
+// Web version of the geofence map: same behaviour as GeofenceMap.native.tsx,
+// drawn with Mapbox GL (react-map-gl). Fences are circles; clicking a stop
+// selects it; while a stop is being moved (onMapPress set), clicking the map
+// reports the new position.
 const TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '';
-const MAX_URL = 8000;
 
 export default function GeofenceMap(props: GeofenceMapProps) {
-  const { stops, height = 320 } = props;
+  const { stops, bounds, height = 320, onSelectStop, onMapPress } = props;
+  const mapRef = useRef<MapRef | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  if (!TOKEN || stops.length === 0) {
+  const circles = useMemo(() => ({
+    type: 'FeatureCollection' as const,
+    features: stops.map(s => ({
+      type: 'Feature' as const,
+      id: s.id,
+      properties: { color: fenceColor(s, props), selected: s.id === props.selectedId },
+      geometry: { type: 'Polygon' as const, coordinates: [circleRing(s.latitude, s.longitude, s.radius)] },
+    })),
+  }), [stops, props.selectedId, props.conflictIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Re-fit whenever the screen hands us new bounds (as the native Camera does).
+  const boundsKey = bounds ? bounds.flat().map(n => n.toFixed(6)).join(',') : '';
+  useEffect(() => {
+    if (!loaded || !bounds) return;
+    mapRef.current?.fitBounds(bounds, { padding: 40, maxZoom: 17, duration: 400 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, boundsKey]);
+
+  if (!TOKEN) {
     return (
       <View style={{ height, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f3f4f6' }}>
-        <Text style={{ color: '#9ca3af', fontSize: 12 }}>{TOKEN ? 'No stops on this route' : 'Map unavailable'}</Text>
+        <Text style={{ color: '#9ca3af', fontSize: 12 }}>Map unavailable</Text>
       </View>
     );
   }
 
-  // Fewer circle points as the route grows, to stay under the URL limit.
-  const build = (steps: number) => {
-    const features = stops.map(s => {
-      const color = fenceColor(s, props);
-      return {
-        type: 'Feature',
-        properties: { stroke: color, 'stroke-width': s.id === props.selectedId ? 3 : 1.5, fill: color, 'fill-opacity': 0.15 },
-        geometry: { type: 'Polygon', coordinates: [circleRing(s.latitude, s.longitude, s.radius, steps)] },
-      };
-    });
-    const geojson = encodeURIComponent(JSON.stringify({ type: 'FeatureCollection', features }));
-    const pins = stops.map(s =>
-      `pin-s-${s.is_school ? 's' : Math.min(s.order_number, 99)}+${fenceColor(s, props).slice(1)}(${s.longitude.toFixed(5)},${s.latitude.toFixed(5)})`);
-    return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/geojson(${geojson}),${pins.join(',')}` +
-      `/auto/640x${height}@2x?padding=40&access_token=${TOKEN}`;
-  };
+  const first = stops[0];
+  return (
+    <View style={{ height, position: 'relative' }}>
+      <Map
+        ref={mapRef}
+        mapboxAccessToken={TOKEN}
+        initialViewState={
+          bounds
+            ? { bounds, fitBoundsOptions: { padding: 40, maxZoom: 17 } }
+            : { longitude: first?.longitude ?? 36.8219, latitude: first?.latitude ?? -1.2921, zoom: 13 }
+        }
+        style={{ width: '100%', height: '100%' }}
+        mapStyle="mapbox://styles/mapbox/streets-v12"
+        attributionControl={false}
+        dragRotate={false}
+        pitchWithRotate={false}
+        cursor={onMapPress ? 'crosshair' : undefined}
+        onLoad={() => setLoaded(true)}
+        onClick={(e) => { if (onMapPress) onMapPress(e.lngLat.lat, e.lngLat.lng); }}
+      >
+        <NavigationControl position="bottom-right" showCompass={false} />
 
-  let uri = build(32);
-  if (uri.length > MAX_URL) uri = build(12);
+        <Source id="geofences" type="geojson" data={circles}>
+          <Layer id="geofence-fill" type="fill" paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 }} />
+          <Layer
+            id="geofence-line"
+            type="line"
+            paint={{ 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'selected'], 3, 1.5] }}
+          />
+        </Source>
 
-  return <Image source={{ uri }} style={{ width: '100%', height }} resizeMode="cover" />;
+        {stops.map(s => {
+          const selected = s.id === props.selectedId;
+          return (
+            <Marker
+              key={s.id}
+              longitude={s.longitude}
+              latitude={s.latitude}
+              anchor="center"
+              onClick={(e) => {
+                // While moving, a click on a marker still means "put it here".
+                if (onMapPress) return;
+                e.originalEvent.stopPropagation();
+                onSelectStop?.(s.id);
+              }}
+              style={{ cursor: onMapPress ? 'crosshair' : 'pointer', zIndex: selected ? 2 : 1 }}
+            >
+              <View
+                style={[styles.marker, { backgroundColor: fenceColor(s, props) }, selected && styles.markerSelected]}
+                accessibilityRole="button"
+                accessibilityLabel={s.is_school ? 'School' : `Stop ${s.order_number}`}
+              >
+                <Text style={styles.markerText}>{s.is_school ? 'S' : s.order_number}</Text>
+              </View>
+            </Marker>
+          );
+        })}
+      </Map>
+
+      {onMapPress && (
+        <View style={styles.hint} pointerEvents="none">
+          <Text style={styles.hintText}>Click the map where the stop should be</Text>
+        </View>
+      )}
+      {stops.length === 0 && (
+        <View style={[styles.hint, styles.notice]} pointerEvents="none">
+          <Text style={[styles.hintText, { color: '#374151' }]}>No stops on this route</Text>
+        </View>
+      )}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  marker: {
+    width: 24, height: 24, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: '#fff',
+    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
+  },
+  markerSelected: { width: 30, height: 30, borderRadius: 15 },
+  markerText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  hint: {
+    position: 'absolute', top: 10, left: 10, right: 10,
+    backgroundColor: 'rgba(124,58,237,0.92)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12,
+  },
+  hintText: { color: '#fff', fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  notice: { backgroundColor: 'rgba(255,255,255,0.92)' },
+});

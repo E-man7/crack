@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, Image, FlatList, TouchableOpacity, Modal, ActivityIndicator, Alert, Switch, ScrollView, Platform, Linking, useWindowDimensions } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
-import { LineChart } from 'react-native-chart-kit';
+import LineChart from '../../../components/ui/LazyLineChart'; // chart-kit loads on first use
 import supabase from '../../supabase';
 import profileUpload from '../../profileUpload'; // adjust path as needed
 import { Picker } from '@react-native-picker/picker';
@@ -69,6 +69,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 16,
     paddingBottom: 32,
+    // Readable width on desktop; no effect on phones.
+    width: "100%",
+    maxWidth: 1100,
+    alignSelf: "center",
   },
   scheduleSection: {
     backgroundColor: '#FFFFFF',
@@ -962,7 +966,11 @@ const ProfileScreen = () => {
             <Icon name="calendar-today" size={22} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginLeft: 8 }} />
           </View>
           <View style={styles.reminderToggleContainer}>
-            <Text style={[styles.reminderToggleText, { color: isDarkMode ? "#0984e3" : "#037f8c" }]}>Reminders</Text>
+            {/* Reminders fire on the phone app only; on the web this switch sets
+                the saved preference the phone uses. */}
+            <Text style={[styles.reminderToggleText, { color: isDarkMode ? "#0984e3" : "#037f8c" }]}>
+              {Platform.OS === 'web' ? 'Phone reminders' : 'Reminders'}
+            </Text>
             {loadingPreferences ? (
               <ActivityIndicator size="small" color={isDarkMode ? "#0984e3" : "#037f8c"} />
             ) : (
