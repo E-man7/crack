@@ -69,6 +69,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 16,
     paddingBottom: 32,
+    // Readable width on desktop; no effect on phones.
+    width: "100%",
+    maxWidth: 1100,
+    alignSelf: "center",
   },
   scheduleSection: {
     backgroundColor: '#FFFFFF',

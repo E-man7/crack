@@ -458,7 +458,7 @@ const AssignmentsScreen = () => {
   ] : [];
 
   return (
-    <Screen background={c.screen}>
+    <Screen background={c.screen} maxWidth={1280}>
       <FlatList
         key={`cols-${columns}`}
         data={loading || loadError ? [] : list}

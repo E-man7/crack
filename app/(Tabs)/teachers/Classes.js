@@ -1019,7 +1019,7 @@ const ClassesTab = () => {
   if (phoneView === 'student' && selectedStudent) {
     return (
       <StyleCtx.Provider value={styleValue}>
-      <Screen background={c.screen}>
+      <Screen background={c.screen} maxWidth={1100}>
         <TouchableOpacity style={s.backBar} onPress={() => setPhoneView('class')} accessibilityLabel="Back to class">
           <MaterialIcons name="arrow-back" size={24} color="#fff" />
           <Text style={s.backText}>{classLabel(selectedClass)}</Text>
@@ -1049,7 +1049,7 @@ const ClassesTab = () => {
   // ---- Phone: class screen ----
   return (
     <StyleCtx.Provider value={styleValue}>
-    <Screen background={c.screen}>
+    <Screen background={c.screen} maxWidth={1100}>
       {body ? (
         <ScrollView
           contentContainerStyle={{ padding: 12 }}

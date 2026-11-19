@@ -21,6 +21,10 @@
       body { overflow: hidden; margin: 0; background-color: #F8F9FA; -webkit-tap-highlight-color: transparent; }
       #root { display: flex; height: 100%; flex: 1; }
       input, textarea, select, button { font-family: inherit; }
+      /* Keyboard users: a clear focus ring on buttons, links and fields
+         (mouse clicks do not show it). */
+      :focus { outline: none; }
+      :focus-visible { outline: 2px solid #037f8c; outline-offset: 2px; border-radius: 6px; }
       /* Same background as the app's screens: no white flash in dark mode. */
       @media (prefers-color-scheme: dark) { body { background-color: #181A20; } }
     </style>

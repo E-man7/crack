@@ -43,6 +43,9 @@ export default function ForgotPassword({ navigation }: { navigation?: any }) {
         onChangeText={setEmail}
         keyboardType="email-address"
         autoCapitalize="none"
+        autoComplete="email"
+        returnKeyType="send"
+        onSubmitEditing={handleReset} // Enter on desktop, "send" on phones
       />
 
       <TouchableOpacity 
