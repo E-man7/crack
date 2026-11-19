@@ -243,14 +243,14 @@ const SignUp = () => {
         exiting={FadeOut}
         style={[
           tw`items-center`,
-          Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
+          Platform.OS === 'web' ? { marginBottom: 4, marginTop: 20 } /* web: card fits a 900px-tall laptop screen */ : { marginBottom: 24, marginTop: 40 }
         ]}
       >
         <Image
           source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
           style={[
             styles.logo,
-            Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
+            Platform.OS === 'web' && { width: 130, height: 130, marginBottom: 8 }
           ]}
         />
       </Animated.View>
@@ -302,7 +302,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           School
@@ -349,7 +349,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Select Role
@@ -400,7 +400,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               Admin ID (admid)
@@ -433,7 +433,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               TSC Number
@@ -468,7 +468,7 @@ const SignUp = () => {
             <Text
               style={[
                 tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                Platform.OS === 'web' && { marginLeft: 0 }
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
               Admission Number
@@ -501,7 +501,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Email
@@ -535,7 +535,7 @@ const SignUp = () => {
         <Text
           style={[
             tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-            Platform.OS === 'web' && { marginLeft: 0 }
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
           ]}
         >
           Password *
@@ -693,11 +693,16 @@ const styles = StyleSheet.create({
     paddingLeft: 20,
     fontSize: 16,
     color: '#111827',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    backdropFilter: 'blur(10px)',
-    WebkitBackdropFilter: 'blur(10px)',
+    // Same light fill as the text fields (was 15 percent white: dark text on grey).
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     outline: 'none',
     appearance: 'none',
+    // appearance:none removes the native arrow; draw one so it reads as a dropdown.
+    paddingRight: 44,
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234b5563' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 20px center',
+    cursor: 'pointer',
   },
   glassButton: {
     backgroundColor: 'rgba(59, 130, 246, 0.6)',

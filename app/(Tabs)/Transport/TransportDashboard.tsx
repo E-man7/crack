@@ -10,6 +10,7 @@ import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetS
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS } from './TransportRoutes';
 import Screen from '../../../components/layout/Screen';
+import LiveBusMap from '../../../components/transport/LiveBusMap';
 
 // Mapbox — native only
 let MapboxMap: any = null;
@@ -570,7 +571,7 @@ export default function TransportDashboard() {
             ) : null}
           </View>
 
-          <View style={[tw`rounded-2xl overflow-hidden bg-gray-100`, styles.shadow, { height: 240 }]}>
+          <View style={[tw`rounded-2xl overflow-hidden bg-gray-100`, styles.shadow, { height: Platform.OS === "web" ? 360 : 240 }]}>
             {Platform.OS !== 'web' && MapboxMap ? (
               <MapboxMap
                 style={{ flex: 1 }}
@@ -612,16 +613,22 @@ export default function TransportDashboard() {
                   </MapboxAnnotation>
                 ))}
               </MapboxMap>
+            ) : Platform.OS === 'web' ? (
+              /* Web: Mapbox GL map (components/transport/LiveBusMap.web.tsx) */
+              <LiveBusMap
+                buses={activeTrips
+                  .filter(t => t.lat != null && t.lng != null)
+                  .map(t => ({ id: t.id, lat: t.lat!, lng: t.lng!, title: t.routeName ?? 'Route', subtitle: t.busPlate ?? undefined }))}
+                selectedId={selectedTrip}
+                onSelect={setSelectedTrip}
+                fallbackCenter={mapCenter ? { lat: mapCenter.lat!, lng: mapCenter.lng! } : null}
+                emptyText={activeTrips.length > 0 ? `${activeTrips.length} running, waiting for GPS` : 'No buses on the road'}
+              />
             ) : (
-              /* Web / no GPS fallback */
+              /* No GPS fallback */
               <View style={tw`flex-1 items-center justify-center`}>
                 <MaterialCommunityIcons name="map-search" size={40} color="#d1d5db" />
-                <Text style={tw`text-gray-400 text-sm font-semibold mt-2`}>
-                  {Platform.OS === 'web' ? 'Live map — native app only' : 'No buses on the road'}
-                </Text>
-                {activeTrips.length > 0 && Platform.OS === 'web' && (
-                  <Text style={tw`text-gray-300 text-xs mt-1`}>{activeTrips.length} buses running</Text>
-                )}
+                <Text style={tw`text-gray-400 text-sm font-semibold mt-2`}>No buses on the road</Text>
               </View>
             )}
           </View>

@@ -28,6 +28,7 @@ export const linking = {
       SignUp: 'sign-up',
       ForgotPassword: 'forgot-password',
       ResetPassword: 'reset-password',
+      MapPreview: 'dev-map-preview',
 
       // Students and parents
       Home: {
@@ -98,6 +99,8 @@ export const linking = {
 
 // Browser tab title: "<screen> · L-Track".
 const TITLES = {
+  // Shown briefly while a role section loads (before its tabs mount).
+  TeacherTabs: 'Teacher', TransportTabs: 'Transport',
   SignIn: 'Sign in', SignUp: 'Sign up', ForgotPassword: 'Forgot password', ResetPassword: 'Reset password',
   Fee: 'Fees', Others: 'More', TripMonitor: 'Trip monitor', CalendarViewer: 'Calendar',
   ChatScreen: 'Assistant', MyTerm: 'My term', AdminPanel: 'Admin', eventsmngr: 'Events', academicpanel: 'Academic',

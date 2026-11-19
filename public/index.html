@@ -9,6 +9,7 @@
     <meta name="description" content="L-Track school portal for teachers, parents, students and transport." />
     <meta name="theme-color" content="#037f8c" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="L-Track" />
     <!-- Installable web app ("Add to Home Screen" / "Install L-Track"). No
@@ -18,7 +19,10 @@
     <!-- react-native-web root reset: full-height app, ScrollViews scroll, not the page. -->
     <style id="expo-reset">
       html, body { height: 100%; }
-      body { overflow: hidden; margin: 0; background-color: #F8F9FA; -webkit-tap-highlight-color: transparent; }
+      body { overflow: hidden; margin: 0; background-color: #F8F9FA; -webkit-tap-highlight-color: transparent;
+             /* Same system font react-native-web uses for Text, so native
+                dropdowns (<select>) and other form controls don't fall back to Times. */
+             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
       #root { display: flex; height: 100%; flex: 1; }
       input, textarea, select, button { font-family: inherit; }
       /* Keyboard users: a clear focus ring on buttons, links and fields

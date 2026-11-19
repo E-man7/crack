@@ -3,6 +3,8 @@
 //
 // Must run before any screen calls Alert.alert (no-op on web otherwise).
 import './utils/alertPolyfill';
+// Web: mouse wheel scrolls the sideways strips (chips, tabs, dates).
+import './utils/webWheelScroll';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import React from 'react';
 import { StyleSheet } from 'react-native';

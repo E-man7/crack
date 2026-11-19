@@ -222,7 +222,8 @@ const SignIn = () => {
   const shouldCenter = contentHeight < window.height - 80;
   const isWeb = Platform.OS === 'web';
 
-  const labelStyle = [tw`text-gray-700 self-start mb-2 ml-1 text-base`, isWeb && { marginLeft: 0 }];
+  // gray-700 suits the white phone card; the web card is dark glass.
+  const labelStyle = [tw`text-gray-700 self-start mb-2 ml-1 text-base`, isWeb && { marginLeft: 0, color: '#d1d5db' }];
   const inputStyle = [
     tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
     isWeb && { maxWidth: 320, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.85)' },
@@ -292,11 +293,11 @@ const SignIn = () => {
       <Animated.View
         entering={FadeIn.duration(800)}
         exiting={FadeOut}
-        style={[tw`items-center`, isWeb ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }]}
+        style={[tw`items-center`, isWeb ? { marginBottom: 4, marginTop: 20 } /* web: card fits a 900px-tall laptop screen */ : { marginBottom: 24, marginTop: 40 }]}
       >
         <Image
           source={{ uri: LOGO_URI }}
-          style={[styles.logo, isWeb && { width: 180, height: 180, marginBottom: 12 }]}
+          style={[styles.logo, isWeb && { width: 130, height: 130, marginBottom: 8 }]}
           accessibilityLabel="L-Track logo"
         />
       </Animated.View>
@@ -402,7 +403,7 @@ const SignIn = () => {
         style={[tw`w-full items-end mb-6`, isWeb && { maxWidth: 320, marginBottom: 18 }]}
         onPress={() => navigation.navigate('ForgotPassword')}
       >
-        <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
+        <Text style={[tw`text-blue-600 font-bold`, isWeb && { color: '#93c5fd' }]}>Forgot Password?</Text>
       </TouchableOpacity>
 
       {!!errorMsg && (
@@ -520,11 +521,16 @@ const styles = StyleSheet.create({
     paddingLeft: 20,
     fontSize: 16,
     color: '#111827',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    backdropFilter: 'blur(10px)',
-    WebkitBackdropFilter: 'blur(10px)',
+    // Same light fill as the text fields (was 15 percent white: dark text on grey).
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     outline: 'none',
     appearance: 'none',
+    // appearance:none removes the native arrow; draw one so it reads as a dropdown.
+    paddingRight: 44,
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234b5563' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 20px center',
+    cursor: 'pointer',
   },
   glassButton: {
     backgroundColor: 'rgba(59, 130, 246, 0.6)',

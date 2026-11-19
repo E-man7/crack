@@ -10,6 +10,7 @@ import TransportTabs from './(Tabs)/Transport/TransportTabs';
 import { useUser } from './context/UserContext';
 import ForgotPassword from './ForgotPassword';
 import UpdatePassword from './UpdatePassword';
+import MapPreview from './__devpreview/MapPreview';
 import supabase from './supabase';
 import { linking, documentTitle } from './navigation/linking';
 
@@ -82,6 +83,7 @@ const AppNavigator = () => {
         <Stack.Screen name="SignUp" component={SignUp} />
         <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
         <Stack.Screen name="ResetPassword" component={UpdatePassword} />
+        <Stack.Screen name="MapPreview" component={MapPreview} />
         <Stack.Screen name="Home" component={StudentScreen} />
         <Stack.Screen name="TeacherTabs" component={TeacherScreen} />
         {/* Not guarded: the admin sign-in (still in testing) opens this

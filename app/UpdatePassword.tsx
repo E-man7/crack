@@ -11,9 +11,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import tw from 'twrnc';
 import supabase from './supabase';
-import Screen from '../components/layout/Screen';
+import AuthShell, { authStyles as a, AUTH_PLACEHOLDER } from '../components/layout/AuthShell';
 
 const MIN_PASSWORD_LENGTH = 8; // same rule as SignUp
 
@@ -121,72 +120,70 @@ export default function UpdatePassword({ navigation }: { navigation?: any }) {
   const goToSignIn = () => navigation?.replace('SignIn');
 
   return (
-    <Screen maxWidth={480} background="#FFFFFF" keyboard>
-      <View style={tw`flex-1 p-6 justify-center`}>
-        <Text style={tw`text-2xl font-bold mb-6 text-gray-900`}>New password</Text>
+    <AuthShell title="New password" subtitle="Choose a new password for your L-Track account.">
+      {phase === 'checking' && (
+        <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+          <ActivityIndicator size="large" color="#93c5fd" />
+          <Text style={[a.hint, { marginTop: 12, marginBottom: 0 }]}>Checking your reset link…</Text>
+        </View>
+      )}
 
-        {phase === 'checking' && (
-          <View style={tw`items-center`}>
-            <ActivityIndicator size="large" color="#037f8c" />
-            <Text style={tw`mt-3 text-gray-600`}>Checking your reset link…</Text>
-          </View>
-        )}
+      {phase === 'error' && (
+        <>
+          <Text style={a.error}>{message}</Text>
+          <TouchableOpacity style={a.button} onPress={goToSignIn} accessibilityRole="button">
+            <Text style={a.buttonText}>Go to sign in</Text>
+          </TouchableOpacity>
+        </>
+      )}
 
-        {phase === 'error' && (
-          <>
-            <Text style={tw`text-red-600 mb-6`}>{message}</Text>
-            <TouchableOpacity style={tw`bg-blue-500 py-3 rounded-lg`} onPress={goToSignIn} accessibilityRole="button">
-              <Text style={tw`text-white text-center font-bold`}>Go to sign in</Text>
-            </TouchableOpacity>
-          </>
-        )}
+      {phase === 'done' && (
+        <>
+          <Text style={a.success}>Your password has been changed. Sign in with your new password.</Text>
+          <TouchableOpacity style={a.button} onPress={goToSignIn} accessibilityRole="button">
+            <Text style={a.buttonText}>Go to sign in</Text>
+          </TouchableOpacity>
+        </>
+      )}
 
-        {phase === 'done' && (
-          <>
-            <Text style={tw`text-green-700 mb-6`}>Your password has been changed. Sign in with your new password.</Text>
-            <TouchableOpacity style={tw`bg-blue-500 py-3 rounded-lg`} onPress={goToSignIn} accessibilityRole="button">
-              <Text style={tw`text-white text-center font-bold`}>Go to sign in</Text>
-            </TouchableOpacity>
-          </>
-        )}
-
-        {(phase === 'ready' || phase === 'saving') && (
-          <>
-            <TextInput
-              style={tw`border border-gray-300 p-4 rounded-lg mb-4`}
-              placeholder={`New password (at least ${MIN_PASSWORD_LENGTH} characters)`}
-              secureTextEntry
-              autoComplete="new-password"
-              textContentType="newPassword"
-              value={password}
-              onChangeText={setPassword}
-              editable={phase === 'ready'}
-            />
-            <TextInput
-              style={tw`border border-gray-300 p-4 rounded-lg mb-4`}
-              placeholder="Confirm password"
-              secureTextEntry
-              autoComplete="new-password"
-              textContentType="newPassword"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              onSubmitEditing={handleSubmit}
-              editable={phase === 'ready'}
-            />
-            {!!message && <Text style={tw`text-red-600 mb-4`}>{message}</Text>}
-            <TouchableOpacity
-              style={tw`bg-blue-500 py-3 rounded-lg ${phase === 'saving' ? 'opacity-60' : ''}`}
-              onPress={handleSubmit}
-              disabled={phase === 'saving'}
-              accessibilityRole="button"
-            >
-              <Text style={tw`text-white text-center font-bold`}>
-                {phase === 'saving' ? 'Saving…' : 'Update password'}
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
-    </Screen>
+      {(phase === 'ready' || phase === 'saving') && (
+        <>
+          <Text style={a.label}>New password</Text>
+          <TextInput
+            style={a.input}
+            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            placeholderTextColor={AUTH_PLACEHOLDER}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+            value={password}
+            onChangeText={setPassword}
+            editable={phase === 'ready'}
+          />
+          <Text style={a.label}>Confirm password</Text>
+          <TextInput
+            style={a.input}
+            placeholder="Type it again"
+            placeholderTextColor={AUTH_PLACEHOLDER}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            onSubmitEditing={handleSubmit}
+            editable={phase === 'ready'}
+          />
+          {!!message && <Text style={a.error}>{message}</Text>}
+          <TouchableOpacity
+            style={[a.button, phase === 'saving' && a.buttonDisabled]}
+            onPress={handleSubmit}
+            disabled={phase === 'saving'}
+            accessibilityRole="button"
+          >
+            <Text style={a.buttonText}>{phase === 'saving' ? 'Saving…' : 'Update password'}</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </AuthShell>
   );
 }

@@ -31,6 +31,7 @@ import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
 import LocationPicker from '../Transport/LocationPicker';
+import LiveBusMap from '../../../components/transport/LiveBusMap';
 import { notify, toWhatsAppNumber } from '../../../utils/classroom';
 import { DEFAULT_SCHOOL_TZ, localDateISO, formatTimeInTz, formatDisplayDate } from '../../../utils/transportTime';
 
@@ -576,6 +577,32 @@ const TripMonitorScreen = ({ navigation }) => {
                   </MapboxAnnotation>
                 ) : null}
               </MapboxMap>
+            </View>
+          ) : null}
+
+          {/* Web: Mapbox GL map with the bus and your own stop. */}
+          {Platform.OS === 'web' && (validCoord(live.lat, live.lng) || myCoord) ? (
+            <View style={[styles.mapFrame, { height: 320 }]}>
+              <LiveBusMap
+                buses={validCoord(live.lat, live.lng) ? [{
+                  id: 'my-bus',
+                  lat: live.lat,
+                  lng: live.lng,
+                  title: live.route_name || 'Your bus',
+                  subtitle: live.bus_plate || undefined,
+                  stale: !!(live.position_at && Date.now() - new Date(live.position_at).getTime() > STALE_POSITION_MS),
+                }] : []}
+                points={myCoord ? [{
+                  id: 'my-point',
+                  lat: myCoord.lat,
+                  lng: myCoord.lng,
+                  icon: 'home',
+                  color: c.good,
+                  label: live.trip_type === 'afternoon' ? 'Your drop-off' : 'Your pickup',
+                }] : []}
+                busColor={c.accent}
+                emptyText="Waiting for the bus to send its location"
+              />
             </View>
           ) : null}
 

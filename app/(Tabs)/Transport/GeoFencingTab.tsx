@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
   TouchableOpacity, View,
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -429,17 +429,16 @@ export default function GeoFencingTab() {
               {!selectedStop.is_school && (
                 <>
                   <Text style={tw`text-xs font-semibold text-gray-500 mt-5 mb-2`}>POSITION</Text>
-                  {Platform.OS !== 'web' && (
-                    <TouchableOpacity
-                      style={tw`flex-row items-center justify-center py-2.5 rounded-xl mb-2 ${moving ? 'bg-purple-600' : 'bg-purple-50'}`}
-                      onPress={() => setMoving(m => !m)}
-                    >
-                      <MaterialIcons name={moving ? 'check' : 'open-with'} size={16} color={moving ? '#fff' : '#7c3aed'} />
-                      <Text style={tw`ml-1.5 text-sm font-semibold ${moving ? 'text-white' : 'text-purple-700'}`}>
-                        {moving ? 'Done moving' : 'Move on map'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  {/* Works on web too: GeofenceMap.web.tsx reports map clicks. */}
+                  <TouchableOpacity
+                    style={tw`flex-row items-center justify-center py-2.5 rounded-xl mb-2 ${moving ? 'bg-purple-600' : 'bg-purple-50'}`}
+                    onPress={() => setMoving(m => !m)}
+                  >
+                    <MaterialIcons name={moving ? 'check' : 'open-with'} size={16} color={moving ? '#fff' : '#7c3aed'} />
+                    <Text style={tw`ml-1.5 text-sm font-semibold ${moving ? 'text-white' : 'text-purple-700'}`}>
+                      {moving ? 'Done moving' : 'Move on map'}
+                    </Text>
+                  </TouchableOpacity>
                   <View style={tw`flex-row gap-2`}>
                     <TextInput
                       style={tw`flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 bg-gray-50`}
