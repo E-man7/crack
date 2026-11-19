@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput, ActivityIndicator, ToastAndroid, Alert, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
+import Toast from 'react-native-toast-message';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
@@ -211,12 +212,9 @@ const NotificationsScreen = () => {
     }
   };
 
+  // App-wide toast (host in app/_layout.tsx); ToastAndroid only exists on Android.
   const showToast = (message) => {
-    ToastAndroid.showWithGravity(
-      message,
-      ToastAndroid.SHORT,
-      ToastAndroid.TOP
-    );
+    Toast.show({ type: 'info', text1: message, position: 'top', visibilityTime: 2500 });
   };
 
   const handleSendNotification = async () => {

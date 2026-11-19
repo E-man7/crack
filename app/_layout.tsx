@@ -1,3 +1,5 @@
+// Must run before any screen calls Alert.alert (no-op on web otherwise).
+import '../utils/alertPolyfill';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { Stack } from 'expo-router';
 import Toast from 'react-native-toast-message';

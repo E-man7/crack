@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, ActivityIndicator, Platform, TextInput, useWindowDimensions } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import { File as FSFile } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
@@ -78,23 +78,19 @@ const FileUploadCenter = ({ navigation }) => {
         quality: 1,
         base64: false,
       });
-      if (result.cancelled) return;
+      if (result.canceled || !result.assets?.length) return;
 
-      // For compatibility with DocumentPicker result
-      const fileUri = result.assets ? result.assets[0].uri : result.uri;
-      const fileName = fileUri.split('/').pop();
-      const fileType = result.assets ? result.assets[0].type : result.type;
-      const mimeType = result.assets ? result.assets[0].mimeType : result.type || 'image/jpeg';
-
-      // Get file size
-      const fileInfo = await FileSystem.getInfoAsync(fileUri);
+      const asset = result.assets[0];
+      // On web the uri is a blob:/data: URL, so prefer the picker's file name.
+      const fileName = asset.fileName || asset.file?.name || asset.uri.split('/').pop();
 
       setSelectedFile({
-        uri: fileUri,
+        uri: asset.uri,
         name: fileName,
-        size: fileInfo.size || 0,
-        mimeType: mimeType,
-        type: fileType,
+        size: asset.fileSize || asset.file?.size || 0,
+        mimeType: asset.mimeType || asset.file?.type || 'image/jpeg',
+        type: asset.type,
+        file: asset.file, // web only: the browser File, uploaded as-is
       });
     } catch (error) {
       Alert.alert('Error', 'Failed to pick file from gallery');
@@ -121,12 +117,18 @@ const FileUploadCenter = ({ navigation }) => {
         multiple: false,
       });
 
-      if (result.type === 'cancel') {
+      // expo-document-picker (SDK 50+) returns { canceled, assets: [...] }.
+      if (result.canceled || !result.assets?.length) {
         return;
       }
 
+      const asset = result.assets[0];
       setSelectedFile({
-        ...result,
+        uri: asset.uri,
+        name: asset.name,
+        size: asset.size || 0,
+        mimeType: asset.mimeType || 'application/octet-stream',
+        file: asset.file, // web only: the browser File, uploaded as-is
       });
     } catch (error) {
       Alert.alert('Error', 'Failed to select file');
@@ -167,10 +169,18 @@ const FileUploadCenter = ({ navigation }) => {
       const storageBucket = 'uploads';
       const fileExt = selectedFile.name ? selectedFile.name.split('.').pop() : '';
       const filePath = `${user.id}/${Date.now()}_${selectedFile.name || 'file'}`;
-      const fileContent = await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 });
+      // Web: the browser File (or a Blob fetched from its URL).
+      // Native: the file's bytes. (Buffer is not available in React Native.)
+      let body;
+      if (Platform.OS === 'web') {
+        body = selectedFile.file || (await (await fetch(fileUri)).blob());
+      } else {
+        const bytes = await new FSFile(fileUri).bytes();
+        body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      }
       const { error: uploadError } = await supabase.storage
         .from(storageBucket)
-        .upload(filePath, Buffer.from(fileContent, 'base64'), {
+        .upload(filePath, body, {
           contentType: selectedFile.mimeType,
           upsert: false,
         });
