@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import supabase from "../../supabase";
-import { Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Alert, Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getPeriodTime, dayName } from '../../../utils/lessonReminders';
 import Screen from '../../../components/layout/Screen';
@@ -10,8 +10,7 @@ const DEFAULT_PERIODS = 8;
 const MAX_LESSONS_LIMIT = 12;
 
 function notify(message) {
-  if (Platform.OS === 'web') window.alert(message);
-  else alert(message);
+  Alert.alert(message); // in-app dialog on web too (utils/alertPolyfill.web.js)
 }
 
 const Timetable = () => {
