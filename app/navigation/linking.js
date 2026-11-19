@@ -28,7 +28,6 @@ export const linking = {
       SignUp: 'sign-up',
       ForgotPassword: 'forgot-password',
       ResetPassword: 'reset-password',
-      MapPreview: 'dev-map-preview',
 
       // Students and parents
       Home: {

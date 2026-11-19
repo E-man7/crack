@@ -94,10 +94,13 @@ export default function LiveBusMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, fitKey]);
 
-  // Follow a bus when it is selected (from the map or the cards below it).
+  // Follow a bus when the selection changes (from the map or the cards below
+  // it). Not on first load: that would cancel the initial fit's zoom.
+  const lastSelected = useRef(selectedId);
   useEffect(() => {
-    if (!loaded || !selectedId) return;
-    const bus = shownBuses.find(b => b.id === selectedId);
+    if (!loaded || selectedId === lastSelected.current) return;
+    lastSelected.current = selectedId;
+    const bus = selectedId ? shownBuses.find(b => b.id === selectedId) : null;
     if (bus) mapRef.current?.easeTo({ center: [bus.lng, bus.lat], duration: 500 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, selectedId]);
