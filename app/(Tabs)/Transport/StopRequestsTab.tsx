@@ -19,7 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import tw from 'twrnc';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';

@@ -20,7 +20,8 @@ import {
   StyleSheet,
   RefreshControl,
 } from 'react-native';
-import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
 import tw from 'twrnc';
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';

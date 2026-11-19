@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { notify, palette, classLabel } from '../../utils/classroom';
 import {
   openAssignmentFile, fileIcon, formatSize, formatDeadline, dueInfo, isDraft, SUBMISSION_TYPES,

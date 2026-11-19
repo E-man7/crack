@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text, Platform, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
+import AdaptiveTabBar, { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Dashboard from './Dashboard';
@@ -35,13 +36,7 @@ const tabRoutes = [
   { name: 'Classes', component: Classes, icon: 'account-group-outline', iconActive: 'account-group' },
   { name: 'Assignments', component: Assignments, icon: 'book-edit-outline', iconActive: 'book-edit' },
   { name: 'Notifications', component: Notifications, icon: 'bell-outline', iconActive: 'bell' },
-  // REMOVE Timetable from here, will add below for web only
-];
-
-// --- ADD THIS: Define webTabRoutes for web sidebar ---
-const webTabRoutes = [
-  ...tabRoutes,
-  { name: 'Timetable', component: Timetable, icon: 'timetable', iconActive: 'timetable' }
+  // Timetable and My Term open from the menu (hamburger on phones, sidebar on wide screens).
 ];
 
 const MainTabs = ({ navigation }) => {
@@ -50,11 +45,11 @@ const MainTabs = ({ navigation }) => {
   const [showChatIcon, setShowChatIcon] = useState(true);
   const [userInfo, setUserInfo] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false); // will be set by admin_roles lookup
-  const [webTabIndex, setWebTabIndex] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [currentTab, setCurrentTab] = useState('Home');
-  const [isSmallWeb, setIsSmallWeb] = useState(false);
   const [adminRole, setAdminRole] = useState(null); // <-- admin role from admin_roles
+  // Bottom tabs on phones, rail / sidebar on tablets and desktop (web and native).
+  const nav = useNavLayout();
   const chatIconTimerRef = useRef(null);
   const chatIconFadeAnim = useRef(new Animated.Value(1)).current;
 
@@ -73,15 +68,6 @@ const MainTabs = ({ navigation }) => {
         // ignore
       }
     })();
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      const checkSize = () => setIsSmallWeb(window.innerWidth < 800);
-      checkSize();
-      window.addEventListener('resize', checkSize);
-      return () => window.removeEventListener('resize', checkSize);
-    }
   }, []);
 
   const checkUserInfo = async () => {
@@ -240,7 +226,7 @@ const MainTabs = ({ navigation }) => {
     },
     chatIcon: {
       position: 'absolute',
-      bottom: tabBarStyle.height + 16, // above the tab bar
+      bottom: nav.isSide ? insets.bottom + 24 : tabBarStyle.height + 16, // above the tab bar
       right: 20,
       zIndex: 100,
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
@@ -347,179 +333,59 @@ const MainTabs = ({ navigation }) => {
     return 'AdminPanel';
   };
 
-  // --- WEB SIDEBAR LAYOUT ---
-  const CustomWebSidebar = () => {
-    // Use window.confirm for web logout confirmation
-    const handleWebLogout = async () => {
-      const confirmed = window.confirm('Are you sure you want to sign out?');
-      if (confirmed) {
-        await supabase.auth.signOut();
-        window.location.href = '/'; // Redirect to root instead of reload
+  // Admin / director / dean panel for this account (same rules as the menu).
+  const openAdminPanel = () => {
+    try {
+      setModalVisible(false);
+      if (userInfo?.role === "School Director") {
+        if (navigation.canGoBack && navigation.navigate) {
+          navigation.navigate('Navigator');
+        } else {
+          navigation.navigate('DirectorDashboard');
+        }
+      } else if (userInfo?.role === "DeanAcademic") {
+        navigation.navigate('academicpanel');
+      } else {
+        navigation.navigate(getAdminPanelRoute());
       }
-    };
-
-    return (
-      <View style={{
-        width: 220,
-        backgroundColor: isDarkMode ? '#23262F' : '#fff',
-        borderRightWidth: 1,
-        borderRightColor: isDarkMode ? '#181A20' : '#ddd',
-        height: '100vh',
-        position: 'fixed',
-        left: 0,
-        top: 0,
-        display: 'flex',
-      }}>
-        {/* User Info */}
-        <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#333' : '#eee', alignItems: 'center' }}>
-          {avatarUrl ? (
-            <Image
-              source={{ uri: avatarUrl }}
-              style={{
-                width: 64,
-                height: 64,
-                borderRadius: 32,
-                borderWidth: 3,
-                borderColor: isDarkMode ? '#0984e3' : '#037f8c',
-                marginBottom: 8,
-                backgroundColor: '#eee',
-              }}
-              onError={() => setAvatarUrl(null)}
-            />
-          ) : (
-            <Icon name="account-circle" size={64} color={isDarkMode ? "#0984e3" : "#037f8c"} style={{ marginBottom: 8 }} />
-          )}
-          <Text style={{ color: isDarkMode ? '#fff' : '#000', fontWeight: 'bold', marginTop: 6 }}>
-            {userInfo?.name || 'Teacher'}
-          </Text>
-          <Text style={{ fontSize: 12, color: isDarkMode ? '#bbb' : '#555' }}>
-            {isAdmin ? (adminRole || 'Administrator') : 'Teacher'}
-          </Text>
-        </View>
-
-        {/* Tabs */}
-        {tabRoutes.map((route, index) => {
-          const isFocused = webTabIndex === index;
-          return (
-            <TouchableOpacity
-              key={route.name}
-              onPress={() => setWebTabIndex(index)}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 14,
-                paddingHorizontal: 16,
-                backgroundColor: isFocused ? (isDarkMode ? '#181A20' : '#e3f2fd') : 'transparent',
-                borderLeftWidth: isFocused ? 4 : 0,
-                borderLeftColor: isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : 'transparent',
-              }}
-            >
-              <Icon
-                name={isFocused ? route.iconActive : route.icon}
-                size={20}
-                color={isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray')}
-                style={{ marginRight: 10 }}
-              />
-              <Text style={{
-                color: isFocused ? (isDarkMode ? '#0984e3' : '#037f8c') : (isDarkMode ? '#BBB' : 'gray'),
-                fontWeight: isFocused ? 'bold' : 'normal',
-              }}>
-                {route.name}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-
-        {/* Admin Link */}
-        {isAdmin && (
-          <TouchableOpacity
-            onPress={() => {
-              // If School Director, redirect to Navigator or DirectorDashboard
-              if (userInfo?.role === "School Director") {
-                if (navigation.canGoBack && navigation.navigate) {
-                  navigation.navigate('Navigator');
-                } else {
-                  navigation.navigate('DirectorDashboard');
-                }
-              } else if (userInfo?.role === "DeanAcademic") {
-                navigation.navigate('academicpanel');
-              } else {
-                navigation.navigate(getAdminPanelRoute());
-              }
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
-          >
-            <Icon name="shield-account" size={20} color="#ef4444" style={{ marginRight: 10 }} />
-            <Text style={{
-              color: isDarkMode ? '#fff' : '#000',
-              fontWeight: '500',
-            }}>
-              {
-                userInfo?.role === "School Director"
-                  ? "Director Panel"
-                  : userInfo?.role === "DeanAcademic"
-                    ? "Academic Panel"
-                    : (adminRole ? `${adminRole} Panel` : 'Admin Panel')
-              }
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        {/* Spacer */}
-        <View style={{ flex: 1 }} />
-
-        {/* Theme Toggle */}
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
-        >
-          <Icon name={isDarkMode ? "weather-sunny" : "weather-night"} size={20} color={isDarkMode ? "#f59e0b" : "#6366f1"} style={{ marginRight: 10 }} />
-          <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>
-            {isDarkMode ? 'Light Mode' : 'Dark Mode'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Logout */}
-        <TouchableOpacity
-          onPress={handleWebLogout}
-          style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}
-        >
-          <Icon name="logout" size={20} color="#ef4444" style={{ marginRight: 10 }} />
-          <Text style={{ color: isDarkMode ? '#fff' : '#000' }}>Sign Out</Text>
-        </TouchableOpacity>
-      </View>
-    );
+    } catch (error) {
+      Alert.alert('Error', 'Failed to open admin panel');
+    }
   };
+  const adminPanelLabel =
+    userInfo?.role === "School Director"
+      ? "Director Panel"
+      : userInfo?.role === "DeanAcademic"
+        ? "Academic Panel"
+        : (adminRole ? `${adminRole} Panel` : 'Admin Panel');
 
-  // --- MAIN RETURN ---
-  // Use sidebar layout only for large web screens
-  if (Platform.OS === 'web' && !isSmallWeb) {
-    return (
-      <View style={{ flexDirection: 'row', minHeight: '100vh' }}>
-        <CustomWebSidebar />
-        <View
-          style={{
-            flex: 1,
-            marginLeft: 220,
-            minHeight: '100vh',
-            height: '100vh',
-            backgroundColor: isDarkMode ? '#181A20' : '#f8f9fa',
-            overflow: 'auto', // <-- enable scrolling
-          }}
-        >
-          {/* --- FIX: Use webTabRoutes instead of undefined variable --- */}
-          {React.createElement(webTabRoutes[webTabIndex].component, { navigation })}
-        </View>
-      </View>
-    );
-  }
+  // Sidebar / rail on wide screens: the hamburger menu's items, always visible.
+  const renderTabBar = (props) => (
+    <AdaptiveTabBar
+      {...props}
+      mode={nav.mode}
+      header={{
+        name: userInfo?.name || 'Teacher',
+        subtitle: isAdmin ? (adminRole || 'Administrator') : 'Teacher',
+        avatarUrl,
+      }}
+      menu={[
+        { key: 'admin', label: adminPanelLabel, icon: 'shield-account', iconColor: '#ef4444', hidden: !isAdmin, onPress: openAdminPanel },
+        { key: 'term', label: 'My Term', icon: 'calendar-month', iconColor: '#10b981', onPress: () => navigation.navigate('MyTerm') },
+        { key: 'timetable', label: 'Timetable', icon: 'timetable', iconColor: '#0984e3', onPress: () => navigation.navigate('Timetable') },
+        { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
+        { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
+      ]}
+    />
+  );
 
   // For mobile and small web screens, use mobile-style tabs
   return (
     <>
 
       {/* Floating Hamburger Menu - ONLY show on Dashboard (Home) tab, NO animation */}
-      {currentTab === 'Home' && (
+      {/* On wide screens the same actions are in the sidebar. */}
+      {currentTab === 'Home' && !nav.isSide && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={() => setModalVisible(true)}>
             <Icon name="menu" size={28} color={isDarkMode ? "#0984e3" : "#037f8c"} />
@@ -596,25 +462,7 @@ const MainTabs = ({ navigation }) => {
               {isAdmin && (
                 <TouchableOpacity 
                   style={styles.menuItem}
-                  onPress={() => {
-                    try {
-                      setModalVisible(false);
-                      // Redirect School Director to Navigator or DirectorDashboard
-                      if (userInfo?.role === "School Director") {
-                        if (navigation.canGoBack && navigation.navigate) {
-                          navigation.navigate('Navigator');
-                        } else {
-                          navigation.navigate('DirectorDashboard');
-                        }
-                      } else if (userInfo?.role === "DeanAcademic") {
-                        navigation.navigate('academicpanel');
-                      } else {
-                        navigation.navigate(getAdminPanelRoute());
-                      }
-                    } catch (error) {
-                      Alert.alert('Error', 'Failed to open admin panel');
-                    }
-                  }}
+                  onPress={openAdminPanel}
                   activeOpacity={0.7}
                 >
                   <Icon
@@ -624,13 +472,7 @@ const MainTabs = ({ navigation }) => {
                     style={styles.menuIcon}
                   />
                   <Text style={styles.menuText}>
-                    {
-                      userInfo?.role === "School Director"
-                        ? "Director Panel"
-                        : userInfo?.role === "DeanAcademic"
-                          ? "Academic Panel"
-                          : (adminRole ? `${adminRole} Panel` : 'Admin Panel')
-                    }
+                    {adminPanelLabel}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -725,8 +567,10 @@ const MainTabs = ({ navigation }) => {
       </Modal>
 
       <Tab.Navigator
+        tabBar={renderTabBar}
         screenOptions={({ route }) => ({
           headerShown: false,
+          tabBarPosition: nav.position,
           tabBarStyle,
           tabBarLabel: renderTabLabel,
           tabBarIcon: ({ focused, color, size }) => {

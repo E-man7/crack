@@ -12,7 +12,8 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput,
   TouchableOpacity, View,
 } from 'react-native';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import tw from 'twrnc';
 import supabase from '../../app/supabase';
 

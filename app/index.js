@@ -21,8 +21,21 @@ LogBox.ignoreLogs([
   'expo-notifications: Android Push notifications (remote notifications) functionality provided by expo-notifications was removed from Expo Go with the release of SDK 53. Use a development build instead of Expo Go. Read more at https://docs.expo.dev/develop/development-builds/introduction/.',
 ]);
 
+// Opened at a specific page (a refresh, bookmark, typed address or a
+// school360:// link such as reset-password): skip the welcome screen and go
+// straight there. "/" and a plain app start still show it.
+const openedAtWebPage = () =>
+  Platform.OS === 'web' && typeof window !== 'undefined' && window.location.pathname !== '/';
+
 export default function App() {
-  const [showNavigator, setShowNavigator] = useState(false);
+  const [showNavigator, setShowNavigator] = useState(openedAtWebPage);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Linking.getInitialURL().then((url) => {
+      if (url && /^school360:\/\/[^?#/]+/.test(url)) setShowNavigator(true);
+    }).catch(() => {});
+  }, []);
   const progress = useSharedValue(0);
   const [fontsLoaded, setFontsLoaded] = useState(false);
   const [privacyVisible, setPrivacyVisible] = useState(false); // Modal state
@@ -336,15 +349,3 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
 });
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/service-worker.js')
-          .then((registration) => {
-              console.log('Service Worker registered with scope:', registration.scope);
-          })
-          .catch((error) => {
-              console.error('Service Worker registration failed:', error);
-          });
-  });
-}

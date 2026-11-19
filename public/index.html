@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <!-- viewport-fit=cover lets safe-area insets work on notched phones. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <title>L-Track</title>
+    <meta name="description" content="L-Track school portal for teachers, parents, students and transport." />
+    <meta name="theme-color" content="#037f8c" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="L-Track" />
+    <!-- Installable web app ("Add to Home Screen" / "Install L-Track"). No
+         service worker on purpose: it would cache old builds and delay updates. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- react-native-web root reset: full-height app, ScrollViews scroll, not the page. -->
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      body { overflow: hidden; margin: 0; background-color: #F8F9FA; -webkit-tap-highlight-color: transparent; }
+      #root { display: flex; height: 100%; flex: 1; }
+      input, textarea, select, button { font-family: inherit; }
+      /* Same background as the app's screens: no white flash in dark mode. */
+      @media (prefers-color-scheme: dark) { body { background-color: #181A20; } }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to use L-Track.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 import { useTheme } from '../../ThemeContext';

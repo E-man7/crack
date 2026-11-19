@@ -1,4 +1,5 @@
-// Set a new password after following the reset email (route: /reset-password).
+// Set a new password after following the reset email
+// (screen ResetPassword at /reset-password, see app/navigation/linking.js).
 //
 // Supabase sends the user back to the redirect URL with the recovery session
 // in the address:
@@ -10,7 +11,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
 import tw from 'twrnc';
 import supabase from './supabase';
 import Screen from '../components/layout/Screen';
@@ -31,7 +31,7 @@ function authParams(url: string): Record<string, string> {
 }
 
 // Phones: when the app is already open, the link event can fire before this
-// screen mounts (expo-router navigates on that same event). Remember the last
+// screen mounts (React Navigation handles that same event). Remember the last
 // reset link from app start so it is not missed.
 let lastResetLink: string | null = null;
 if (Platform.OS !== 'web') {
@@ -40,7 +40,7 @@ if (Platform.OS !== 'web') {
   });
 }
 
-export default function UpdatePassword() {
+export default function UpdatePassword({ navigation }: { navigation?: any }) {
   const linkUrl = Linking.useURL();
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function UpdatePassword() {
     setPhase('done');
   };
 
-  const goToSignIn = () => router.replace('/');
+  const goToSignIn = () => navigation?.replace('SignIn');
 
   return (
     <Screen maxWidth={480} background="#FFFFFF" keyboard>

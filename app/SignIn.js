@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import tw from 'twrnc';
 import supabase from './supabase';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Screen from '../components/layout/Screen';
 import { registerDevice } from './utils/deviceRegistry';
 

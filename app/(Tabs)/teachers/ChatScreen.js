@@ -2,7 +2,8 @@ import { View, StyleSheet, ActivityIndicator, Image, Text, useColorScheme, Touch
 import React, { useState, useEffect } from 'react';
 import { Chat } from '@flyerhq/react-native-chat-ui';
 import { useNavigation } from '@react-navigation/native';
-import { format, isSameDay } from 'date-fns';
+import { format } from 'date-fns/format';
+import { isSameDay } from 'date-fns/isSameDay';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
