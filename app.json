@@ -49,10 +49,14 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/icon.png",
+      "name": "L-Track",
+      "shortName": "L-Track",
+      "themeColor": "#037f8c",
+      "backgroundColor": "#F8F9FA"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "root": "./routes" }],
       [
         "expo-splash-screen",
         {
