@@ -22,7 +22,7 @@ import {
 import ScheduleTripModal from '../../../components/transport/ScheduleTripModal';
 import CancelTripModal from '../../../components/transport/CancelTripModal';
 import RecurringSchedulesModal from '../../../components/transport/RecurringSchedulesModal';
-// Alert.alert with buttons is a no-op on web; these fall back to window.confirm/alert.
+// Promise-based confirm / message dialogs (work on web and phones).
 import { confirmAsync, notify } from '../../../utils/classroom';
 
 // ── Types ─────────────────────────────────────────────────────────────────────

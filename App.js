@@ -11,6 +11,7 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
+import WebAlertHost from './components/ui/WebAlertHost';
 import Landing from './app/index';
 
 export default function App() {
@@ -20,6 +21,8 @@ export default function App() {
         <Landing />
         {/* Single app-wide toast host; screens call Toast.show() without rendering their own. */}
         <Toast />
+        {/* Web: draws Alert.alert dialogs (nothing on phones). */}
+        <WebAlertHost />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

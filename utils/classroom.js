@@ -1,5 +1,5 @@
 // Shared helpers for the teacher Classes tab and the Mark Attendance form.
-import { Alert, Platform } from 'react-native';
+import { Alert } from 'react-native';
 
 // ---- Dates ------------------------------------------------------------------
 // Dates are local calendar days ("YYYY-MM-DD"). new Date('2026-11-20') is
@@ -147,13 +147,11 @@ export const csvCell = (value) => {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-// ---- Dialogs that also work on web (Alert.alert is a no-op in react-native-web)
+// ---- Dialogs (Alert.alert also works on web: utils/alertPolyfill.web.js)
 export const notify = (title, message) => {
-  if (Platform.OS === 'web') window.alert(message ? `${title}\n\n${message}` : title);
-  else Alert.alert(title, message);
+  Alert.alert(title, message);
 };
 export const confirmAsync = (title, message, confirmText = 'OK', destructive = false) => {
-  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
   return new Promise(resolve => {
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
