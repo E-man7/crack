@@ -230,6 +230,7 @@ const SignIn = () => {
   ];
   const webSelectStyle = {
     ...styles.glassSelect,
+    ...webSelectDomStyle,
     marginBottom: 16,
     width: '100%',
     maxWidth: 320,
@@ -485,6 +486,10 @@ const SignIn = () => {
   );
 };
 
+// DOM-only props for the web <select>. Kept out of StyleSheet.create because
+// react-native-web rejects (and deletes) `outline` and multi-value `backgroundPosition`.
+const webSelectDomStyle = { outline: 'none', backgroundPosition: 'right 20px center' };
+
 const styles = StyleSheet.create({
   logo: {
     width: 250,         
@@ -523,13 +528,11 @@ const styles = StyleSheet.create({
     color: '#111827',
     // Same light fill as the text fields (was 15 percent white: dark text on grey).
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    outline: 'none',
     appearance: 'none',
     // appearance:none removes the native arrow; draw one so it reads as a dropdown.
     paddingRight: 44,
     backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234b5563' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
     backgroundRepeat: 'no-repeat',
-    backgroundPosition: 'right 20px center',
     cursor: 'pointer',
   },
   glassButton: {
