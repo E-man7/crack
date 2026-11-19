@@ -209,6 +209,7 @@ export function SelectList<T extends { id: string }>({ items, value, onChange, i
   empty: string;
 }) {
   if (items.length === 0) {
+    if (!empty) return null;
     return (
       <View style={tw`bg-amber-50 rounded-xl p-4 mb-5 border border-amber-200`}>
         <Text style={tw`text-amber-800 text-sm`}>{empty}</Text>

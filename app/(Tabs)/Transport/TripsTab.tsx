@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -22,6 +21,8 @@ import {
 import ScheduleTripModal from '../../../components/transport/ScheduleTripModal';
 import CancelTripModal from '../../../components/transport/CancelTripModal';
 import RecurringSchedulesModal from '../../../components/transport/RecurringSchedulesModal';
+// Alert.alert with buttons is a no-op on web; these fall back to window.confirm/alert.
+import { confirmAsync, notify } from '../../../utils/classroom';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ interface RouteRow extends RouteOption { status: string; }
 const STATUS_CONFIG: Record<TripStatus, { label: string; color: string; bg: string }> = {
   scheduled: { label: 'Scheduled', color: '#d97706', bg: '#fef3c7' },
   boarding:  { label: 'Boarding',  color: '#7c3aed', bg: '#ede9fe' },
-  active:    { label: 'Active',    color: '#059669', bg: '#dcfce7' },
+  active:    { label: 'En Route',  color: '#059669', bg: '#dcfce7' },
   at_stop:   { label: 'At Stop',   color: '#2563eb', bg: '#dbeafe' },
   completed: { label: 'Completed', color: '#6b7280', bg: '#f3f4f6' },
   cancelled: { label: 'Cancelled', color: '#dc2626', bg: '#fee2e2' },
@@ -158,7 +159,7 @@ export default function TripsTab() {
   const reloadTrips = async () => {
     if (!schoolId) return;
     try { await fetchTrips(schoolId, viewDateRef.current); }
-    catch (err: any) { Alert.alert('Error', err.message); }
+    catch (err: any) { notify('Error', err.message); }
   };
 
   const onRefresh = async () => {
@@ -182,19 +183,24 @@ export default function TripsTab() {
     try {
       await rpc(fn, { p_trip_id: trip.id });
       await reloadTrips();
-      if (okMessage) Alert.alert('Done', okMessage);
+      if (okMessage) notify('Done', okMessage);
     } catch (err: any) {
-      Alert.alert('Error', err.message);
+      notify('Error', err.message);
     } finally {
       setActingId(null);
     }
   };
 
-  const confirmComplete = (trip: Trip) => Alert.alert(
-    'Mark trip completed?',
-    'Use this if the bus finished the route but the final stop was not detected automatically.',
-    [{ text: 'Not yet', style: 'cancel' }, { text: 'Complete', onPress: () => act(trip, 'complete_trip') }],
-  );
+  const confirmComplete = async (trip: Trip) => {
+    const ok = await confirmAsync(
+      'End this trip?',
+      trip.status === 'boarding'
+        ? 'The bus is still boarding. Ending now marks the trip completed and stops live tracking.'
+        : 'Use this when the bus has finished the route, or the final stop was not detected automatically.',
+      'End Trip',
+    );
+    if (ok) act(trip, 'complete_trip');
+  };
 
   // ── Derived ─────────────────────────────────────────────────────────────────
 
@@ -314,6 +320,7 @@ export default function TripsTab() {
               driverName={trip.driver_id ? driverNames[trip.driver_id] ?? 'Unknown driver' : null}
               acting={actingId === trip.id}
               onStart={() => act(trip, 'start_trip')}
+              onDepart={() => act(trip, 'depart_trip')}
               onComplete={() => confirmComplete(trip)}
               onCancel={() => setCancelTrip(trip)}
             />
@@ -327,7 +334,7 @@ export default function TripsTab() {
         onScheduled={msg => {
           setShowSchedule(false);
           reloadTrips();
-          Alert.alert('Trip Scheduled', msg);
+          notify('Trip Scheduled', msg);
         }}
         routes={activeRoutes}
         buses={activeBuses}
@@ -336,6 +343,7 @@ export default function TripsTab() {
         tz={tz}
         today={today}
         initialDate={viewDate}
+        onRoutesChanged={async () => { if (schoolId) await fetchReferenceData(schoolId); }}
       />
 
       <RecurringSchedulesModal
@@ -367,13 +375,14 @@ export default function TripsTab() {
 
 // ── TripCard ──────────────────────────────────────────────────────────────────
 
-function TripCard({ trip, tz, isToday, driverName, acting, onStart, onComplete, onCancel }: {
+function TripCard({ trip, tz, isToday, driverName, acting, onStart, onDepart, onComplete, onCancel }: {
   trip: Trip;
   tz: string;
   isToday: boolean;
   driverName: string | null;
   acting: boolean;
   onStart: () => void;
+  onDepart: () => void;
   onComplete: () => void;
   onCancel: () => void;
 }) {
@@ -383,7 +392,8 @@ function TripCard({ trip, tz, isToday, driverName, acting, onStart, onComplete, 
   const timeWindow = `${formatTimeInTz(trip.scheduled_start, tz)}–${formatTimeInTz(trip.scheduled_end, tz)}`;
 
   const canStart = trip.status === 'scheduled' && isToday;
-  const canComplete = trip.status === 'active' || trip.status === 'at_stop';
+  const canDepart = trip.status === 'boarding';
+  const canComplete = IN_PROGRESS.includes(trip.status);
   const canCancel = !FINAL.includes(trip.status);
 
   return (
@@ -428,9 +438,10 @@ function TripCard({ trip, tz, isToday, driverName, acting, onStart, onComplete, 
           )}
 
           {acting ? <ActivityIndicator color="#2563eb" style={tw`my-2`} /> : (
-            <View style={tw`flex-row gap-2`}>
+            <View style={tw`flex-row flex-wrap gap-2`}>
               {canStart && <ActionButton label="Start Boarding" icon="play-arrow" color="#059669" onPress={onStart} />}
-              {canComplete && <ActionButton label="Mark Completed" icon="check" color="#2563eb" onPress={onComplete} />}
+              {canDepart && <ActionButton label="En Route" icon="directions-bus" color="#059669" onPress={onDepart} />}
+              {canComplete && <ActionButton label="End Trip" icon="stop" color="#2563eb" onPress={onComplete} />}
               {canCancel && <ActionButton label="Cancel Trip" icon="cancel" color="#ef4444" onPress={onCancel} />}
             </View>
           )}

@@ -42,6 +42,8 @@ interface Stop {
   latitude: number;
   longitude: number;
   is_school: boolean;
+  /** Missing until migration …0010 runs; then NULL only for the school stop. */
+  stop_kind?: RouteDirection | null;
 }
 
 interface Route {
@@ -74,8 +76,17 @@ type StopForm = { mode: 'add' } | { mode: 'edit'; stop: Stop };
 const NAIROBI: Coord = { lat: -1.2921, lng: 36.8219 };
 const ROUTE_COLUMNS =
   'id, name, direction, school_id, status, created_at, route_version, path_geojson, distance_m, duration_s, bus_id, buses(plate_number)';
-const STOP_COLUMNS =
-  'id, route_id, stop_name, order_number, geofence_radius, latitude, longitude, is_school';
+// '*' so stop_kind is picked up once migration …0010 is applied, without
+// breaking the query before it is.
+const STOP_COLUMNS = '*';
+
+const STOP_KIND_CONFIG: Record<RouteDirection, { label: string; color: string; bg: string }> = {
+  pickup:  { label: 'Pickup',   color: '#2563eb', bg: '#dbeafe' },
+  dropoff: { label: 'Drop-off', color: '#d97706', bg: '#fef3c7' },
+};
+
+/** A stop's kind; stops from before migration …0010 follow the route direction. */
+const stopKindOf = (s: Stop, direction: RouteDirection): RouteDirection => s.stop_kind ?? direction;
 
 const DIRECTION_CONFIG: Record<RouteDirection, { label: string; icon: string; color: string }> = {
   pickup:  { label: 'Morning Pickup',    icon: 'arrow-right-circle', color: '#2563eb' },
@@ -136,6 +147,7 @@ export default function RouteManagementTab() {
   const [stopCoord, setStopCoord] = useState<Coord | null>(null);
   const [stopRadius, setStopRadius] = useState('100');
   const [stopIndex, setStopIndex] = useState(0);
+  const [stopKind, setStopKind] = useState<RouteDirection>('pickup');
 
   // Discards responses for a route that is no longer selected.
   const stopsRequest = useRef(0);
@@ -381,6 +393,7 @@ export default function RouteManagementTab() {
     setStopCoord(null);
     setStopRadius('100');
     setStopIndex(defaultStopIndex(selectedRoute.direction, nonSchoolStops.length));
+    setStopKind(selectedRoute.direction);
     setStopForm({ mode: 'add' });
   };
 
@@ -388,6 +401,7 @@ export default function RouteManagementTab() {
     setStopName(stop.stop_name);
     setStopCoord({ lat: stop.latitude, lng: stop.longitude });
     setStopRadius(String(stop.geofence_radius));
+    setStopKind(stopKindOf(stop, selectedRoute?.direction ?? 'pickup'));
     setStopForm({ mode: 'edit', stop });
   };
 
@@ -397,7 +411,10 @@ export default function RouteManagementTab() {
     if (!editingSchool && !stopName.trim()) throw new Error('Stop name is required.');
     if (!stopCoord) throw new Error('Place the stop on the map.');
     const radius = clampRadius(stopRadius);
+    const direction = selectedRoute?.direction ?? 'pickup';
 
+    // p_kind is only sent when it differs from the default, so plain stops
+    // keep working before migration …0010 is applied.
     if (stopForm.mode === 'add') {
       await rpc('add_stop', {
         p_route_id: selectedRouteId,
@@ -406,14 +423,17 @@ export default function RouteManagementTab() {
         p_lng: stopCoord.lng,
         p_radius: radius,
         p_index: stopIndex,
+        ...(stopKind !== direction ? { p_kind: stopKind } : {}),
       });
     } else {
+      const kindChanged = !editingSchool && stopKind !== stopKindOf(stopForm.stop, direction);
       await rpc('update_stop', {
         p_stop_id: stopForm.stop.id,
         p_name: stopName.trim(),
         p_lat: stopCoord.lat,
         p_lng: stopCoord.lng,
         p_radius: radius,
+        ...(kindChanged ? { p_kind: stopKind } : {}),
       });
     }
     setStopForm(null);
@@ -648,7 +668,7 @@ export default function RouteManagementTab() {
             {editingRoute && editingRoute.direction !== routeDirection && (
               <View style={tw`bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5`}>
                 <Text style={tw`text-amber-800 text-xs`}>
-                  Changing direction reverses the stop order (the bus drives the same road the other way).
+                  Changing direction reverses the stop order (the bus drives the same road the other way) and swaps each stop between pickup and drop-off.
                 </Text>
               </View>
             )}
@@ -794,6 +814,31 @@ export default function RouteManagementTab() {
                   onChangeText={setStopName}
                   autoCapitalize="words"
                 />
+
+                <Text style={tw`text-sm font-semibold text-gray-700 mb-2`}>Stop Type</Text>
+                <View style={tw`flex-row gap-2 mb-1.5`}>
+                  {(['pickup', 'dropoff'] as RouteDirection[]).map(k => {
+                    const cfg = STOP_KIND_CONFIG[k];
+                    const sel = stopKind === k;
+                    return (
+                      <TouchableOpacity
+                        key={k}
+                        style={[tw`flex-1 py-2.5 rounded-xl items-center border`,
+                          sel ? { backgroundColor: cfg.color, borderColor: cfg.color } : tw`bg-gray-50 border-gray-200`]}
+                        onPress={() => setStopKind(k)}
+                      >
+                        <Text style={tw`text-sm font-semibold ${sel ? 'text-white' : 'text-gray-600'}`}>{cfg.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={tw`text-xs text-gray-400 mb-5`}>
+                  {selectedRoute && stopKind !== selectedRoute.direction
+                    ? (stopKind === 'pickup'
+                        ? 'Students get on here during this drop-off run.'
+                        : 'Students get off here during this pickup run.')
+                    : (stopKind === 'pickup' ? 'Students get on here.' : 'Students get off here.')}
+                </Text>
 
                 {stopForm?.mode === 'add' && (
                   <>
@@ -972,7 +1017,17 @@ function RouteCard({
                         <Text style={[tw`text-xs font-bold`, { color }]}>{s.order_number}</Text>
                       </View>
                       <View style={tw`flex-1`}>
-                        <Text style={tw`text-sm font-semibold text-gray-900`}>{s.stop_name}</Text>
+                        <View style={tw`flex-row items-center`}>
+                          <Text style={tw`text-sm font-semibold text-gray-900 flex-shrink`} numberOfLines={1}>{s.stop_name}</Text>
+                          {!s.is_school && (() => {
+                            const k = STOP_KIND_CONFIG[stopKindOf(s, route.direction)];
+                            return (
+                              <View style={[tw`ml-2 px-1.5 py-0.5 rounded`, { backgroundColor: k.bg }]}>
+                                <Text style={[tw`text-[10px] font-bold`, { color: k.color }]}>{k.label.toUpperCase()}</Text>
+                              </View>
+                            );
+                          })()}
+                        </View>
                         <Text style={tw`text-xs text-gray-400`}>
                           {s.geofence_radius}m · {s.latitude.toFixed(4)}, {s.longitude.toFixed(4)}
                         </Text>
