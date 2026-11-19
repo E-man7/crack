@@ -4,10 +4,38 @@ import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import tw from 'twrnc';
 import supabase from './supabase';
-import * as Device from 'expo-device';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import Screen from '../components/layout/Screen';
+import { registerDevice } from './utils/deviceRegistry';
+
+const LOGO_URI = 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png';
+const INVALID_CREDENTIALS = 'Invalid credentials. Check your details and try again.';
+
+// Plain object (not StyleSheet): uses web-only CSS values.
+const WEB_CONTAINER_STYLE = {
+  height: '100vh',
+  overflowY: 'auto',
+  WebkitOverflowScrolling: 'touch',
+  padding: 20,
+  boxSizing: 'border-box',
+  background: 'linear-gradient(135deg, #111827 0%, #1f2937 50%, #111827 100%)',
+  backgroundSize: '200% 200%',
+};
+
+const ROLES = [
+  { label: 'Parent', value: 'parent' },
+  { label: 'Teacher', value: 'teacher' },
+  { label: 'Admin', value: 'admin' },
+];
+
+// Shared props for ID / password fields: no auto-capitalisation or
+// autocorrect mangling admission and TSC numbers.
+const ID_INPUT_PROPS = {
+  autoCapitalize: 'none',
+  autoCorrect: false,
+  placeholderTextColor: '#9ca3af',
+};
 
 const SignIn = () => {
   const [selectedSchool, setSelectedSchool] = useState('');
@@ -18,67 +46,56 @@ const SignIn = () => {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [schools, setSchools] = useState([]);
-  const [availableRoles, setAvailableRoles] = useState([]);
   const [admid, setAdmid] = useState('');
   const [loadingSchools, setLoadingSchools] = useState(true);
+  const [schoolsError, setSchoolsError] = useState('');
+  // Inline message: Alert.alert is a no-op on web, so errors must render in the form.
+  const [errorMsg, setErrorMsg] = useState('');
   const navigation = useNavigation();
 
   const window = useWindowDimensions(); // updates on rotation / resize
   const contentRef = useRef(null);
   const [contentHeight, setContentHeight] = useState(0);
 
-  useEffect(() => {
-    const fetchSchools = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('schools')
-          .select('id, school_name');
-        if (error) throw error;
+  const availableRoles = selectedSchool ? ROLES : [];
 
-        const schoolList = Array.isArray(data) ? data : [];
-        const sortedSchools = schoolList.sort((a, b) =>
-          (a.school_name || '').localeCompare(b.school_name || '')
-        );
-        setSchools(sortedSchools);
-      } catch (err) {
-        console.error('Failed to fetch schools:', err);
-      } finally {
-        setLoadingSchools(false);
-      }
-    };
+  const fetchSchools = async () => {
+    setLoadingSchools(true);
+    setSchoolsError('');
+    try {
+      const { data, error } = await supabase
+        .from('schools')
+        .select('id, school_name');
+      if (error) throw error;
+
+      const schoolList = Array.isArray(data) ? data : [];
+      setSchools(schoolList.sort((a, b) => (a.school_name || '').localeCompare(b.school_name || '')));
+    } catch (err) {
+      console.error('Failed to fetch schools:', err);
+      setSchoolsError('Could not load schools. Check your connection.');
+    } finally {
+      setLoadingSchools(false);
+    }
+  };
+
+  useEffect(() => {
     fetchSchools();
   }, []);
 
-  // Fetch available roles when school is selected
+  // Clearing the school clears the role.
   useEffect(() => {
-    const fetchRoles = async () => {
-      if (!selectedSchool) {
-        setAvailableRoles([]);
-        setSelectedRole('');
-        return;
-      }
-
-
-      // Only show Parent, Teacher, Admin (no admin name/role details)
-      const roles = [
-        { label: 'Parent', value: 'parent' },
-        { label: 'Teacher', value: 'teacher' },
-        { label: 'Admin', value: 'admin' }
-      ];
-      setAvailableRoles(roles);
-
-      if (selectedRole && !roles.some(r => r.value === selectedRole)) {
-        setSelectedRole('');
-      }
-    };
-
-    fetchRoles();
+    if (!selectedSchool) setSelectedRole('');
   }, [selectedSchool]);
+
+  // Any edit dismisses the previous error.
+  useEffect(() => {
+    if (errorMsg) setErrorMsg('');
+  }, [selectedSchool, selectedRole, adm_no, tsc_number, admid, password]);
 
   // Measure content height after render
   useEffect(() => {
     if (contentRef.current) {
-      contentRef.current.measure((fx, fy, width, height, px, py) => {
+      contentRef.current.measure((fx, fy, width, height) => {
         setContentHeight(height);
       });
     }
@@ -92,79 +109,10 @@ const SignIn = () => {
     }
   }, []);
 
-  const trackDeviceAndSession = async (userId, refreshToken) => {
-    try {
-      const deviceId = Device.osBuildId || `${Device.modelId}-${Math.random().toString(36).substring(2, 10)}`;
-      const deviceName = Device.modelName || `${Device.brand} ${Device.model}`;
-      const deviceType = Device.osName || Platform.OS;
-
-      const { data: existingDevice, error: fetchError } = await supabase
-        .from('user_devices')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('device_id', deviceId)
-        .single();
-
-      if (fetchError && fetchError.code !== 'PGRST116') {
-        console.error('Error checking device:', fetchError);
-        return;
-      }
-
-      if (existingDevice) {
-        await supabase
-          .from('user_devices')
-          .update({
-            refresh_token: refreshToken,
-            last_login: new Date().toISOString(),
-            device_name: deviceName,
-            device_type: deviceType
-          })
-          .eq('id', existingDevice.id);
-      } else {
-        await enforceDeviceLimit(userId, async () => {
-          await supabase
-            .from('user_devices')
-            .insert({
-              user_id: userId,
-              device_id: deviceId,
-              device_name: deviceName,
-              device_type: deviceType,
-              refresh_token: refreshToken,
-            });
-        });
-      }
-    } catch (error) {
-      console.error('Device tracking error:', error);
-    }
-  };
-
-  const enforceDeviceLimit = async (userId, insertCallback) => {
-    const { data: existingDevices, error } = await supabase
-      .from('user_devices')
-      .select('id, created_at')
-      .eq('user_id', userId);
-
-    if (error) {
-      console.error('Error fetching devices:', error);
-      return;
-    }
-
-    const MAX_DEVICES = 4;
-    if (existingDevices && existingDevices.length >= MAX_DEVICES) {
-      const sorted = [...existingDevices].sort((a, b) => 
-        new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-      await supabase
-        .from('user_devices')
-        .delete()
-        .eq('id', sorted[0].id);
-    }
-
-    await insertCallback();
-  };
-
   const handleSignIn = async () => {
+    if (isSubmitting) return;
     if (!selectedSchool || !password || !selectedRole) {
-      Alert.alert('Error', 'All fields are required');
+      setErrorMsg('All fields are required');
       return;
     }
 
@@ -214,83 +162,57 @@ const SignIn = () => {
       return;
     }
 
-    if (selectedRole === 'parent' && !adm_no) {
-      Alert.alert('Error', 'Admission number is required');
+    const identifier = (selectedRole === 'teacher' ? tsc_number : adm_no).trim();
+    if (!identifier) {
+      setErrorMsg(selectedRole === 'teacher' ? 'TSC number is required' : 'Admission number is required');
       return;
     }
-    if (selectedRole === 'teacher' && !tsc_number) {
-      Alert.alert('Error', 'TSC number is required');
+    const school = schools.find((s) => s.school_name === selectedSchool);
+    if (!school) {
+      setErrorMsg('School not found. Reload and try again.');
       return;
     }
-    if (isSubmitting) return;
+
     setIsSubmitting(true);
+    setErrorMsg('');
 
     try {
-      let userData, userError, email;
-
-      if (selectedRole === 'teacher') {
-        // Find user by tsc_number, school, and role
-        const { data: userRow, error: userRowError } = await supabase
-          .from('users')
-          .select('id, email')
-          .eq('tsc_number', tsc_number)
-          .eq('school', selectedSchool)
-          .eq('role', selectedRole)
-          .maybeSingle();
-
-        if (userRowError && userRowError.code !== 'PGRST116') throw userRowError;
-        if (!userRow) {
-          Alert.alert('Error', 'Invalid credentials. Check your details and try again.');
-          return;
-        }
-
-        userData = userRow;
-      } else if (selectedRole === 'parent') {
-        // Parent logic
-        const { data: parentData, error: parentError } = await supabase
-          .from('users')
-          .select('id, email')
-          .eq('adm_no', adm_no)
-          .eq('school', selectedSchool)
-          .eq('role', selectedRole)
-          .maybeSingle();
-
-        if (parentError && parentError.code !== 'PGRST116') throw parentError;
-        if (!parentData) {
-          Alert.alert('Error', 'Invalid credentials. Check your details and try again.');
-          return;
-        }
-
-        userData = parentData;
+      // The database resolves school + ID to the account email; the users
+      // table itself is not readable before signing in.
+      const { data: email, error: lookupError } = await supabase.rpc('login_email', {
+        p_school_id: school.id,
+        p_role: selectedRole,
+        p_identifier: identifier,
+      });
+      if (lookupError) throw lookupError;
+      if (!email) {
+        setErrorMsg(INVALID_CREDENTIALS);
+        return;
       }
 
-      // Sign in with email/password
       const { data: authData, error: signInError } = await supabase.auth.signInWithPassword({
-        email: userData.email,
+        email,
         password,
       });
-
-      if (signInError) throw signInError;
-
-      if (authData.session) {
-        await trackDeviceAndSession(
-          authData.user.id,
-          authData.session.refresh_token
+      if (signInError) {
+        setErrorMsg(
+          /invalid login credentials/i.test(signInError.message)
+            ? INVALID_CREDENTIALS
+            : signInError.message || 'Failed to sign in.'
         );
+        return;
       }
 
-      Alert.alert('Success', 'Signed in successfully!');
+      if (authData.user) registerDevice(authData.user.id); // fire-and-forget
 
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
-      } else if (selectedRole.startsWith('admin:')) {
-        navigation.replace('AdminTabs');
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
-
     } catch (error) {
-      Alert.alert('Error', error.message || 'Failed to sign in.');
+      console.error('Sign-in failed:', error);
+      setErrorMsg('Could not sign in right now. Check your connection and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -298,760 +220,267 @@ const SignIn = () => {
 
   // Calculate whether we need to center or top-align
   const shouldCenter = contentHeight < window.height - 80;
+  const isWeb = Platform.OS === 'web';
 
-  // --- Web: native scroll container with animated gradient ---
-  const webContainerStyle = {
-    height: '100vh',
-    overflowY: 'auto',
-    WebkitOverflowScrolling: 'touch',
-    padding: 20,
-    boxSizing: 'border-box',
-    background: 'linear-gradient(135deg, #111827 0%, #1f2937 50%, #111827 100%)',
-    backgroundSize: '200% 200%',
-  };
-
-  const optionStyle = {
-    backgroundColor: '#fff',
+  const labelStyle = [tw`text-gray-700 self-start mb-2 ml-1 text-base`, isWeb && { marginLeft: 0 }];
+  const inputStyle = [
+    tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+    isWeb && { maxWidth: 320, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.85)' },
+  ];
+  const webSelectStyle = {
+    ...styles.glassSelect,
+    marginBottom: 16,
+    width: '100%',
+    maxWidth: 320,
+    display: 'block',
     color: '#111827',
   };
+  const optionStyle = { backgroundColor: '#fff', color: '#111827' };
+
+  const renderPicker = ({ testId, value, onChange, placeholder, items, enabled = true }) =>
+    isWeb ? (
+      <select
+        data-cy={testId}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={webSelectStyle}
+        disabled={!enabled}
+      >
+        <option value="" style={optionStyle}>{placeholder}</option>
+        {items.map((item) => (
+          <option key={item.value} value={item.value} style={optionStyle}>{item.label}</option>
+        ))}
+      </select>
+    ) : (
+      <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
+        <Picker
+          selectedValue={value}
+          onValueChange={onChange}
+          style={tw`h-14 text-gray-900 text-base`}
+          dropdownIconColor="#6b7280"
+          dropdownIconRippleColor="#3b82f6"
+          mode="dropdown"
+          testID={testId}
+          enabled={enabled}
+        >
+          <Picker.Item label={placeholder} value="" />
+          {items.map((item) => (
+            <Picker.Item key={item.value} label={item.label} value={item.value} />
+          ))}
+        </Picker>
+      </View>
+    );
+
+  const renderIdField = (label, testId, placeholder, value, onChange) => (
+    <>
+      <Text style={labelStyle}>{label}</Text>
+      <TextInput
+        data-cy={testId}
+        testID={testId}
+        style={inputStyle}
+        placeholder={placeholder}
+        value={value}
+        onChangeText={onChange}
+        returnKeyType="next"
+        {...ID_INPUT_PROPS}
+      />
+    </>
+  );
+
+  const header = (
+    <>
+      <Animated.View
+        entering={FadeIn.duration(800)}
+        exiting={FadeOut}
+        style={[tw`items-center`, isWeb ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }]}
+      >
+        <Image
+          source={{ uri: LOGO_URI }}
+          style={[styles.logo, isWeb && { width: 180, height: 180, marginBottom: 12 }]}
+          accessibilityLabel="L-Track logo"
+        />
+      </Animated.View>
+      <Text style={[tw`text-4xl font-bold text-white mb-2 text-center`, isWeb && { fontSize: 32, marginBottom: 4 }]}>
+        Sign In
+      </Text>
+      <Text style={[tw`text-lg text-gray-300 mb-6 text-center`, isWeb && { fontSize: 18, marginBottom: 16 }]}>
+        Welcome back to L-Track
+      </Text>
+      <View style={{ height: isWeb ? 32 : 26 }} />
+    </>
+  );
+
+  const form = (
+    <Animated.View
+      ref={contentRef}
+      entering={FadeIn.delay(200).duration(600)}
+      style={[
+        tw`rounded-2xl`,
+        styles.floatingForm,
+        shouldCenter
+          ? { alignSelf: 'center', justifyContent: 'center', marginTop: 'auto', marginBottom: 'auto' }
+          : { alignSelf: 'stretch', marginTop: 0 },
+        isWeb
+          ? [
+              styles.glassContainer,
+              {
+                maxWidth: 380,
+                width: '100%',
+                marginBottom: 0,
+                padding: 28,
+                alignItems: 'center',
+                boxSizing: 'border-box',
+                alignSelf: 'center',
+              },
+            ]
+          : [tw`w-full bg-white p-6 mb-4`],
+      ]}
+    >
+      <Text style={labelStyle}>School</Text>
+      {renderPicker({
+        testId: 'school-select',
+        value: selectedSchool,
+        onChange: setSelectedSchool,
+        placeholder: loadingSchools ? 'Loading schools...' : 'Select School',
+        items: schools.map((s) => ({ label: s.school_name, value: s.school_name })),
+      })}
+      {!!schoolsError && (
+        <TouchableOpacity onPress={fetchSchools} style={tw`self-start mb-4`}>
+          <Text style={tw`text-red-600`}>{schoolsError} Tap to retry.</Text>
+        </TouchableOpacity>
+      )}
+
+      <Text style={labelStyle}>Select Role</Text>
+      {renderPicker({
+        testId: 'role-select',
+        value: selectedRole,
+        onChange: setSelectedRole,
+        placeholder: 'Select Role',
+        items: availableRoles,
+        enabled: !!selectedSchool,
+      })}
+
+      {selectedRole === 'parent' &&
+        renderIdField('Admission Number', 'adm-no-input', 'Enter Admission Number', adm_no, setAdmNo)}
+      {selectedRole === 'teacher' &&
+        renderIdField('TSC Number', 'tsc-number-input', 'Enter TSC Number', tsc_number, setTscNumber)}
+      {selectedRole === 'admin' &&
+        renderIdField('Admin ID', 'admid-input', 'Enter Admin ID', admid, setAdmid)}
+
+      <Text style={labelStyle}>Password *</Text>
+      <View
+        style={[
+          tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`,
+          isWeb && { maxWidth: 320, marginBottom: 12, backgroundColor: 'rgba(255,255,255,0.85)' },
+        ]}
+      >
+        <TextInput
+          data-cy="password-input"
+          testID="password-input"
+          style={[tw`flex-1 px-5 py-4 text-base text-gray-900`, isWeb && { backgroundColor: 'transparent' }]}
+          placeholder="Enter Password *"
+          secureTextEntry={!passwordVisible}
+          value={password}
+          onChangeText={setPassword}
+          autoComplete="password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={handleSignIn}
+          {...ID_INPUT_PROPS}
+        />
+        <TouchableOpacity
+          onPress={() => setPasswordVisible(!passwordVisible)}
+          style={{ paddingHorizontal: 16, paddingVertical: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+        >
+          <Ionicons name={passwordVisible ? 'eye-off' : 'eye'} size={22} color="#2563eb" />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[tw`w-full items-end mb-6`, isWeb && { maxWidth: 320, marginBottom: 18 }]}
+        onPress={() => navigation.navigate('ForgotPassword')}
+      >
+        <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
+      </TouchableOpacity>
+
+      {!!errorMsg && (
+        <Text
+          data-cy="sign-in-error"
+          testID="sign-in-error"
+          accessibilityLiveRegion="polite"
+          style={[tw`w-full text-red-600 text-center mb-4`, isWeb && { maxWidth: 320, color: '#fecaca' }]}
+        >
+          {errorMsg}
+        </Text>
+      )}
+
+      <TouchableOpacity
+        data-cy="sign-in-btn"
+        testID="sign-in-btn"
+        accessibilityRole="button"
+        style={
+          isWeb
+            ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]
+            : [tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]
+        }
+        onPress={handleSignIn}
+        disabled={isSubmitting || !selectedSchool}
+      >
+        {isSubmitting ? (
+          <ActivityIndicator color="white" size="large" />
+        ) : (
+          <Text style={[tw`text-white text-center text-lg font-bold`, isWeb && { userSelect: 'none' }]}>
+            Sign In
+          </Text>
+        )}
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  const footer = (
+    <Text style={[tw`text-base text-gray-300 mt-8 text-center`, isWeb && { marginTop: 18 }]}>
+      Don't have an account?{' '}
+      <Text
+        accessibilityRole="link"
+        onPress={() => {
+          if (isWeb && typeof globalThis.scrollTo === 'function') globalThis.scrollTo(0, 0);
+          navigation.navigate('SignUp');
+        }}
+        style={tw`text-blue-400 font-bold`}
+      >
+        Sign Up
+      </Text>
+    </Text>
+  );
+
+  if (isWeb) {
+    return (
+      <View style={WEB_CONTAINER_STYLE}>
+        {header}
+        {form}
+        {footer}
+        <View style={{ height: 40, backgroundColor: '#111827', width: '100%' }} />
+      </View>
+    );
+  }
 
   return (
-    Platform.OS === 'web' ? (
-      <View style={webContainerStyle}>
-
-        {/* Animated Logo */}
-        <Animated.View
-          entering={FadeIn.duration(800)}
-          exiting={FadeOut}
-          style={[
-            tw`items-center`,
-            Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
-          ]}
-        >
-          <Image
-            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
-            style={[
-              styles.logo,
-              Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
-            ]}
-          />
-        </Animated.View>
-
-        {/* Title and Subtitle */}
-        <Text
-          style={[
-            tw`text-4xl font-bold text-white mb-2 text-center`,
-            Platform.OS === 'web' && { fontSize: 32, marginBottom: 4 }
-          ]}
-        >
-          Sign In
-        </Text>
-        <Text
-          style={[
-            tw`text-lg text-gray-300 mb-6 text-center`,
-            Platform.OS === 'web' && { fontSize: 18, marginBottom: 16 }
-          ]}
-        >
-          Welcome back to L-Track
-        </Text>
-
-        <View style={{ height: 32 }} />
-
-        {/* Floating Form Container */}
-        <Animated.View
-          ref={contentRef}
-          entering={FadeIn.delay(200).duration(600)}
-          style={[
-            tw`rounded-2xl`,
-            styles.shadow,
-            styles.floatingForm,
-            shouldCenter
-              ? { alignSelf: 'center', justifyContent: 'center', marginTop: 'auto', marginBottom: 'auto' }
-              : { alignSelf: 'stretch', marginTop: 0 },
-            Platform.OS === 'web'
-              ? [
-                  styles.glassContainer,
-                  {
-                    maxWidth: 380,
-                    width: '100%',
-                    marginBottom: 0,
-                    padding: 28,
-                    alignItems: 'center',
-                    boxSizing: 'border-box',
-                    alignSelf: 'center',
-                  }
-                ]
-              : [tw`w-full bg-white p-6 mb-4`]
-          ]}
-        >
-          {/* School Picker */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            School
-          </Text>
-          {Platform.OS === 'web' ? (
-            <select
-              data-cy="school-select"
-              value={selectedSchool}
-              onChange={(e) => setSelectedSchool(e.target.value)}
-              style={{
-                ...styles.glassSelect,
-                marginBottom: 16,
-                width: '100%',
-                maxWidth: 320,
-                display: 'block',
-                color: '#111827',
-              }}
-            >
-              <option value="" style={optionStyle}>
-                {loadingSchools ? 'Loading schools...' : 'Select School'}
-              </option>
-              {schools.map((school, idx) => (
-                <option key={idx} value={school.school_name} style={optionStyle}>
-                  {school.school_name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-              <Picker
-                selectedValue={selectedSchool}
-                onValueChange={setSelectedSchool}
-                style={tw`h-14 text-gray-900 text-base`}
-                dropdownIconColor="#6b7280"
-                dropdownIconRippleColor="#3b82f6"
-                mode="dropdown"
-                testID="school-select"
-              >
-                <Picker.Item label="Select School" value="" />
-                {schools.map((school, idx) => (
-                  <Picker.Item key={idx} label={school.school_name} value={school.school_name} />
-                ))}
-              </Picker>
-            </View>
-          )}
-
-          {/* Role Picker - Updated to show dynamic roles */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            Select Role
-          </Text>
-          {Platform.OS === 'web' ? (
-            <select
-              data-cy="role-select"
-              placeholder="Select Role"
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
-              style={{
-                ...styles.glassSelect,
-                marginBottom: 16,
-                width: '100%',
-                maxWidth: 320,
-                display: 'block',
-                color: '#111827',
-              }}
-              disabled={!selectedSchool}
-            >
-              <option value="" style={optionStyle}>Select Role</option>
-              {availableRoles.map((role, idx) => (
-                <option key={idx} value={role.value} style={optionStyle}>
-                  {role.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-              <Picker
-                selectedValue={selectedRole}
-                onValueChange={setSelectedRole}
-                style={tw`h-14 text-gray-900 text-base`}
-                dropdownIconColor="#6b7280"
-                dropdownIconRippleColor="#3b82f6"
-                mode="dropdown"
-                testID="role-select"
-                enabled={!!selectedSchool}
-              >
-                <Picker.Item label="Select Role" value="" />
-                {availableRoles.map((role, idx) => (
-                  <Picker.Item key={idx} label={role.label} value={role.value} />
-                ))}
-              </Picker>
-            </View>
-          )}
-
-          {/* Admission Number Input (for Parents) */}
-          {selectedRole === 'parent' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                Admission Number
-              </Text>
-              <TextInput
-                data-cy="adm-no-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter Admission Number"
-                value={adm_no}
-                onChangeText={setAdmNo}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* TSC Number Input (for Teachers) */}
-          {selectedRole === 'teacher' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                TSC Number
-              </Text>
-              <TextInput
-                data-cy="tsc-number-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter TSC Number"
-                value={tsc_number}
-                onChangeText={setTscNumber}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* Admin ID Input (for Admins) */}
-          {selectedRole === 'admin' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                Admin ID
-              </Text>
-              <TextInput
-                data-cy="admid-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter Admin ID"
-                value={admid}
-                onChangeText={setAdmid}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* Password Input */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            Password *
-          </Text>
-          <View
-            style={[
-              tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`,
-              Platform.OS === 'web' && {
-                maxWidth: 320,
-                marginBottom: 12,
-                backgroundColor: 'rgba(255,255,255,0.85)',
-              }
-            ]}
-          >
-            <TextInput
-              data-cy="password-input"
-              style={[
-                tw`flex-1 px-5 py-4 text-base text-gray-900`,
-                Platform.OS === 'web' && { backgroundColor: 'transparent' }
-              ]}
-              placeholder={password ? '' : 'Enter Password *'}
-              secureTextEntry={!passwordVisible}
-              value={password}
-              onChangeText={setPassword}
-              placeholderTextColor="#9ca3af"
-            />
-            <TouchableOpacity
-              onPress={() => setPasswordVisible(!passwordVisible)}
-              style={{ paddingHorizontal: 16, paddingVertical: 8 }}
-            >
-              <Ionicons
-                name={passwordVisible ? 'eye-off' : 'eye'}
-                size={22}
-                color="#2563eb"
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* Forgot Password Link */}
-          <TouchableOpacity
-            style={[
-              tw`w-full items-end mb-6`,
-              Platform.OS === 'web' && { maxWidth: 320, marginBottom: 18 }
-            ]}
-            onPress={() => navigation.navigate('ForgotPassword')}
-          >
-            <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
-          </TouchableOpacity>
-
-          {/* Sign In Button */}
-          <TouchableOpacity
-            data-cy="sign-in-btn"
-            style={[
-              Platform.OS === 'web'
-                ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]
-                : [tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]
-            ]}
-            onPress={handleSignIn}
-            disabled={isSubmitting || !selectedSchool}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="white" size="large" />
-            ) : (
-              <Text style={[
-                tw`text-white text-center text-lg font-bold`,
-                Platform.OS === 'web' && { userSelect: 'none' }
-              ]}>
-                Sign In
-              </Text>
-            )}
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* Sign Up Link */}
-        <Text
-          accessibilityRole="link"
-          href="#"
-          style={[
-            tw`text-base text-gray-300 mt-8 text-center`,
-            { marginTop: 18 },
-          ]}
-        >
-          Don't have an account?{' '}
-          <Text
-            accessibilityRole="link"
-            href="#"
-            onPress={() => {
-              if (Platform.OS === 'web' && typeof window.scrollTo === 'function') {
-                window.scrollTo(0, 0);
-              }
-              navigation.navigate('SignUp');
-            }}
-            style={tw`text-blue-400 font-bold`}
-          >
-            Sign Up
-          </Text>
-        </Text>
-        <View style={{
-          height: 40,
-          backgroundColor: '#111827',
-          width: '100%'
-        }} />
-      </View>
-    ) : (
-      <Screen maxWidth={900} background="#111827" statusBarStyle="light" keyboard>
+    <Screen maxWidth={900} background="#111827" statusBarStyle="light" keyboard>
       <ScrollView
-        contentContainerStyle={[
-          tw`px-5 bg-gray-900`,
-          Platform.OS === 'web' && {
-            paddingHorizontal: 'auto',
-            flexGrow: 1,
-            minWidth: '100%',
-          },
-        ]}
+        contentContainerStyle={tw`px-5 bg-gray-900`}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        scrollEnabled={true}
-        bounces={true}
-        alwaysBounceVertical={true}
+        bounces
+        alwaysBounceVertical
       >
-
-        {/* Animated Logo */}
-        <Animated.View
-          entering={FadeIn.duration(800)}
-          exiting={FadeOut}
-          style={[
-            tw`items-center`,
-            Platform.OS === 'web' ? { marginBottom: 8, marginTop: 40 } : { marginBottom: 24, marginTop: 40 }
-          ]}
-        >
-          <Image
-            source={{ uri: 'https://mgtkcujpiitudmzldjsy.supabase.co/storage/v1/object/public/school360/rewrwe21312.png' }}
-            style={[
-              styles.logo,
-              Platform.OS === 'web' && { width: 180, height: 180, marginBottom: 12 }
-            ]}
-          />
-        </Animated.View>
-
-        {/* Title and Subtitle */}
-        <Text
-          style={[
-            tw`text-4xl font-bold text-white mb-2 text-center`,
-            Platform.OS === 'web' && { fontSize: 32, marginBottom: 4 }
-          ]}
-        >
-          Sign In
-        </Text>
-        <Text
-          style={[
-            tw`text-lg text-gray-300 mb-6 text-center`,
-            Platform.OS === 'web' && { fontSize: 18, marginBottom: 16 }
-          ]}
-        >
-          Welcome back to L-Track
-        </Text>
-
-        <View style={Platform.OS === 'web' ? { height: 32 } : { height: 26 }} />
-
-        {/* Floating Form Container */}
-        <Animated.View
-          ref={contentRef}
-          entering={FadeIn.delay(200).duration(600)}
-          style={[
-            tw`rounded-2xl`,
-            styles.shadow,
-            styles.floatingForm,
-            shouldCenter
-              ? { alignSelf: 'center', justifyContent: 'center', marginTop: 'auto', marginBottom: 'auto' }
-              : { alignSelf: 'stretch', marginTop: 0 },
-            Platform.OS === 'web'
-              ? [
-                  styles.glassContainer,
-                  {
-                    maxWidth: 380,
-                    width: '100%',
-                    marginBottom: 0,
-                    padding: 28,
-                    alignItems: 'center',
-                    boxSizing: 'border-box',
-                    alignSelf: 'center',
-                  }
-                ]
-              : [tw`w-full bg-white p-6 mb-4`]
-          ]}
-        >
-          {/* School Picker */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            School
-          </Text>
-          {Platform.OS === 'web' ? (
-            <select
-              data-cy="school-select"
-              value={selectedSchool}
-              onChange={(e) => setSelectedSchool(e.target.value)}
-              style={{
-                ...styles.glassSelect,
-                marginBottom: 16,
-                width: '100%',
-                maxWidth: 320,
-                display: 'block',
-                color: '#111827',
-              }}
-            >
-              <option value="" style={optionStyle}>
-                {loadingSchools ? 'Loading schools...' : 'Select School'}
-              </option>
-              {schools.map((school, idx) => (
-                <option key={idx} value={school.school_name} style={optionStyle}>
-                  {school.school_name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-              <Picker
-                selectedValue={selectedSchool}
-                onValueChange={setSelectedSchool}
-                style={tw`h-14 text-gray-900 text-base`}
-                dropdownIconColor="#6b7280"
-                dropdownIconRippleColor="#3b82f6"
-                mode="dropdown"
-                testID="school-select"
-              >
-                <Picker.Item label="Select School" value="" />
-                {schools.map((school, idx) => (
-                  <Picker.Item key={idx} label={school.school_name} value={school.school_name} />
-                ))}
-              </Picker>
-            </View>
-          )}
-
-          {/* Role Picker - Updated to show dynamic roles */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            Select Role
-          </Text>
-          {Platform.OS === 'web' ? (
-            <select
-              data-cy="role-select"
-              placeholder="Select Role"
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
-              style={{
-                ...styles.glassSelect,
-                marginBottom: 16,
-                width: '100%',
-                maxWidth: 320,
-                display: 'block',
-                color: '#111827',
-              }}
-              disabled={!selectedSchool}
-            >
-              <option value="" style={optionStyle}>Select Role</option>
-              {availableRoles.map((role, idx) => (
-                <option key={idx} value={role.value} style={optionStyle}>
-                  {role.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <View style={tw`w-full border border-gray-300 rounded-full mb-5 bg-white overflow-hidden`}>
-              <Picker
-                selectedValue={selectedRole}
-                onValueChange={setSelectedRole}
-                style={tw`h-14 text-gray-900 text-base`}
-                dropdownIconColor="#6b7280"
-                dropdownIconRippleColor="#3b82f6"
-                mode="dropdown"
-                testID="role-select"
-                enabled={!!selectedSchool}
-              >
-                <Picker.Item label="Select Role" value="" />
-                {availableRoles.map((role, idx) => (
-                  <Picker.Item key={idx} label={role.label} value={role.value} />
-                ))}
-              </Picker>
-            </View>
-          )}
-
-          {/* Admission Number Input (for Parents) */}
-          {selectedRole === 'parent' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                Admission Number
-              </Text>
-              <TextInput
-                data-cy="adm-no-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter Admission Number"
-                value={adm_no}
-                onChangeText={setAdmNo}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* TSC Number Input (for Teachers) */}
-          {selectedRole === 'teacher' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                TSC Number
-              </Text>
-              <TextInput
-                data-cy="tsc-number-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter TSC Number"
-                value={tsc_number}
-                onChangeText={setTscNumber}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* Admin ID Input (for Admins) */}
-          {selectedRole === 'admin' && (
-            <>
-              <Text
-                style={[
-                  tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-                  Platform.OS === 'web' && { marginLeft: 0 }
-                ]}
-              >
-                Admin ID
-              </Text>
-              <TextInput
-                data-cy="admid-input"
-                style={[
-                  tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
-                  Platform.OS === 'web' && {
-                    maxWidth: 320,
-                    marginBottom: 16,
-                    backgroundColor: 'rgba(255,255,255,0.85)',
-                  }
-                ]}
-                placeholder="Enter Admin ID"
-                value={admid}
-                onChangeText={setAdmid}
-                placeholderTextColor="#9ca3af"
-              />
-            </>
-          )}
-
-          {/* Password Input */}
-          <Text
-            style={[
-              tw`text-gray-700 self-start mb-2 ml-1 text-base`,
-              Platform.OS === 'web' && { marginLeft: 0 }
-            ]}
-          >
-            Password *
-          </Text>
-          <View
-            style={[
-              tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`,
-              Platform.OS === 'web' && {
-                maxWidth: 320,
-                marginBottom: 12,
-                backgroundColor: 'rgba(255,255,255,0.85)',
-              }
-            ]}
-          >
-            <TextInput
-              data-cy="password-input"
-              style={[
-                tw`flex-1 px-5 py-4 text-base text-gray-900`,
-                Platform.OS === 'web' && { backgroundColor: 'transparent' }
-              ]}
-              placeholder={password ? '' : 'Enter Password *'}
-              secureTextEntry={!passwordVisible}
-              value={password}
-              onChangeText={setPassword}
-              placeholderTextColor="#9ca3af"
-            />
-            <TouchableOpacity
-              onPress={() => setPasswordVisible(!passwordVisible)}
-              style={{ paddingHorizontal: 16, paddingVertical: 8 }}
-            >
-              <Ionicons
-                name={passwordVisible ? 'eye-off' : 'eye'}
-                size={22}
-                color="#2563eb"
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* Forgot Password Link */}
-          <TouchableOpacity
-            style={[
-              tw`w-full items-end mb-6`,
-              Platform.OS === 'web' && { maxWidth: 320, marginBottom: 18 }
-            ]}
-            onPress={() => navigation.navigate('ForgotPassword')}
-          >
-            <Text style={tw`text-blue-600 font-bold`}>Forgot Password?</Text>
-          </TouchableOpacity>
-
-          {/* Sign In Button */}
-          <TouchableOpacity
-            data-cy="sign-in-btn"
-            style={[
-              Platform.OS === 'web'
-                ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]
-                : [tw`w-full bg-blue-600 rounded-full py-4 mb-4`, isSubmitting && tw`opacity-50`]
-            ]}
-            onPress={handleSignIn}
-            disabled={isSubmitting || !selectedSchool}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="white" size="large" />
-            ) : (
-              <Text style={[
-                tw`text-white text-center text-lg font-bold`,
-                Platform.OS === 'web' && { userSelect: 'none' }
-              ]}>
-                Sign In
-              </Text>
-            )}
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* Sign Up Link */}
-        <Text
-          style={[
-            tw`text-base text-gray-300 mt-8 text-center`,
-            Platform.OS === 'web' && { marginTop: 18 },
-          ]}
-        >
-          Don't have an account?{' '}
-          <Text
-            onPress={() => navigation.navigate('SignUp')}
-            style={tw`text-blue-400 font-bold`}
-          >
-            Sign Up
-          </Text>
-        </Text>
+        {header}
+        {form}
+        {footer}
         <View style={{ height: 180, backgroundColor: '#111827', width: '100%' }} />
       </ScrollView>
-      </Screen>
-    )
+    </Screen>
   );
 };
 
