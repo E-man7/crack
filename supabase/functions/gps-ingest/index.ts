@@ -64,11 +64,11 @@ serve(async (req) => {
     allowed = driver?.user_id === user.id
   }
   if (!allowed) {
-    let tsc: string | null = user.user_metadata?.tsc_number ?? null
-    if (!tsc) {
-      const { data: u } = await admin.from('users').select('tsc_number').eq('id', user.id).maybeSingle()
-      tsc = u?.tsc_number ?? null
-    }
+    // Staff identity comes only from public.users (written by the sign-up
+    // trigger). Never user_metadata: any user can rewrite it with updateUser().
+    const { data: u } = await admin
+      .from('users').select('tsc_number, role').eq('id', user.id).maybeSingle()
+    const tsc: string | null = u?.role === 'teacher' ? (u.tsc_number ?? null) : null
     if (tsc) {
       const { data: teacher } = await admin
         .from('teachers').select('school_id').eq('tsc_number', tsc).maybeSingle()
