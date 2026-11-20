@@ -14,9 +14,24 @@ buildscript {
 
 allprojects {
   repositories {
-    google()
-    mavenCentral()
-    maven { url 'https://www.jitpack.io' }
+    // Expo modules (host.exp.exponent:*) ship in node_modules/expo-*/local-maven-repo.
+    // Keep remote repos from being asked for them: a dl.google.com timeout on
+    // those lookups failed build 51 even though nothing needed downloading.
+    google {
+      content {
+        includeGroupByRegex "com\\.android.*"
+        includeGroupByRegex "com\\.google.*"
+        includeGroupByRegex "androidx.*"
+        includeGroupByRegex "android\\.arch.*"
+      }
+    }
+    mavenCentral {
+      content { excludeGroup "host.exp.exponent" }
+    }
+    maven {
+      url 'https://www.jitpack.io'
+      content { excludeGroup "host.exp.exponent" }
+    }
   }
 }
 
