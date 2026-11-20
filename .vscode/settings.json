@@ -29,5 +29,6 @@
     "cursor-workspace": true
   },
   "chat.mcp.gallery.enabled": true,
-  "github.copilot.chat.newWorkspace.useContext7": true
+  "github.copilot.chat.newWorkspace.useContext7": true,
+  "java.configuration.updateBuildConfiguration": "interactive"
 }

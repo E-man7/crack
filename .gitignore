@@ -89,3 +89,9 @@ yarn-error.*
 # @end expo-cli
 # mock login passwords
 mocks/hillcrest/credentials.csv
+
+# Android signing key (never commit)
+credentials.json
+credentials/
+*.keystore
+!android/app/debug.keystore
