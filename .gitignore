@@ -87,3 +87,5 @@ yarn-error.*
 .claude/settings.local.json
 
 # @end expo-cli
+# mock login passwords
+mocks/hillcrest/credentials.csv

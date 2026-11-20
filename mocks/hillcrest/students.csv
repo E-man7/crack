@@ -1,0 +1,73 @@
+adm_no,name,class,school_id,pickup_point,drop_off_point
+HC0001,Sharon Kariuki,7F,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0002,Allan Kiprotich,7F,e166e860-df33-4060-a50f-45152f2f13ba,Ngong Road Prestige,Ngong Road Prestige
+HC0003,Ruth Maina,7F,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0004,Stephen Maina,7F,e166e860-df33-4060-a50f-45152f2f13ba,Parklands 3rd Ave,Parklands 3rd Ave
+HC0005,Ruth Omondi,7F,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0006,Elvis Kariuki,7F,e166e860-df33-4060-a50f-45152f2f13ba,Karen Shopping Centre,Karen Shopping Centre
+HC0007,Faith Mugo,7F,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0008,Samuel Wafula,7F,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0009,Lucy Achola,7F,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0010,Ryan Otieno,7F,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0011,Halima Omondi,7F,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0012,Peter Achola,7F,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0013,Purity Wanjiku,8A,e166e860-df33-4060-a50f-45152f2f13ba,Ngong Road Prestige,Ngong Road Prestige
+HC0014,Brian Otieno,8A,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0015,Lucy Owino,8A,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0016,George Otieno,8A,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0017,Linet Cherono,8A,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0018,Eric Nyambura,8A,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0019,Ivy Chebet,8A,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0020,George Juma,8A,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0021,Halima Wambui,8A,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0022,Stephen Mwangi,8A,e166e860-df33-4060-a50f-45152f2f13ba,Lavington Mall,Lavington Mall
+HC0023,Purity Muthoni,8A,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0024,Stephen Barasa,8A,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0025,Purity Kariuki,9B,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0026,Emmanuel Cherono,9B,e166e860-df33-4060-a50f-45152f2f13ba,Parklands 3rd Ave,Parklands 3rd Ave
+HC0027,Mercy Atieno,9B,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0028,Ian Ndegwa,9B,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0029,Abigail Wambui,9B,e166e860-df33-4060-a50f-45152f2f13ba,Karen Shopping Centre,Karen Shopping Centre
+HC0030,Martin Nyambura,9B,e166e860-df33-4060-a50f-45152f2f13ba,Parklands 3rd Ave,Parklands 3rd Ave
+HC0031,Ruth Achola,9B,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0032,Hassan Barasa,9B,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0033,Joy Njoroge,9B,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0034,Kevin Wanjiku,9B,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0035,Michelle Mugo,9B,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0036,George Ochieng,9B,e166e860-df33-4060-a50f-45152f2f13ba,Parklands 3rd Ave,Parklands 3rd Ave
+HC0037,Diana Atieno,10A,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0038,Emmanuel Barasa,10A,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0039,Diana Ndegwa,10A,e166e860-df33-4060-a50f-45152f2f13ba,Karen Shopping Centre,Karen Shopping Centre
+HC0040,Samuel Owino,10A,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0041,Faith Mutua,10A,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0042,Stephen Achola,10A,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0043,Abigail Langat,10A,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0044,Peter Kamau,10A,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0045,Diana Nyambura,10A,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0046,Peter Koech,10A,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0047,Natalie Koech,10A,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0048,Felix Ndegwa,10A,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0049,Joy Nyambura,11C,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0050,Clinton Achola,11C,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0051,Stacy Owino,11C,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0052,Daniel Mutua,11C,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0053,Sharon Cherono,11C,e166e860-df33-4060-a50f-45152f2f13ba,Langata Road Galleria,Langata Road Galleria
+HC0054,Mark Njoroge,11C,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0055,Wanjiru Juma,11C,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0056,Collins Owino,11C,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0057,Tracy Kariuki,11C,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre
+HC0058,Ryan Odhiambo,11C,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0059,Linet Kamau,11C,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0060,Ian Muthoni,11C,e166e860-df33-4060-a50f-45152f2f13ba,Ngong Road Prestige,Ngong Road Prestige
+HC0061,Linet Odhiambo,12E,e166e860-df33-4060-a50f-45152f2f13ba,Westlands Stage,Westlands Stage
+HC0062,Peter Barasa,12E,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0063,Halima Chebet,12E,e166e860-df33-4060-a50f-45152f2f13ba,Kilimani Junction,Kilimani Junction
+HC0064,Kevin Cherono,12E,e166e860-df33-4060-a50f-45152f2f13ba,Kileleshwa Shell,Kileleshwa Shell
+HC0065,Winnie Koech,12E,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0066,Peter Cherono,12E,e166e860-df33-4060-a50f-45152f2f13ba,Parklands 3rd Ave,Parklands 3rd Ave
+HC0067,Sharon Otieno,12E,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0068,Tony Koech,12E,e166e860-df33-4060-a50f-45152f2f13ba,Riverside Drive,Riverside Drive
+HC0069,Natalie Otieno,12E,e166e860-df33-4060-a50f-45152f2f13ba,Yaya Centre,Yaya Centre
+HC0070,Victor Mutua,12E,e166e860-df33-4060-a50f-45152f2f13ba,Hurlingham Stage,Hurlingham Stage
+HC0071,Faith Njoroge,12E,e166e860-df33-4060-a50f-45152f2f13ba,Ngong Road Prestige,Ngong Road Prestige
+HC0072,Kevin Kiprotich,12E,e166e860-df33-4060-a50f-45152f2f13ba,South B Shopping Centre,South B Shopping Centre

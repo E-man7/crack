@@ -1,0 +1,15 @@
+tsc_number,name,class_teacher,subjects,max_lessons_per_day,school_id,school_role,email,phone
+TSC-HIL-003,Margaret Wanjiru Kamau,,{english},6,e166e860-df33-4060-a50f-45152f2f13ba,Principal,margaret.kamau@hillcrest.example.com,+254740472742
+TSC-HIL-004,Joseph Otieno Ouma,,"{math,science}",6,e166e860-df33-4060-a50f-45152f2f13ba,Deputy Principal (Academics),joseph.ouma@hillcrest.example.com,+254720184080
+TSC-HIL-005,Paul Kiprono Langat,,{PE},6,e166e860-df33-4060-a50f-45152f2f13ba,Transport & Games Master,paul.langat@hillcrest.example.com,+254710294788
+TSC-HIL-006,Agnes Achieng Owino,8A,"{math,Robotics}",6,e166e860-df33-4060-a50f-45152f2f13ba,HOD Mathematics,agnes.owino@hillcrest.example.com,+254713357244
+TSC-HIL-007,Daniel Mutua Musyoka,9B,"{science,Environmental}",6,e166e860-df33-4060-a50f-45152f2f13ba,HOD Sciences,daniel.musyoka@hillcrest.example.com,+254775351953
+TSC-HIL-008,Rose Nyambura Gitau,10A,"{english,history}",6,e166e860-df33-4060-a50f-45152f2f13ba,HOD Languages,rose.gitau@hillcrest.example.com,+254714152202
+TSC-HIL-009,Hassan Juma Ali,11C,"{Kiswahili,CRE}",6,e166e860-df33-4060-a50f-45152f2f13ba,HOD Humanities,hassan.ali@hillcrest.example.com,+254749105882
+TSC-HIL-010,Lilian Chebet Koech,,"{homescience,art}",6,e166e860-df33-4060-a50f-45152f2f13ba,HOD Technical & Creative Arts,lilian.koech@hillcrest.example.com,+254790316183
+TSC-HIL-011,Samuel Kariuki Ndegwa,,"{math,science}",6,e166e860-df33-4060-a50f-45152f2f13ba,Subject Teacher,samuel.ndegwa@hillcrest.example.com,+254710107308
+TSC-HIL-012,Grace Wambui Maina,,"{english,Kiswahili}",6,e166e860-df33-4060-a50f-45152f2f13ba,Subject Teacher,grace.maina@hillcrest.example.com,+254749274757
+TSC-HIL-013,Kevin Omondi Odhiambo,,"{Robotics,science}",6,e166e860-df33-4060-a50f-45152f2f13ba,Subject Teacher / ICT Lead,kevin.odhiambo@hillcrest.example.com,+254759306406
+TSC-HIL-014,Esther Muthoni Mugo,,"{history,CRE}",6,e166e860-df33-4060-a50f-45152f2f13ba,Guidance & Counselling,esther.mugo@hillcrest.example.com,+254766190647
+TSC-HIL-015,Brian Wafula Barasa,,"{PE,Environmental}",6,e166e860-df33-4060-a50f-45152f2f13ba,Subject Teacher,brian.barasa@hillcrest.example.com,+254765616470
+TSC-HIL-016,Faith Cherono Ruto,,"{art,homescience}",6,e166e860-df33-4060-a50f-45152f2f13ba,Subject Teacher,faith.ruto@hillcrest.example.com,+254722453587

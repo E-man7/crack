@@ -253,21 +253,41 @@ const Profile = ({ navigation }) => {
     }
   };
 
+  // students.profile_image is what every student/parent screen shows.
+  const saveProfileImage = async (url) => {
+    const { data, error } = await supabase
+      .from('students')
+      .update({ profile_image: url })
+      .eq('adm_no', student.adm_no)
+      .select('adm_no');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You are not allowed to change this profile picture.');
+    setStudent(s => ({ ...s, profile_image: url }));
+    setAvatarSheet(false);
+  };
+
   const chooseAvatar = async (uri) => {
     if (savingAvatar) return;
     setSavingAvatar(true);
     try {
-      const result = await profileUpload.selectAvatar(student.adm_no, uri, 'student');
-      if (!result.success) throw new Error(result.error);
-      const { error } = await supabase
-        .from('students')
-        .update({ profile_image: result.publicUrl })
-        .eq('adm_no', student.adm_no);
-      if (error) throw error;
-      setStudent(s => ({ ...s, profile_image: result.publicUrl }));
-      setAvatarSheet(false);
+      await saveProfileImage(uri);
     } catch (error) {
       notify('Error', `Couldn't update your avatar: ${error?.message || 'unknown error'}`);
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
+  const uploadPhoto = async (source) => {
+    if (savingAvatar) return;
+    setSavingAvatar(true);
+    try {
+      const result = await profileUpload.uploadWithBlob(student.adm_no, source);
+      if (result.canceled) return;
+      if (!result.success) throw new Error(result.error);
+      await saveProfileImage(result.publicUrl);
+    } catch (error) {
+      notify('Error', `Couldn't upload your photo: ${error?.message || 'unknown error'}`);
     } finally {
       setSavingAvatar(false);
     }
@@ -574,7 +594,7 @@ const Profile = ({ navigation }) => {
             <Pressable
               onPress={openAvatarSheet}
               accessibilityRole="button"
-              accessibilityLabel="Change avatar"
+              accessibilityLabel="Change profile picture"
               style={styles.avatarWrap}
             >
               {student.profile_image ? (
@@ -715,13 +735,37 @@ const Profile = ({ navigation }) => {
       </ScrollView>
 
       {/* Avatar sheet */}
-      {sheet(avatarSheet, () => setAvatarSheet(false), 'Choose an avatar', (
-        loadingAvatars ? (
-          <ActivityIndicator style={{ marginVertical: 24 }} color={c.accent} />
-        ) : avatars.length === 0 ? (
-          <Text style={styles.muted}>No avatars available right now.</Text>
-        ) : (
-          <>
+      {sheet(avatarSheet, () => setAvatarSheet(false), 'Profile picture', (
+        <>
+          <View style={styles.photoActions}>
+            <Pressable
+              onPress={() => uploadPhoto('gallery')}
+              disabled={savingAvatar}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.primaryButton, styles.photoAction, (pressed || savingAvatar) && { opacity: 0.7 }]}
+            >
+              <Icon name="image-multiple" size={20} color="#FFFFFF" />
+              <Text style={styles.primaryButtonText}>Choose from gallery</Text>
+            </Pressable>
+            {Platform.OS !== 'web' ? (
+              <Pressable
+                onPress={() => uploadPhoto('camera')}
+                disabled={savingAvatar}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.secondaryButton, styles.photoAction, (pressed || savingAvatar) && { opacity: 0.7 }]}
+              >
+                <Icon name="camera" size={20} color={c.accent} />
+                <Text style={styles.secondaryButtonText}>Take a photo</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {savingAvatar ? <ActivityIndicator color={c.accent} /> : null}
+          <Text style={styles.muted}>Or pick an avatar</Text>
+          {loadingAvatars ? (
+            <ActivityIndicator style={{ marginVertical: 24 }} color={c.accent} />
+          ) : avatars.length === 0 ? (
+            <Text style={styles.muted}>No avatars available right now.</Text>
+          ) : (
             <FlatList
               data={avatars}
               horizontal
@@ -743,9 +787,8 @@ const Profile = ({ navigation }) => {
                 </Pressable>
               )}
             />
-            {savingAvatar ? <ActivityIndicator color={c.accent} /> : null}
-          </>
-        )
+          )}
+        </>
       ))}
 
       {/* Contact sheet */}
@@ -1081,6 +1124,18 @@ const getStyles = (c) => StyleSheet.create({
     alignItems: 'center',
   },
   primaryButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  secondaryButton: {
+    minHeight: 48,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: c.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  secondaryButtonText: { color: c.accent, fontSize: 16, fontWeight: '700' },
+  photoActions: { gap: 10 },
+  photoAction: { flexDirection: 'row', gap: 8 },
 });
 
 export default Profile;

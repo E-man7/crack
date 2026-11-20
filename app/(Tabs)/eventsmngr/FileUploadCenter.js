@@ -7,6 +7,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import Screen from '../../../components/layout/Screen';
+import { getMySchoolId } from '../../../utils/schoolFilter';
 
 const FileUploadCenter = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -36,7 +37,7 @@ const FileUploadCenter = ({ navigation }) => {
         return;
       }
       // Get user's school_id
-      const school_id = user.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
       // Join file_uploads with file_upload_processing for status
       const { data, error } = await supabase
         .from('file_uploads')
@@ -155,7 +156,7 @@ const FileUploadCenter = ({ navigation }) => {
         return;
       }
       // Get user's school_id
-      const school_id = user.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
       // Ensure fileUri is not null or undefined
       const fileUri = selectedFile.uri || selectedFile.fileCopyUri;
       if (!fileUri) {

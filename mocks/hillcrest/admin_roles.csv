@@ -1,0 +1,4 @@
+school_id,name,teacher_tsc_number,role,permissions
+e166e860-df33-4060-a50f-45152f2f13ba,Margaret Wanjiru Kamau,TSC-HIL-003,School Director,"[""all""]"
+e166e860-df33-4060-a50f-45152f2f13ba,Joseph Otieno Ouma,TSC-HIL-004,Academic Dean,"[""academics"", ""timetable"", ""exams"", ""reports""]"
+e166e860-df33-4060-a50f-45152f2f13ba,Paul Kiprono Langat,TSC-HIL-005,Transport Manager,"[""transport"", ""routes"", ""buses"", ""drivers""]"

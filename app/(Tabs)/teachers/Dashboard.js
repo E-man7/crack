@@ -826,6 +826,7 @@ const ProfileScreen = () => {
     try {
       setUploading(true);
       const result = await profileUpload.pickProfileFile(tscNumber, userType);
+      if (result.canceled) return;
       if (result.success) {
         await updateAvatar(result.publicUrl);
         setShowImagePickerModal(false);
@@ -844,6 +845,7 @@ const ProfileScreen = () => {
     try {
       setUploading(true);
       const result = await profileUpload.takeProfilePhoto(tscNumber, userType);
+      if (result.canceled) return;
       if (result.success) {
         await updateAvatar(result.publicUrl);
         setShowImagePickerModal(false);

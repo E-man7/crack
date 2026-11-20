@@ -8,14 +8,18 @@
 import supabase from '../app/supabase';
 import { toLocalDateStr, dayStr, termForDate } from './classroom';
 
-/** Active calendar terms for a school, newest first. */
-export async function fetchSchoolTerms(schoolId) {
+/**
+ * Calendar terms for a school, newest first. Only `active` terms by default;
+ * pass { includeArchived: true } for history screens (past years are usually
+ * archived). Drafts are never returned.
+ */
+export async function fetchSchoolTerms(schoolId, { includeArchived = false } = {}) {
   if (!schoolId) return [];
   const { data, error } = await supabase
     .from('school_calendar')
-    .select('id, term_name, academic_year, opening_date, closing_date')
+    .select('id, term_name, academic_year, opening_date, closing_date, status')
     .eq('school_id', schoolId)
-    .eq('status', 'active')
+    .in('status', includeArchived ? ['active', 'archived'] : ['active'])
     .order('opening_date', { ascending: false });
   if (error) throw error;
   return data || [];
@@ -65,16 +69,18 @@ export async function fetchTermAttendance(admNo, term, now = new Date()) {
 }
 
 /**
- * Fallback for schools without a calendar: count rows tagged with the term
- * name. This can mix academic years, so callers should prefer calendar terms.
+ * Fallback for terms not in the school calendar: count rows tagged with the
+ * term name, limited to `year` (by attendance date) when given so the same
+ * term name from different years isn't mixed.
  */
-export async function fetchAttendanceByTermName(admNo, termName) {
+export async function fetchAttendanceByTermName(admNo, termName, year = null) {
   const count = (attendedOnly) => {
     let q = supabase
       .from('attendance')
       .select('id', { count: 'exact', head: true })
       .eq('adm_no', admNo)
       .ilike('term', termName);
+    if (year) q = q.gte('date', `${year}-01-01`).lte('date', `${year}-12-31`);
     if (attendedOnly) q = q.eq('attendance', 1);
     return q;
   };

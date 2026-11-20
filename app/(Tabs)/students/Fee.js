@@ -1,8 +1,12 @@
-// Student fees: balance across all fee records, how to pay, payment history
-// and the school's fee policy.
+// Student fees: balance across all fee records, arrears brought forward from
+// earlier terms/years, how to pay, payment history and the school's fee policy.
 //
-// A student can have several `fees` rows (the teacher's class view sums them),
-// so totals here are summed too. Payment history comes from each row's
+// A student can have several `fees` rows, one per term (term, academic_year,
+// school_calendar_id — migration 20261120000003). Totals are summed across
+// rows. Rows for terms before the current one are "arrears"; the current term
+// comes from the school calendar, else it is the newest fee row. Older rows
+// without term columns fall back to the label in previous_statements[0].term
+// and the year they were created. Payment history comes from each row's
 // `previous_statements` jsonb, parsed defensively because its shape is not
 // fixed by the schema.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,6 +27,7 @@ import * as Clipboard from 'expo-clipboard';
 import supabase from '../../supabase';
 import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext';
+import { fetchSchoolTerms, pickCurrentTerm } from '../../../utils/studentTerms';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -132,6 +137,61 @@ function parseContacts(text) {
   return { emails, phones };
 }
 
+// --- Fee periods (term + year of a fee row) ----------------------------------
+
+const FEE_COLUMNS = 'id, created_at, total_fees, paid_fees, previous_statements';
+const FEE_TERM_COLUMNS = `${FEE_COLUMNS}, term, academic_year, school_calendar_id`;
+
+const normTerm = (s) => String(s || '').trim().toLowerCase();
+const tidyTerm = (s) => {
+  const t = String(s || '').trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+};
+/** "Term 2" -> 2 (0 when there is no number). */
+const termNumber = (name) => {
+  const m = /(?:^|\D)(\d{1,2})(?!\d)/.exec(String(name || ''));
+  return m ? Number(m[1]) : 0;
+};
+/** "2025/2026" -> 2025. */
+const yearStart = (year) => {
+  const m = /\d{4}/.exec(String(year || ''));
+  return m ? Number(m[0]) : 0;
+};
+const legacyTerm = (raw) => {
+  let v = raw;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch { return ''; }
+  }
+  return Array.isArray(v) && v[0] && typeof v[0] === 'object' ? String(v[0].term || '') : '';
+};
+const periodRank = (year, term) => yearStart(year) * 100 + termNumber(term);
+// Calendar terms rank by the year they open ("Term 1 2025/2026" opening Jan 2026 is 2026).
+const calendarRank = (cal) => periodRank(String(cal.opening_date || cal.academic_year || '').slice(0, 4), cal.term_name);
+
+/** Term/year/label for a fee row. */
+function feePeriod(row, calendarById) {
+  const cal = row.school_calendar_id ? calendarById.get(row.school_calendar_id) : null;
+  const term = tidyTerm(row.term || cal?.term_name || legacyTerm(row.previous_statements));
+  const created = row.created_at ? new Date(row.created_at) : null;
+  const year = String(
+    row.academic_year || cal?.academic_year || (created && !isNaN(created) ? created.getFullYear() : ''),
+  );
+  const total = Number(row.total_fees) || 0;
+  const paid = Number(row.paid_fees) || 0;
+  return {
+    row,
+    term,
+    year,
+    label: [term || 'Fees', year].filter(Boolean).join(' '),
+    rank: cal ? calendarRank(cal) : periodRank(year, term),
+    createdMs: created && !isNaN(created) ? created.getTime() : 0,
+    calendarId: cal?.id || null,
+    total,
+    paid,
+    due: total - paid,
+  };
+}
+
 const settle = (promise) =>
   promise.then(value => ({ value }), error => {
     console.error('Fee section failed:', error?.message || error);
@@ -154,6 +214,7 @@ const Fee = () => {
   const [fees, setFees] = useState({});      // { value: rows[] } | { error }
   const [school, setSchool] = useState({});  // { value } | { error }
   const [options, setOptions] = useState({}); // { value: [] } | { error }
+  const [terms, setTerms] = useState([]);    // school calendar terms (optional)
 
   const [expanded, setExpanded] = useState({ history: false, policy: false });
   const [openOption, setOpenOption] = useState(null);
@@ -175,15 +236,21 @@ const Fee = () => {
       if (studentError) throw studentError;
       const schoolId = studentData.school_id;
 
-      const [feesRes, schoolRes, optionsRes] = await Promise.all([
-        settle(
-          supabase
-            .from('fees')
-            .select('id, created_at, total_fees, paid_fees, previous_statements')
-            .eq('adm_no', admNo)
-            .order('created_at', { ascending: true })
-            .then(({ data, error }) => { if (error) throw error; return data || []; }),
-        ),
+      const loadFees = async () => {
+        const query = (columns) => supabase
+          .from('fees')
+          .select(columns)
+          .eq('adm_no', admNo)
+          .order('created_at', { ascending: true });
+        let { data, error } = await query(FEE_TERM_COLUMNS);
+        // Term columns not migrated yet: load without them.
+        if (error?.code === '42703') ({ data, error } = await query(FEE_COLUMNS));
+        if (error) throw error;
+        return data || [];
+      };
+
+      const [feesRes, schoolRes, optionsRes, termsRes] = await Promise.all([
+        settle(loadFees()),
         settle(
           schoolId
             ? supabase.from('schools').select('school_name, fee_policy, contact_info').eq('id', schoolId).maybeSingle()
@@ -191,6 +258,7 @@ const Fee = () => {
             : Promise.resolve(null),
         ),
         settle(schoolId ? loadPaymentOptions(schoolId) : Promise.resolve({ banks: [], mobile: [] })),
+        settle(fetchSchoolTerms(schoolId, { includeArchived: true })),
       ]);
       if (requestId !== requestRef.current) return;
 
@@ -198,6 +266,7 @@ const Fee = () => {
       setFees(feesRes);
       setSchool(schoolRes);
       setOptions(optionsRes);
+      setTerms(termsRes.value || []);
       setFatalError(null);
     } catch (error) {
       if (requestId !== requestRef.current) return;
@@ -286,6 +355,25 @@ const Fee = () => {
   const balance = totalFees - paidFees;
   const paidRatio = totalFees > 0 ? Math.min(1, Math.max(0, paidFees / totalFees)) : (feeRows.length ? 1 : 0);
 
+  // Split rows into earlier terms (arrears) and the current/upcoming term.
+  // (Plain computation: this runs after the early returns above, so no hooks.)
+  const calendarById = new Map(terms.map(t => [t.id, t]));
+  const periodList = feeRows
+    .map(r => feePeriod(r, calendarById))
+    .sort((a, b) => a.rank - b.rank || a.createdMs - b.createdMs);
+  const currentTerm = pickCurrentTerm(terms.filter(t => t.status === 'active'));
+  const newestPeriod = periodList[periodList.length - 1];
+  const currentRank = currentTerm ? calendarRank(currentTerm) : newestPeriod?.rank ?? 0;
+  const currentLabel = currentTerm
+    ? [currentTerm.term_name, currentTerm.academic_year].filter(Boolean).join(' ')
+    : newestPeriod?.label || '';
+  // Rows with no year/term at all (rank 0) can't be placed, so they count as current.
+  const periods = periodList.map(p => ({ ...p, past: p.rank > 0 && p.rank < currentRank }));
+  const pastDue = periods.filter(p => p.past).reduce((sum, p) => sum + p.due, 0);
+  const arrears = Math.max(0, pastDue);
+  const currentDue = balance - pastDue;
+  const currentBilled = periods.some(p => !p.past);
+
   const statements = feeRows
     .flatMap(r => parseStatements(r.previous_statements, r.id))
     .sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
@@ -342,20 +430,46 @@ const Fee = () => {
                   : 'All fees paid'}
             </Text>
           </View>
-          {feeRows.length > 1 ? (
+          {arrears > 0 ? (
+            <View style={styles.arrearsBox} accessibilityRole="summary">
+              <View style={styles.arrearsHeader}>
+                <Icon name="calendar-alert" size={20} color={c.danger} />
+                <Text style={styles.arrearsTitle}>Arrears from previous terms</Text>
+                <Text style={styles.arrearsAmount}>{formatKsh(arrears)}</Text>
+              </View>
+              <Text style={styles.arrearsText}>
+                {`Brought forward from ${periods.filter(p => p.past && p.due > 0).map(p => p.label).join(', ')}.`}
+                {!currentLabel
+                  ? ''
+                  : !currentBilled
+                    ? ` No ${currentLabel} fees billed yet.`
+                    : ` ${currentLabel}: ${currentDue > 0 ? `${formatKsh(currentDue)} due` : currentDue < 0 ? `${formatKsh(-currentDue)} credit` : 'paid'}.`}
+              </Text>
+            </View>
+          ) : null}
+          {periods.length > 1 ? (
             <View style={styles.breakdown}>
-              {feeRows.map((r, i) => {
-                const t = Number(r.total_fees) || 0;
-                const p = Number(r.paid_fees) || 0;
+              <Text style={styles.breakdownHeading}>Statement by term</Text>
+              {[...periods].reverse().map((p, i, list) => {
+                const showYear = p.year && (i === 0 || list[i - 1].year !== p.year);
                 return (
-                  <View key={r.id ?? i} style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabel} numberOfLines={1}>
-                      Fee record {i + 1}
-                      {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
-                    </Text>
-                    <Text style={[styles.breakdownValue, { color: t - p > 0 ? c.danger : c.good }]}>
-                      {t - p > 0 ? `${formatKsh(t - p)} due` : 'Paid'}
-                    </Text>
+                  <View key={`${p.row.id ?? i}-${i}`}>
+                    {showYear ? <Text style={styles.breakdownYear}>{p.year}</Text> : null}
+                    <View style={styles.breakdownRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.breakdownTerm} numberOfLines={1}>
+                          {p.term || 'Fees'}
+                          {p.past && p.due > 0 ? <Text style={styles.arrearsTag}>  ARREARS</Text> : null}
+                          {!p.past && p.rank === currentRank ? <Text style={styles.currentTag}>  CURRENT</Text> : null}
+                        </Text>
+                        <Text style={styles.breakdownLabel} numberOfLines={1}>
+                          {`${formatKsh(p.total)} billed · ${formatKsh(p.paid)} paid`}
+                        </Text>
+                      </View>
+                      <Text style={[styles.breakdownValue, { color: p.due > 0 ? c.danger : c.good }]}>
+                        {p.due > 0 ? `${formatKsh(p.due)} due` : p.due < 0 ? `${formatKsh(-p.due)} credit` : 'Paid'}
+                      </Text>
+                    </View>
                   </View>
                 );
               })}
@@ -697,6 +811,23 @@ const getStyles = (c) => StyleSheet.create({
   breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   breakdownLabel: { flex: 1, fontSize: 14, color: c.muted },
   breakdownValue: { fontSize: 14, fontWeight: '700' },
+  breakdownHeading: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 4 },
+  breakdownYear: { fontSize: 13, fontWeight: '800', color: c.muted, marginTop: 10, letterSpacing: 0.5 },
+  breakdownTerm: { fontSize: 15, fontWeight: '700', color: c.text },
+  arrearsTag: { fontSize: 11, fontWeight: '800', color: c.danger },
+  currentTag: { fontSize: 11, fontWeight: '800', color: c.accent },
+  arrearsBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: c.danger,
+    gap: 6,
+  },
+  arrearsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  arrearsTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: c.danger },
+  arrearsAmount: { fontSize: 15, fontWeight: '800', color: c.danger },
+  arrearsText: { fontSize: 14, color: c.text, lineHeight: 20 },
 
   emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   option: { marginBottom: 10 },

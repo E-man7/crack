@@ -2,11 +2,12 @@
 // report export.
 //
 // Terms come from the student's own school calendar (school_calendar,
-// filtered by school_id). Report rows only carry a term *name* (`period`), so
-// each report is matched to the calendar term with that name whose opening
-// date is the latest one on or before the report's creation date. That keeps
-// "Term 1 2025" and "Term 1 2026" apart. Schools without a calendar fall back
-// to the distinct `period` values found in the reports.
+// active + archived, filtered by school_id). Report rows only carry a term
+// *name* (`period`), so each report is matched to the calendar term with that
+// name that had opened by the report's date and closed no more than
+// GRACE_DAYS before it. Reports the calendar doesn't cover (earlier years, or
+// schools with no calendar) are grouped as "<period> <year of the report>",
+// so "Term 1 2025" and "Term 1 2026" stay apart and older years stay visible.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -33,7 +34,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
-import { toLocalDateStr, dayStr } from '../../../utils/classroom';
+import { toLocalDateStr, dayStr, parseLocalDate } from '../../../utils/classroom';
 import {
   fetchSchoolTerms,
   pickCurrentTerm,
@@ -66,51 +67,92 @@ const formatTrend = (trend) => {
   return `${arrow} ${Math.abs(trend)}%`;
 };
 
-// Order free-text periods ("Term 1", "Term 2", …) numerically where possible.
-const orderPeriods = (periods) =>
-  [...new Set(periods)].sort((a, b) => {
-    const numA = parseInt(String(a).replace(/\D/g, ''), 10);
-    const numB = parseInt(String(b).replace(/\D/g, ''), 10);
-    if (!isNaN(numA) && !isNaN(numB) && numA !== numB) return numA - numB;
-    return String(a).localeCompare(String(b));
-  });
+// Marks are often entered in the holiday after a term closes.
+const GRACE_DAYS = 60;
+const YEAR_RE = /\b(?:19|20)\d{2}\b/;
+
+// Report timestamps are UTC; use the device's local calendar day.
+const localDay = (ts) => {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? dayStr(ts) : toLocalDateStr(d);
+};
+const addDays = (day, n) => {
+  const d = parseLocalDate(day);
+  d.setDate(d.getDate() + n);
+  return toLocalDateStr(d);
+};
+// First small number in a term name ("Term 2 2025" -> 2), for ordering terms within a year.
+const termNumber = (name) => {
+  const m = /(?:^|\D)(\d{1,2})(?!\d)/.exec(String(name || ''));
+  return m ? Number(m[1]) : 99;
+};
+const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const compareTerms = (a, b) => {
+  // Two non-calendar terms of the same year: order by term number (seeded or
+  // bulk-entered reports often share a date).
+  if (!a.calendar && !b.calendar && a.year === b.year) {
+    return termNumber(a.termName) - termNumber(b.termName) || a.sortDay.localeCompare(b.sortDay);
+  }
+  return a.sortDay.localeCompare(b.sortDay) || termNumber(a.termName) - termNumber(b.termName);
+};
 
 /**
- * Build the list of selectable terms (oldest first) and a function that maps
- * a report row to one of them.
+ * Build the selectable terms (oldest first) and the term key of every report.
+ * @returns {{ termsAsc: object[], keyOf: (report) => string | null }}
  */
 function buildTerms(calendarTerms, reports) {
   const today = toLocalDateStr(new Date());
-  const started = calendarTerms
-    .filter(t => dayStr(t.opening_date) <= today)
-    .sort((a, b) => dayStr(a.opening_date).localeCompare(dayStr(b.opening_date)))
+  const calendar = calendarTerms
+    .filter(t => dayStr(t.opening_date) && dayStr(t.opening_date) <= today)
     .map(t => ({
       key: t.id,
       label: termLabel(t),
       termName: t.term_name,
       calendar: t,
-    }));
+      sortDay: dayStr(t.opening_date),
+      year: dayStr(t.opening_date).slice(0, 4),
+    }))
+    .sort(compareTerms);
 
-  if (started.length) {
-    const assign = (report) => {
-      const candidates = started.filter(t => norm(t.termName) === norm(report.period));
-      if (!candidates.length) return null;
-      const created = dayStr(report.created_at);
-      const before = candidates.filter(t => dayStr(t.calendar.opening_date) <= created);
-      return (before.length ? before[before.length - 1] : candidates[0]).key;
-    };
-    return { termsAsc: started, assign };
-  }
+  const calendarByLabel = new Map(calendar.map(t => [norm(t.label), t]));
+  const extra = new Map(); // normalised label -> non-calendar term
+  const keys = new Map(); // report id -> term key
 
-  // De-duplicate case/spacing variants ("Term 1" vs "term 1 "), keeping the first spelling.
-  const byName = new Map();
-  reports.forEach(r => {
-    const p = String(r.period || '').trim();
-    if (p && !byName.has(norm(p))) byName.set(norm(p), p);
+  reports.forEach(report => {
+    const period = String(report.period || '').trim();
+    if (!period) return;
+    const created = localDay(report.created_at);
+
+    // Latest calendar term with this name that covers the report date.
+    const fits = calendar.filter(t =>
+      norm(t.termName) === norm(period)
+      && t.sortDay <= created
+      && created <= addDays(dayStr(t.calendar.closing_date) || t.sortDay, GRACE_DAYS));
+    if (fits.length) {
+      keys.set(report.id, fits[fits.length - 1].key);
+      return;
+    }
+
+    const year = (YEAR_RE.exec(period) || [created.slice(0, 4)])[0];
+    const label = capitalise(YEAR_RE.test(period) ? period : `${period} ${year}`);
+    const k = norm(label);
+    // e.g. "term 1" entered just before "Term 1 2025" opened belongs to it.
+    if (calendarByLabel.has(k)) {
+      keys.set(report.id, calendarByLabel.get(k).key);
+      return;
+    }
+    const existing = extra.get(k);
+    if (!existing) {
+      extra.set(k, { key: `period:${k}`, label, termName: period, calendar: null, sortDay: created, year });
+    } else if (created < existing.sortDay) {
+      existing.sortDay = created;
+    }
+    keys.set(report.id, `period:${k}`);
   });
-  const periods = orderPeriods([...byName.values()]);
-  const termsAsc = periods.map(p => ({ key: `period:${norm(p)}`, label: p, termName: p, calendar: null }));
-  return { termsAsc, assign: (report) => `period:${norm(report.period)}` };
+
+  const termsAsc = [...calendar, ...extra.values()].sort(compareTerms);
+  return { termsAsc, keyOf: (report) => keys.get(report.id) || null };
 }
 
 const ProgressScreen = () => {
@@ -163,7 +205,7 @@ const ProgressScreen = () => {
       if (studentError) throw studentError;
 
       const [terms, reportsRes] = await Promise.all([
-        fetchSchoolTerms(studentData.school_id),
+        fetchSchoolTerms(studentData.school_id, { includeArchived: true }),
         supabase
           .from('reports')
           .select('id, report_type, score, period, created_at')
@@ -191,13 +233,13 @@ const ProgressScreen = () => {
   // --- Derived term data --------------------------------------------------
 
   const { termsAsc, byTerm } = useMemo(() => {
-    const { termsAsc: list, assign } = buildTerms(calendarTerms, allReports);
+    const { termsAsc: list, keyOf } = buildTerms(calendarTerms, allReports);
     // term key -> Map(subject -> latest report in that term)
     const map = new Map();
     allReports.forEach(r => {
       const score = Number(r.score);
       if (typeof r.report_type !== 'string' || !Number.isFinite(score)) return;
-      const key = assign(r);
+      const key = keyOf(r);
       if (!key) return;
       if (!map.has(key)) map.set(key, new Map());
       // reports are ordered oldest first, so later rows overwrite earlier ones
@@ -218,7 +260,7 @@ const ProgressScreen = () => {
     const keys = termsAsc.map(t => t.key);
     setSelectedTermKey(prev => {
       if (prev && keys.includes(prev)) return prev;
-      const current = pickCurrentTerm(calendarTerms);
+      const current = pickCurrentTerm(calendarTerms.filter(t => t.status === 'active'));
       return current && keys.includes(current.id) ? current.id : keys[keys.length - 1];
     });
     setDownloadTermKey(prev => (prev && keys.includes(prev) ? prev : null));
@@ -275,7 +317,7 @@ const ProgressScreen = () => {
     if (!admNo || !term) return null;
     return term.calendar
       ? fetchTermAttendance(admNo, term.calendar)
-      : fetchAttendanceByTermName(admNo, term.termName);
+      : fetchAttendanceByTermName(admNo, term.termName, term.year);
   }, [admNo]);
 
   const loadAttendance = useCallback(async () => {

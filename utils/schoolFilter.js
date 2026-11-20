@@ -1,5 +1,16 @@
 import supabase from '../app/supabase';
 
+// The signed-in user's school, resolved by the database the same way RLS does
+// (teacher via tsc_number, parent/student via adm_no). Falls back to sign-up
+// metadata only if the RPC is unavailable. Returns null when there is none.
+export const getMySchoolId = async () => {
+  const { data, error } = await supabase.rpc('current_school_id');
+  if (!error && data) return data;
+  if (error) console.warn('current_school_id failed:', error.message);
+  const { data: { user } } = await supabase.auth.getUser();
+  return user?.user_metadata?.school_id || null;
+};
+
 export const getCurrentUserSchoolId = async ({ adm_no, tsc_number } = {}) => {
   if (!adm_no && !tsc_number) {
     const { data: { user } } = await supabase.auth.getUser();

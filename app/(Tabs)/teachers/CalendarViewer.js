@@ -5,6 +5,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
+import { getMySchoolId } from '../../../utils/schoolFilter';
 
 const CalendarViewer = () => {
   const navigation = useNavigation();
@@ -58,30 +59,8 @@ const CalendarViewer = () => {
       setLoading(true);
       setConnectionError(null);
 
-      // 1. Get current user
-      const { data: { user } } = await supabase.auth.getUser();
-      let school_id = null;
-
-      // 2. Determine user type and fetch school_id
-      if (user?.user_metadata?.tsc_number) {
-        // Teacher
-        const { data: teacher, error } = await supabase
-          .from('teachers')
-          .select('school_id')
-          .eq('tsc_number', user.user_metadata.tsc_number)
-          .maybeSingle();
-        if (error || !teacher) throw new Error('Could not fetch teacher school_id');
-        school_id = teacher.school_id;
-      } else if (user?.user_metadata?.adm_no) {
-        // Student
-        const { data: student, error } = await supabase
-          .from('students')
-          .select('school_id')
-          .eq('adm_no', user.user_metadata.adm_no)
-          .maybeSingle();
-        if (error || !student) throw new Error('Could not fetch student school_id');
-        school_id = student.school_id;
-      }
+      // 1. Resolve the signed-in user's school (teacher or parent/student)
+      const school_id = await getMySchoolId();
 
       if (!school_id) {
         setConnectionError('Your school ID is missing. Please log in again.');
@@ -122,8 +101,7 @@ const CalendarViewer = () => {
   const fetchEvents = async (calendarId) => {
     try {
       // Use event_start_date for ordering and display
-      const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
 
       if (!school_id) {
         setEvents([]);
@@ -148,8 +126,7 @@ const CalendarViewer = () => {
   const fetchExams = async (calendarId) => {
     try {
       // Use exam_events table and correct columns
-      const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
 
       if (!school_id) {
         setExams([]);

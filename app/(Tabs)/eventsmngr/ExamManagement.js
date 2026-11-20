@@ -6,6 +6,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import Screen from '../../../components/layout/Screen';
+import { getMySchoolId } from '../../../utils/schoolFilter';
 
 const ExamManagement = ({ navigation }) => {
   const { isDarkMode } = useTheme();
@@ -67,31 +68,7 @@ const ExamManagement = ({ navigation }) => {
         return;
       }
 
-      // Try to get teacher's school_id from teachers table using tsc_number or uuid_id
-      let teacher;
-      const tscNumber = user.user_metadata?.tsc_number;
-      if (tscNumber) {
-        const { data, error } = await supabase
-          .from('teachers')
-          .select('school_id')
-          .eq('tsc_number', tscNumber)
-          .maybeSingle();
-        if (!error && data) {
-          teacher = data;
-        }
-      }
-      if (!teacher) {
-        const { data, error } = await supabase
-          .from('teachers')
-          .select('school_id')
-          .eq('uuid_id', user.id)
-          .maybeSingle();
-        if (!error && data) {
-          teacher = data;
-        }
-      }
-
-      const school_id = teacher?.school_id || user.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
       if (!school_id) {
         Alert.alert('Error', 'School ID is missing from your profile. Please contact admin.');
         setCalendars([]);
@@ -121,8 +98,12 @@ const ExamManagement = ({ navigation }) => {
   const loadExamEvents = async () => {
     try {
       // Get current user's school_id
-      const { data: { user } } = await supabase.auth.getUser();
-      const school_id = user?.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
+      if (!school_id) {
+        Alert.alert('Error', 'School ID is missing from your profile. Please contact admin.');
+        setExamEvents([]);
+        return;
+      }
       const { data, error } = await supabase
         .from('exam_events')
         .select(`
@@ -189,7 +170,11 @@ const ExamManagement = ({ navigation }) => {
       }
       // Get teacher's TSC number using robust TSC/UUID fallback logic
       const tscNumber = user.user_metadata?.tsc_number;
-      const school_id = user.user_metadata?.school_id;
+      const school_id = await getMySchoolId();
+      if (!school_id) {
+        Alert.alert('Error', 'School ID is missing from your profile. Please contact admin.');
+        return;
+      }
       let teacherData;
 
       if (tscNumber) {
