@@ -27,7 +27,9 @@ import {
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 import supabase from '../../supabase';
+import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
 import LocationPicker from '../Transport/LocationPicker';
@@ -260,15 +262,23 @@ const TripMonitorScreen = ({ navigation }) => {
   const styles = useMemo(() => getStyles(c), [c]);
   const isFocused = useIsFocused();
 
-  const [overview, setOverview] = useState(null);
-  const [live, setLive] = useState(null);
-  const [trips, setTrips] = useState([]);
-  const [alerts, setAlerts] = useState([]);
-  const [stops, setStops] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Last good load is saved on the phone (see app/queryClient.js) and shown
+  // when offline; "Updated X ago" tells the user how old it is.
+  const { session } = useUser();
+  const queryClient = useQueryClient();
+  const snapshotKey = useMemo(() => ['student-trip-snapshot', session?.user?.id], [session?.user?.id]);
+  const sessionAdmNo = session?.user?.user_metadata?.adm_no || null;
+  const [snapshot] = useState(() => queryClient.getQueryData(snapshotKey) ?? null);
+
+  const [overview, setOverview] = useState(snapshot?.overview ?? null);
+  const [live, setLive] = useState(snapshot?.live ?? null);
+  const [trips, setTrips] = useState(snapshot?.trips ?? []);
+  const [alerts, setAlerts] = useState(snapshot?.alerts ?? []);
+  const [stops, setStops] = useState(snapshot?.stops ?? []);
+  const [loading, setLoading] = useState(!snapshot);
   const [fatalError, setFatalError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(snapshot?.at ? new Date(snapshot.at) : null);
   const [, setTick] = useState(0);
   const requestRef = useRef(0);
 
@@ -289,9 +299,7 @@ const TripMonitorScreen = ({ navigation }) => {
   const load = useCallback(async () => {
     const requestId = ++requestRef.current;
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      const adm = user?.user_metadata?.adm_no || null;
+      const adm = sessionAdmNo;
 
       const [overviewRes, liveData] = await Promise.all([
         supabase.rpc('my_transport_overview'),
@@ -361,15 +369,21 @@ const TripMonitorScreen = ({ navigation }) => {
       setStops(stopRows);
       setAlerts(alertRows);
       setFatalError(null);
-      setLastUpdated(new Date());
+      const at = new Date();
+      setLastUpdated(at);
+      queryClient.setQueryData(snapshotKey, {
+        overview: ov, live: liveData, trips: tripRows, stops: stopRows, alerts: alertRows, at: at.toISOString(),
+      });
     } catch (error) {
       if (requestId !== requestRef.current) return;
       console.error('Error loading trip monitor:', error?.message || error);
+      // Offline / failed refresh with saved data: keep showing it.
+      if (queryClient.getQueryData(snapshotKey)) return;
       setFatalError(error?.code === 'PGRST202'
         ? 'Transport tracking is still being set up by the school.'
         : "We couldn't load your transport details.");
     }
-  }, [fetchLive]);
+  }, [fetchLive, sessionAdmNo, queryClient, snapshotKey]);
 
   useFocusEffect(useCallback(() => {
     load().finally(() => setLoading(false));

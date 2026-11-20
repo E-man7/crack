@@ -31,7 +31,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQuery } from '@tanstack/react-query';
 import supabase from '../../supabase';
+import { useCachedQuery } from '../../utils/useCachedQuery';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
 import { toLocalDateStr, dayStr, parseLocalDate } from '../../../utils/classroom';
@@ -160,15 +162,7 @@ const ProgressScreen = () => {
   const styles = useMemo(() => getStyles(isDarkMode), [isDarkMode]);
   const accent = isDarkMode ? '#0984e3' : '#4A6FA5';
 
-  const [student, setStudent] = useState(null);
-  const [calendarTerms, setCalendarTerms] = useState([]);
-  const [allReports, setAllReports] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-
   const [selectedTermKey, setSelectedTermKey] = useState(null);
-  const [attendance, setAttendance] = useState({ status: 'idle', value: null });
 
   const [targetScores, setTargetScores] = useState({});
   const [targetsLoaded, setTargetsLoaded] = useState(false);
@@ -181,54 +175,41 @@ const ProgressScreen = () => {
   const [showAllSubjects, setShowAllSubjects] = useState(false);
   const [chartAreaWidth, setChartAreaWidth] = useState(0);
 
-  const loadRequestRef = useRef(0);
-  const attendanceRequestRef = useRef(0);
   const exportCancelledRef = useRef(false);
 
-  const admNo = student?.adm_no;
+  // --- Loading (cached on the phone, works offline) -----------------------------
 
-  // --- Loading ----------------------------------------------------------------
+  const progressQuery = useCachedQuery('student-progress', async ({ user }) => {
+    const userAdmNo = user?.user_metadata?.adm_no;
+    if (!userAdmNo) throw new Error('Admission number missing from account');
 
-  const load = useCallback(async () => {
-    const requestId = ++loadRequestRef.current;
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      const userAdmNo = user?.user_metadata?.adm_no;
-      if (!userAdmNo) throw new Error('Admission number missing from account');
+    const { data: studentData, error: studentError } = await supabase
+      .from('students')
+      .select('name, adm_no, class, school_id')
+      .eq('adm_no', userAdmNo)
+      .single();
+    if (studentError) throw studentError;
 
-      const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('name, adm_no, class, school_id')
+    const [terms, reportsRes] = await Promise.all([
+      fetchSchoolTerms(studentData.school_id, { includeArchived: true }),
+      supabase
+        .from('reports')
+        .select('id, report_type, score, period, created_at')
         .eq('adm_no', userAdmNo)
-        .single();
-      if (studentError) throw studentError;
+        .order('created_at', { ascending: true }),
+    ]);
+    if (reportsRes.error) throw reportsRes.error;
 
-      const [terms, reportsRes] = await Promise.all([
-        fetchSchoolTerms(studentData.school_id, { includeArchived: true }),
-        supabase
-          .from('reports')
-          .select('id, report_type, score, period, created_at')
-          .eq('adm_no', userAdmNo)
-          .order('created_at', { ascending: true }),
-      ]);
-      if (reportsRes.error) throw reportsRes.error;
-      if (requestId !== loadRequestRef.current) return;
+    return { student: studentData, calendarTerms: terms, allReports: reportsRes.data || [] };
+  });
 
-      setStudent(studentData);
-      setCalendarTerms(terms);
-      setAllReports(reportsRes.data || []);
-      setLoadError(false);
-    } catch (error) {
-      if (requestId !== loadRequestRef.current) return;
-      console.error('Error loading progress:', error?.message || error);
-      setLoadError(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+  const student = progressQuery.data?.student ?? null;
+  const calendarTerms = useMemo(() => progressQuery.data?.calendarTerms ?? [], [progressQuery.data]);
+  const allReports = useMemo(() => progressQuery.data?.allReports ?? [], [progressQuery.data]);
+  const { loading, refreshing, retry } = progressQuery;
+  // Showing saved data but the last refresh failed.
+  const loadError = progressQuery.fatalError || !!progressQuery.error;
+  const admNo = student?.adm_no;
 
   // --- Derived term data --------------------------------------------------
 
@@ -320,38 +301,22 @@ const ProgressScreen = () => {
       : fetchAttendanceByTermName(admNo, term.termName, term.year);
   }, [admNo]);
 
-  const loadAttendance = useCallback(async () => {
-    const requestId = ++attendanceRequestRef.current;
-    if (!selectedTerm) {
-      setAttendance({ status: 'idle', value: null });
-      return;
-    }
-    setAttendance(prev => ({ status: 'loading', value: prev.value }));
-    try {
-      const value = await attendanceFor(selectedTerm);
-      if (requestId === attendanceRequestRef.current) setAttendance({ status: 'ok', value });
-    } catch (error) {
-      console.error('Error loading attendance:', error?.message || error);
-      if (requestId === attendanceRequestRef.current) setAttendance({ status: 'error', value: null });
-    }
-  }, [selectedTerm, attendanceFor]);
-
-  useEffect(() => {
-    loadAttendance();
-  }, [loadAttendance]);
+  const attendanceQuery = useQuery({
+    queryKey: ['student-attendance', progressQuery.user?.id, selectedTerm?.key],
+    enabled: !!admNo && !!selectedTerm,
+    queryFn: () => attendanceFor(selectedTerm),
+  });
+  const attendance = !selectedTerm
+    ? { status: 'idle', value: null }
+    : attendanceQuery.data !== undefined
+      ? { status: attendanceQuery.isFetching ? 'loading' : 'ok', value: attendanceQuery.data }
+      : attendanceQuery.isError || attendanceQuery.fetchStatus === 'paused'
+        ? { status: 'error', value: null }
+        : { status: 'loading', value: null };
 
   const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    await loadAttendance();
-    setRefreshing(false);
-  }, [load, loadAttendance]);
-
-  const retry = useCallback(async () => {
-    setLoading(true);
-    await load();
-    setLoading(false);
-  }, [load]);
+    await Promise.all([progressQuery.onRefresh(), attendanceQuery.refetch()]);
+  }, [progressQuery.onRefresh, attendanceQuery.refetch]);
 
   // --- New-results notification (native only) --------------------------------
 

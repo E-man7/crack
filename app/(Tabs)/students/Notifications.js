@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl, Modal, Pressable } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../supabase';
+import { useCachedQuery } from '../../utils/useCachedQuery';
 import { format } from 'date-fns/format';
 import { isToday } from 'date-fns/isToday';
 import { isThisWeek } from 'date-fns/isThisWeek';
@@ -14,68 +15,56 @@ const NotificationsScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); 
 
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [studentInfo, setStudentInfo] = useState(null);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
-  const [prevNotificationCount, setPrevNotificationCount] = useState(0);
 
-  const fetchData = async () => {
-    setLoading(false);
-    setRefreshing(false);
-    try {
-      setRefreshing(false);
-      
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
+  // Cached on the phone (see app/queryClient.js), so it still shows offline.
+  const {
+    data, loading, refreshing, onRefresh, retry, setData, error: loadError,
+  } = useCachedQuery('student-notifications', async ({ user }) => {
+    const { data: studentData, error: studentError } = await supabase
+      .from('students')
+      .select('*')
+      .eq('adm_no', user?.user_metadata?.adm_no || '')
+      .single();
+    if (studentError) throw studentError;
 
-      const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('adm_no', user?.user_metadata?.adm_no || '')
-        .single();
+    const { data: allNotifications, error: notificationError } = await supabase
+      .from('notifications')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (notificationError) throw notificationError;
 
-      if (studentError) throw studentError;
-      setStudentInfo(studentData);
+    const notifications = allNotifications.filter((notification) => {
+      if (notification.recipient_type === 'all') return true;
+      if (notification.recipient_type === 'student' && notification.recipient_id === studentData.adm_no) return true;
+      if (notification.recipient_type === 'class' && notification.recipient_id === studentData.class) return true;
+      return false;
+    });
+    return { studentInfo: studentData, notifications };
+  });
 
-      const { data: allNotifications, error: notificationError } = await supabase
-        .from('notifications')
-        .select('*')
-        .order('created_at', { ascending: false });
+  const studentInfo = data?.studentInfo ?? null;
+  const notifications = data?.notifications ?? [];
+  const fetchData = onRefresh;
 
-      if (notificationError) throw notificationError;
-
-      const filteredNotifications = allNotifications.filter((notification) => {
-        if (notification.recipient_type === 'all') return true;
-        if (notification.recipient_type === 'student' && notification.recipient_id === studentData.adm_no) return true;
-        if (notification.recipient_type === 'class' && notification.recipient_id === studentData.class) return true;
-        return false;
-      });
-
-      if (filteredNotifications.length > prevNotificationCount && prevNotificationCount > 0) {
-        const newNotifications = filteredNotifications.slice(0, filteredNotifications.length - prevNotificationCount);
-        newNotifications.forEach(notification => {
-          showToastNotification(notification);
-        });
-      }
-
-      setNotifications(filteredNotifications);
-      setPrevNotificationCount(filteredNotifications.length);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: 'Failed to load notifications',
-        position: 'top',
-      });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  useEffect(() => {
+    if (loadError && !data) return; // the error screen covers this
+    if (loadError) {
+      Toast.show({ type: 'error', text1: 'Error', text2: 'Failed to load notifications', position: 'top' });
     }
-  };
+  }, [loadError]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Toast notifications that arrived since the last load (not on first load).
+  const seenIdsRef = useRef(null);
+  useEffect(() => {
+    if (!data) return;
+    const ids = new Set(notifications.map(n => n.id));
+    if (seenIdsRef.current) {
+      notifications.filter(n => !seenIdsRef.current.has(n.id)).forEach(n => showToastNotification(n));
+    }
+    seenIdsRef.current = ids;
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showToastNotification = (notification) => {
     Toast.show({
@@ -95,8 +84,7 @@ const NotificationsScreen = () => {
   };
 
   useEffect(() => {
-    fetchData();
-    
+    if (!studentInfo) return undefined;
     const notificationsSubscription = supabase
       .channel('notifications_changes')
       .on(
@@ -113,8 +101,10 @@ const NotificationsScreen = () => {
             (newNotification.recipient_type === 'student' && newNotification.recipient_id === studentInfo?.adm_no) ||
             (newNotification.recipient_type === 'class' && newNotification.recipient_id === studentInfo?.class)
           ) {
-            setNotifications(prev => [newNotification, ...prev]);
-            showToastNotification(newNotification);
+            // Adding it to the cache; the effect above shows the toast.
+            setData(old => (old.notifications.some(n => n.id === newNotification.id)
+              ? old
+              : { ...old, notifications: [newNotification, ...old.notifications] }));
           }
         }
       )
@@ -123,7 +113,7 @@ const NotificationsScreen = () => {
     return () => {
       supabase.removeChannel(notificationsSubscription);
     };
-  }, [studentInfo]);
+  }, [studentInfo?.adm_no, studentInfo?.class]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groupNotificationsByTime = (notifications) => {
     const grouped = {
@@ -211,7 +201,7 @@ const NotificationsScreen = () => {
       <View style={styles.errorContainer}>
         <MaterialIcons name="error-outline" size={48} color="#FF5252" />
         <Text style={styles.errorText}>Failed to load student data</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={fetchData}>
+        <TouchableOpacity style={styles.retryButton} onPress={retry}>
           <Text style={styles.retryText}>Try Again</Text>
         </TouchableOpacity>
       </View>

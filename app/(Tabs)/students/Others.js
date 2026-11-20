@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import supabase from '../../supabase';
+import { useCachedQuery } from '../../utils/useCachedQuery';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import { useNavigation } from '@react-navigation/native';
@@ -13,43 +14,19 @@ const ExtracurricularScreen = () => {
 
   const [selectedActivity, setSelectedActivity] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [studentInfo, setStudentInfo] = useState(null);
-  const [loading, setLoading] = useState(true);
   const navigation = useNavigation();
 
-  const fetchStudentData = async () => {
-    try {
-      setLoading(true);
-      
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-
-      const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('adm_no', user?.user_metadata?.adm_no || '')
-        .single();
-
-      if (studentError) throw studentError;
-      if (!studentData) throw new Error('Student not found');
-
-      setStudentInfo(studentData);
-    } catch (error) {
-      console.error('Error fetching student data:', error);
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: 'Failed to load student information',
-        position: 'top',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStudentData();
-  }, []);
+  // Cached on the phone, so the screen still opens offline.
+  const { data: studentInfo, loading, retry: fetchStudentData } = useCachedQuery('student-record', async ({ user }) => {
+    const { data: studentData, error: studentError } = await supabase
+      .from('students')
+      .select('*')
+      .eq('adm_no', user?.user_metadata?.adm_no || '')
+      .single();
+    if (studentError) throw studentError;
+    if (!studentData) throw new Error('Student not found');
+    return studentData;
+  });
 
   const handleEnroll = async () => {
     if (!selectedActivity) {

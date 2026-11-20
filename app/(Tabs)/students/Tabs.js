@@ -18,6 +18,7 @@ import TripMonitorScreen from './TripMonitorScreen';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import { useCachedQuery } from '../../utils/useCachedQuery';
 import CalendarViewer from '../teachers/CalendarViewer';
 
 const Tab = createBottomTabNavigator();
@@ -45,7 +46,6 @@ const TabNavigator = ({ navigation }) => {
   // All hooks must be called unconditionally at the top
   const [modalVisible, setModalVisible] = useState(false);
   const [currentTab, setCurrentTab] = useState('Home');
-  const [studentInfo, setStudentInfo] = useState(null);
   // Bottom tabs on phones, rail / sidebar on tablets and desktop (web and native).
   const nav = useNavLayout();
 
@@ -55,21 +55,17 @@ const TabNavigator = ({ navigation }) => {
       console.warn('Push registration failed:', error?.message || error));
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user?.user_metadata?.adm_no) {
-          const { data: student } = await supabase
-            .from('students')
-            .select('name, profile_image')
-            .eq('adm_no', user.user_metadata.adm_no)
-            .maybeSingle();
-          setStudentInfo(student);
-        }
-      } catch (e) {}
-    })();
-  }, []);
+  // Name + photo for the header/menu; cached so it shows offline too.
+  const { data: studentInfo } = useCachedQuery('student-header', async ({ user }) => {
+    if (!user?.user_metadata?.adm_no) return null;
+    const { data: student, error } = await supabase
+      .from('students')
+      .select('name, profile_image')
+      .eq('adm_no', user.user_metadata.adm_no)
+      .maybeSingle();
+    if (error) throw error;
+    return student ?? null;
+  });
 
   const handleTabPress = (e) => {
     if (navigation && navigation.getState) {

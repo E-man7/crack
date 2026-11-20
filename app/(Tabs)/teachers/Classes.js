@@ -10,6 +10,7 @@ import supabase from '../../supabase';
 import { useTheme } from '../../ThemeContext';
 import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 import AttendanceModal from '../../../components/classes/AttendanceModal';
+import { pendingRows } from '../../../utils/attendanceOutbox';
 import {
   toLocalDateStr, parseLocalDate, formatTime, startOfToday, isWithinTerm, attendanceRange,
   termLabel, previousTermLabel, STATUS_META, worstStatus, gradeRank, gradeColor, gradeScore,
@@ -354,9 +355,15 @@ const ClassesTab = () => {
       if (requestId !== overviewRequestRef.current) return;
       [todayRes, totalRes, attendedRes, feesRes].forEach(r => r.error && console.error('Overview error:', r.error));
 
+      // Include today's attendance saved offline and not uploaded yet.
+      const queued = await pendingRows(ids, today).catch(() => []);
+      if (requestId !== overviewRequestRef.current) return;
+      const todayRows = new Map((todayRes.data || []).map(r => [`${r.adm_no}|${r.session}`, r]));
+      queued.forEach(r => todayRows.set(`${r.adm_no}|${r.session}`, { ...todayRows.get(`${r.adm_no}|${r.session}`), ...r }));
+
       const perStudent = {};
       const sessions = {};
-      (todayRes.data || []).forEach(row => {
+      [...todayRows.values()].forEach(row => {
         (perStudent[row.adm_no] = perStudent[row.adm_no] || []).push(row.status);
         const sess = sessions[row.session] || { count: 0, last: null };
         sess.count++;

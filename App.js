@@ -12,13 +12,24 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import WebAlertHost from './components/ui/WebAlertHost';
+import OfflineBanner from './components/ui/OfflineBanner';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import Landing from './app/index';
+import { queryClient, persistOptions } from './app/queryClient';
+import { startAttendanceSync } from './utils/attendanceOutbox';
+
+// Upload attendance saved offline whenever the connection is back.
+startAttendanceSync();
 
 export default function App() {
   return (
     <GestureHandlerRootView style={styles.fill}>
       <SafeAreaProvider>
-        <Landing />
+        {/* Data cache saved to the phone, so screens work offline. */}
+        <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+          <Landing />
+        </PersistQueryClientProvider>
+        <OfflineBanner />
         {/* Single app-wide toast host; screens call Toast.show() without rendering their own. */}
         <Toast />
         {/* Web: draws Alert.alert dialogs (nothing on phones). */}

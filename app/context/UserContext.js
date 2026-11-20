@@ -1,7 +1,35 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import supabase from '../supabase'; // Ensure Supabase client is imported
+import { clearQueryCache } from '../queryClient';
 
 const UserContext = createContext();
+
+// The session Supabase saved on the phone, read directly (see INITIAL_SESSION below).
+const readStoredSession = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(supabase.auth.storageKey);
+    const s = raw ? JSON.parse(raw) : null;
+    return s?.user?.id && s?.refresh_token ? s : null;
+  } catch {
+    return null;
+  }
+};
+
+// Last loaded profile, used when the app starts without a connection.
+const PROFILE_KEY = 'school360-profile';
+
+const saveProfile = (profile) =>
+  AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)).catch(() => {});
+
+const readSavedProfile = async (uid) => {
+  try {
+    const saved = JSON.parse((await AsyncStorage.getItem(PROFILE_KEY)) ?? 'null');
+    return saved?.id === uid ? saved : null; // never hand one account another's profile
+  } catch {
+    return null;
+  }
+};
 
 export const UserProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -21,13 +49,21 @@ export const UserProvider = ({ children }) => {
 
       let profile = null;
       if (nextSession?.user) {
+        const uid = nextSession.user.id;
         const { data, error } = await supabase
           .from('users')
           .select('*')
-          .eq('id', nextSession.user.id)
+          .eq('id', uid)
           .maybeSingle();
-        if (error) console.error('Error fetching user profile:', error);
-        profile = data ?? null;
+        if (error) {
+          // Usually no connection: fall back to the profile saved last time,
+          // so the app can still open on the user's home screen offline.
+          console.warn('Profile fetch failed, using saved copy:', error.message);
+          profile = await readSavedProfile(uid);
+        } else {
+          profile = data ?? null;
+          if (profile) saveProfile(profile);
+        }
       }
 
       if (!mounted || request !== latest) return;
@@ -42,6 +78,22 @@ export const UserProvider = ({ children }) => {
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'TOKEN_REFRESHED') {
         setSession(nextSession); // same user, no need to refetch the profile
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        // Covers every sign-out button: don't leave this user's data on the phone.
+        clearQueryCache();
+        AsyncStorage.removeItem(PROFILE_KEY).catch(() => {});
+      }
+      if (event === 'INITIAL_SESSION' && !nextSession) {
+        // Opened offline with an expired token: Supabase couldn't refresh it and
+        // reports no session, but keeps the saved one (it only deletes it when the
+        // server rejects it). Use that so cached screens open; Supabase refreshes
+        // it automatically once the connection is back.
+        setTimeout(async () => {
+          const saved = await readStoredSession();
+          loadProfile(saved);
+        }, 0);
         return;
       }
       setTimeout(() => loadProfile(nextSession), 0);

@@ -25,7 +25,9 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import supabase from '../../supabase';
+import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../ThemeContext';
 import profileUpload from '../../profileUpload';
 import FocusAwareStatusBar from '../../../components/layout/FocusAwareStatusBar';
@@ -289,28 +291,18 @@ const Home = ({ navigation }) => {
   const styles = useMemo(() => getStyles(colors), [colors]);
   const { fontScale } = useWindowDimensions();
 
-  const [student, setStudent] = useState(null);
-  const [fatalError, setFatalError] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [sections, setSections] = useState({ attendance: {}, scores: {}, fees: {}, link: {} });
+  const { session } = useUser();
+  const uid = session?.user?.id;
+  const admNo = session?.user?.user_metadata?.adm_no;
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(() => ['student-home', uid], [uid]);
 
-  const [contentWidth, setContentWidth] = useState(0);
-  const [chartWidth, setChartWidth] = useState(0);
-
-  const [showAvatarModal, setShowAvatarModal] = useState(false);
-  const [avatars, setAvatars] = useState([]);
-  const [loadingAvatars, setLoadingAvatars] = useState(false);
-  const [savingAvatar, setSavingAvatar] = useState(false);
-
-  const requestRef = useRef(0);
-
-  const load = useCallback(async () => {
-    const requestId = ++requestRef.current;
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      const admNo = user?.user_metadata?.adm_no;
+  // Cached on the phone (see app/queryClient.js): opens with the last data
+  // straight away, works offline, refreshes in the background when online.
+  const homeQuery = useQuery({
+    queryKey,
+    enabled: !!uid,
+    queryFn: async () => {
       if (!admNo) throw new Error('Admission number missing from account');
 
       const { data: studentData, error: studentError } = await supabase
@@ -326,33 +318,53 @@ const Home = ({ navigation }) => {
         settle(loadFees(admNo)),
         settle(loadSchoolLink(studentData.school_id)),
       ]);
-      if (requestId !== requestRef.current) return; // a newer refresh superseded this one
 
-      setStudent(studentData);
-      setSections({ attendance, scores, fees, link });
-      setFatalError(false);
-    } catch (error) {
-      if (requestId !== requestRef.current) return;
-      console.error('Error loading student home:', error?.message || error);
-      setFatalError(true);
-    }
-  }, []);
+      // A section that failed this time keeps its last good value instead of
+      // replacing it with "Couldn't load".
+      const prev = queryClient.getQueryData(queryKey)?.sections ?? {};
+      const keep = (now, key) => (now.error && prev[key] && !prev[key].error ? prev[key] : now);
 
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+      return {
+        student: studentData,
+        sections: {
+          attendance: keep(attendance, 'attendance'),
+          scores: keep(scores, 'scores'),
+          fees: keep(fees, 'fees'),
+          link: keep(link, 'link'),
+        },
+      };
+    },
+  });
+
+  const student = homeQuery.data?.student ?? null;
+  const sections = homeQuery.data?.sections ?? { attendance: {}, scores: {}, fees: {}, link: {} };
+  // No saved data and the first load failed, or is waiting for a connection.
+  const fatalError = !homeQuery.data && (homeQuery.isError || homeQuery.fetchStatus === 'paused');
+  const loading = !homeQuery.data && !fatalError;
+  const [refreshing, setRefreshing] = useState(false);
+
+  const setStudent = useCallback(
+    (update) => queryClient.setQueryData(queryKey, (old) => old && { ...old, student: update(old.student) }),
+    [queryClient, queryKey],
+  );
+
+  const [contentWidth, setContentWidth] = useState(0);
+  const [chartWidth, setChartWidth] = useState(0);
+
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [avatars, setAvatars] = useState([]);
+  const [loadingAvatars, setLoadingAvatars] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
+    await homeQuery.refetch();
     setRefreshing(false);
-  }, [load]);
+  }, [homeQuery.refetch]);
 
-  const retry = useCallback(async () => {
-    setLoading(true);
-    await load();
-    setLoading(false);
-  }, [load]);
+  const retry = useCallback(() => {
+    homeQuery.refetch();
+  }, [homeQuery.refetch]);
 
   // --- Avatar picker -------------------------------------------------------
 
@@ -393,6 +405,7 @@ const Home = ({ navigation }) => {
         .eq('adm_no', student.adm_no);
       if (error) throw error;
       setStudent(s => ({ ...s, profile_image: result.publicUrl }));
+      queryClient.invalidateQueries({ queryKey: ['student-header'] }); // tab bar photo
       setShowAvatarModal(false);
     } catch (error) {
       console.error('Error selecting avatar:', error);

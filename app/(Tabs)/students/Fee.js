@@ -25,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Toast from 'react-native-toast-message';
 import * as Clipboard from 'expo-clipboard';
 import supabase from '../../supabase';
+import { useCachedQuery, keepGood } from '../../utils/useCachedQuery';
 import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext';
 import { fetchSchoolTerms, pickCurrentTerm } from '../../../utils/studentTerms';
@@ -207,91 +208,67 @@ const Fee = () => {
   const c = useMemo(() => palette(isDarkMode), [isDarkMode]);
   const styles = useMemo(() => getStyles(c), [c]);
 
-  const [student, setStudent] = useState(null);
-  const [fatalError, setFatalError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [fees, setFees] = useState({});      // { value: rows[] } | { error }
-  const [school, setSchool] = useState({});  // { value } | { error }
-  const [options, setOptions] = useState({}); // { value: [] } | { error }
-  const [terms, setTerms] = useState([]);    // school calendar terms (optional)
+  const {
+    data, error: loadError, loading, fatalError: failed, refreshing, onRefresh, retry,
+  } = useCachedQuery('student-fees', async ({ user, previous }) => {
+    const admNo = user?.user_metadata?.adm_no;
+    if (!admNo) throw new Error('Your account has no admission number. Please contact the school office.');
+
+    const { data: studentData, error: studentError } = await supabase
+      .from('students')
+      .select('name, class, adm_no, school_id')
+      .eq('adm_no', admNo)
+      .single();
+    if (studentError) throw studentError;
+    const schoolId = studentData.school_id;
+
+    const loadFees = async () => {
+      const query = (columns) => supabase
+        .from('fees')
+        .select(columns)
+        .eq('adm_no', admNo)
+        .order('created_at', { ascending: true });
+      let { data, error } = await query(FEE_TERM_COLUMNS);
+      // Term columns not migrated yet: load without them.
+      if (error?.code === '42703') ({ data, error } = await query(FEE_COLUMNS));
+      if (error) throw error;
+      return data || [];
+    };
+
+    const [feesRes, schoolRes, optionsRes, termsRes] = await Promise.all([
+      settle(loadFees()),
+      settle(
+        schoolId
+          ? supabase.from('schools').select('school_name, fee_policy, contact_info').eq('id', schoolId).maybeSingle()
+            .then(({ data, error }) => { if (error) throw error; return data; })
+          : Promise.resolve(null),
+      ),
+      settle(schoolId ? loadPaymentOptions(schoolId) : Promise.resolve({ banks: [], mobile: [] })),
+      settle(fetchSchoolTerms(schoolId, { includeArchived: true })),
+    ]);
+
+    return {
+      student: studentData,
+      fees: keepGood(feesRes, previous?.fees),
+      school: keepGood(schoolRes, previous?.school),
+      options: keepGood(optionsRes, previous?.options),
+      terms: termsRes.value || previous?.terms || [],
+    };
+  });
+
+  const student = data?.student ?? null;
+  const fees = data?.fees ?? {};       // { value: rows[] } | { error }
+  const school = data?.school ?? {};   // { value } | { error }
+  const options = data?.options ?? {}; // { value: [] } | { error }
+  const terms = data?.terms ?? [];     // school calendar terms (optional)
+  const fatalError = failed
+    ? (loadError?.message?.includes('admission number')
+      ? loadError.message
+      : "We couldn't load your fee information.")
+    : null;
 
   const [expanded, setExpanded] = useState({ history: false, policy: false });
   const [openOption, setOpenOption] = useState(null);
-  const requestRef = useRef(0);
-
-  const load = useCallback(async () => {
-    const requestId = ++requestRef.current;
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      const admNo = user?.user_metadata?.adm_no;
-      if (!admNo) throw new Error('Your account has no admission number. Please contact the school office.');
-
-      const { data: studentData, error: studentError } = await supabase
-        .from('students')
-        .select('name, class, adm_no, school_id')
-        .eq('adm_no', admNo)
-        .single();
-      if (studentError) throw studentError;
-      const schoolId = studentData.school_id;
-
-      const loadFees = async () => {
-        const query = (columns) => supabase
-          .from('fees')
-          .select(columns)
-          .eq('adm_no', admNo)
-          .order('created_at', { ascending: true });
-        let { data, error } = await query(FEE_TERM_COLUMNS);
-        // Term columns not migrated yet: load without them.
-        if (error?.code === '42703') ({ data, error } = await query(FEE_COLUMNS));
-        if (error) throw error;
-        return data || [];
-      };
-
-      const [feesRes, schoolRes, optionsRes, termsRes] = await Promise.all([
-        settle(loadFees()),
-        settle(
-          schoolId
-            ? supabase.from('schools').select('school_name, fee_policy, contact_info').eq('id', schoolId).maybeSingle()
-              .then(({ data, error }) => { if (error) throw error; return data; })
-            : Promise.resolve(null),
-        ),
-        settle(schoolId ? loadPaymentOptions(schoolId) : Promise.resolve({ banks: [], mobile: [] })),
-        settle(fetchSchoolTerms(schoolId, { includeArchived: true })),
-      ]);
-      if (requestId !== requestRef.current) return;
-
-      setStudent(studentData);
-      setFees(feesRes);
-      setSchool(schoolRes);
-      setOptions(optionsRes);
-      setTerms(termsRes.value || []);
-      setFatalError(null);
-    } catch (error) {
-      if (requestId !== requestRef.current) return;
-      console.error('Error loading fees:', error?.message || error);
-      setFatalError(error?.message?.includes('admission number')
-        ? error.message
-        : "We couldn't load your fee information.");
-    }
-  }, []);
-
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
-
-  const retry = useCallback(async () => {
-    setLoading(true);
-    await load();
-    setLoading(false);
-  }, [load]);
 
   // --- Actions ---------------------------------------------------------------
 

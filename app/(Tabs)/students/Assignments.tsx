@@ -25,8 +25,8 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect } from '@react-navigation/native';
 import supabase from '../../supabase';
+import { useCachedQuery } from '../../utils/useCachedQuery';
 import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext';
 import { notify } from '../../../utils/classroom';
@@ -82,85 +82,79 @@ const AssignmentScreen = () => {
   const c = useMemo(() => palette(isDarkMode), [isDarkMode]);
   const styles = useMemo(() => getStyles(c), [c]);
 
-  const [student, setStudent] = useState<any>(null);
-  const [assignments, setAssignments] = useState<any[]>([]);
-  const [submissions, setSubmissions] = useState<Record<string, any>>({});
-  const [submissionsReady, setSubmissionsReady] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>('todo');
   const [openId, setOpenId] = useState<string | null>(null);
-  const requestRef = useRef(0);
 
-  const load = useCallback(async () => {
-    const requestId = ++requestRef.current;
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      const admNo = user?.user_metadata?.adm_no;
-      if (!admNo) throw new Error('Your account has no admission number. Please contact the school office.');
+  // Raw rows are cached (Dates don't survive being saved); normalized below.
+  const {
+    data, error: loadError, loading, fatalError, refreshing, onRefresh, retry, refetch,
+  } = useCachedQuery('student-assignments', async ({ user, previous }: any) => {
+    const admNo = user?.user_metadata?.adm_no;
+    if (!admNo) throw new Error('Your account has no admission number. Please contact the school office.');
 
-      const { data: st, error: stError } = await supabase
-        .from('students').select('adm_no, name, class, school_id').eq('adm_no', admNo).single();
-      if (stError) throw stError;
-      if (!st.school_id || !st.class) {
-        throw new Error('Your class or school is not set. Please contact the school office.');
-      }
-
-      const { data: rows, error: aError } = await supabase
-        .from('assignments')
-        .select('id, name, description, content, deadline, status, points, category, submission_type, subjects, class, attachments, created_at, updated_at')
-        .eq('school_id', st.school_id)
-        .eq('class', st.class)
-        .neq('status', 'Draft')
-        .order('deadline', { ascending: true });
-      if (aError) throw aError;
-
-      const ids = (rows || []).map((r: any) => r.id);
-      let fileRows: any[] = [];
-      let subRows: any[] = [];
-      let subsOk = true;
-      if (ids.length) {
-        const [filesRes, subsRes] = await Promise.all([
-          supabase.from('assignment_files')
-            .select('id, assignment_id, file_url, public_url, file_name, file_type, file_size, teacher_comments')
-            .in('assignment_id', ids),
-          supabase.from('submissions').select('*').eq('student_adm_no', admNo).in('assignment_id', ids),
-        ]);
-        if (filesRes.error) throw filesRes.error;
-        fileRows = filesRes.data || [];
-        if (subsRes.error) {
-          console.warn('Submissions unavailable:', subsRes.error.message);
-          subsOk = false;
-        } else subRows = subsRes.data || [];
-      }
-
-      if (requestId !== requestRef.current) return;
-      const filesBy: Record<string, any[]> = {};
-      fileRows.forEach(f => { (filesBy[f.assignment_id] ||= []).push(f); });
-      setStudent(st);
-      setAssignments((rows || []).map((r: any) => normalizeAssignment(r, filesBy[r.id] || [])));
-      setSubmissions(Object.fromEntries(subRows.map(s => [s.assignment_id, s])));
-      setSubmissionsReady(subsOk);
-      setError(null);
-    } catch (e: any) {
-      if (requestId !== requestRef.current) return;
-      console.error('Error loading assignments:', e?.message || e);
-      setError(/admission number|class or school/i.test(e?.message || '') ? e.message : "We couldn't load your assignments.");
+    const { data: st, error: stError } = await supabase
+      .from('students').select('adm_no, name, class, school_id').eq('adm_no', admNo).single();
+    if (stError) throw stError;
+    if (!st.school_id || !st.class) {
+      throw new Error('Your class or school is not set. Please contact the school office.');
     }
-  }, []);
 
-  // Reload whenever the tab comes into view (new work may have been posted).
-  useFocusEffect(useCallback(() => {
-    load().finally(() => setLoading(false));
-  }, [load]));
+    const { data: rows, error: aError } = await supabase
+      .from('assignments')
+      .select('id, name, description, content, deadline, status, points, category, submission_type, subjects, class, attachments, created_at, updated_at')
+      .eq('school_id', st.school_id)
+      .eq('class', st.class)
+      .neq('status', 'Draft')
+      .order('deadline', { ascending: true });
+    if (aError) throw aError;
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
+    const ids = (rows || []).map((r: any) => r.id);
+    let fileRows: any[] = [];
+    let subRows: any[] = [];
+    let subsOk = true;
+    if (ids.length) {
+      const [filesRes, subsRes] = await Promise.all([
+        supabase.from('assignment_files')
+          .select('id, assignment_id, file_url, public_url, file_name, file_type, file_size, teacher_comments')
+          .in('assignment_id', ids),
+        supabase.from('submissions').select('*').eq('student_adm_no', admNo).in('assignment_id', ids),
+      ]);
+      if (filesRes.error) throw filesRes.error;
+      fileRows = filesRes.data || [];
+      if (subsRes.error) {
+        console.warn('Submissions unavailable:', subsRes.error.message);
+        subsOk = false;
+      } else subRows = subsRes.data || [];
+    }
+
+    // Submissions failed this time: keep the last saved ones.
+    const submissions = subsOk
+      ? Object.fromEntries(subRows.map(s => [s.assignment_id, s]))
+      : (previous?.submissions ?? {});
+    return {
+      student: st,
+      rows: rows || [],
+      fileRows,
+      submissions,
+      submissionsReady: subsOk || !!previous?.submissionsReady,
+    };
+  }, { refetchOnFocus: true }); // new work may have been posted
+
+  const student = data?.student ?? null;
+  const submissions: Record<string, any> = data?.submissions ?? {};
+  const submissionsReady = data ? data.submissionsReady : true;
+  const assignments = useMemo<any[]>(() => {
+    if (!data) return [];
+    const filesBy: Record<string, any[]> = {};
+    data.fileRows.forEach((f: any) => { (filesBy[f.assignment_id] ||= []).push(f); });
+    return data.rows.map((r: any) => normalizeAssignment(r, filesBy[r.id] || []));
+  }, [data]);
+  const error = fatalError
+    ? (/admission number|class or school/i.test((loadError as any)?.message || '')
+      ? (loadError as any).message
+      : "We couldn't load your assignments.")
+    : null;
+  const load = useCallback(async () => { await refetch(); }, [refetch]);
 
   // --- Tabs ------------------------------------------------------------------
 
@@ -205,7 +199,7 @@ const AssignmentScreen = () => {
           <Icon name="error-outline" size={48} color="#FFFFFF" />
           <Text style={styles.centerText}>{error}</Text>
           <Pressable
-            onPress={() => { setLoading(true); load().finally(() => setLoading(false)); }}
+            onPress={retry}
             accessibilityRole="button"
             style={styles.primaryButton}
           >

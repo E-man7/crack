@@ -12,6 +12,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import supabase from '../../app/supabase';
+import { saveAttendance, pendingRows, isNetworkError } from '../../utils/attendanceOutbox';
 import {
   toLocalDateStr, parseLocalDate, formatShortDay, formatDay, formatTime, startOfToday,
   termForDate, defaultSession, STATUS_ORDER, STATUS_META, ATTENDED_STATUSES, nextStatus,
@@ -48,6 +49,7 @@ export default function AttendanceModal({
   const outsideTerm = schoolTerms.length > 0 && !term;
   const markedCount = Object.keys(existing).length;
   const allMarked = students.length > 0 && markedCount === students.length;
+  const queuedCount = Object.values(existing).filter(r => r.pending).length;
 
   // Fresh form every time it opens.
   useEffect(() => {
@@ -74,15 +76,18 @@ export default function AttendanceModal({
         .in('adm_no', students.map(st => st.adm_no))
         .eq('date', toLocalDateStr(date))
         .eq('session', session);
+      // Attendance saved offline and not uploaded yet counts as marked too.
+      const queued = await pendingRows(students.map(st => st.adm_no), toLocalDateStr(date), session).catch(() => []);
       if (cancelled) return;
       setLoadingExisting(false);
-      if (error) {
+      if (error && !(isNetworkError(error) && queued.length)) {
         console.error('Error loading saved attendance:', error);
         setExisting({});
         return;
       }
       const map = {};
       (data || []).forEach(row => { map[row.adm_no] = row; });
+      queued.forEach(row => { map[row.adm_no] = { ...map[row.adm_no], ...row }; });
       setExisting(map);
       setEditMarked(false);
       // Marked students show their saved values; others keep what was chosen.
@@ -193,36 +198,40 @@ export default function AttendanceModal({
 
     setSaving(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await supabase.auth.getUser(); // works offline
       if (!user) throw new Error('You are signed out. Please sign in again.');
 
-      if (newStudents.length) {
-        const { error } = await supabase.from('attendance').insert(newStudents.map(st => buildRow(st, user)));
-        if (error) {
-          if (error.code === '23505') {
-            throw new Error('Attendance for this session was just marked from another device. Reopen the form to see who is left.');
-          }
-          throw error;
-        }
-      }
-      for (const st of changedStudents) {
+      const updates = changedStudents.map(st => {
         const row = buildRow(st, user);
-        const { error } = await supabase
-          .from('attendance')
-          .update({ status: row.status, reason: row.reason, attendance: row.attendance, teacher_tsc_number: row.teacher_tsc_number, modified_at: row.modified_at })
-          .eq('adm_no', st.adm_no)
-          .eq('date', row.date)
-          .eq('session', session);
-        if (error) throw error;
-      }
+        return {
+          adm_no: st.adm_no,
+          date: row.date,
+          session,
+          patch: { status: row.status, reason: row.reason, attendance: row.attendance, teacher_tsc_number: row.teacher_tsc_number, modified_at: row.modified_at },
+        };
+      });
+      const { queued } = await saveAttendance({
+        inserts: newStudents.map(st => buildRow(st, user)),
+        updates,
+        label: `${classLabel(className)} ${formatShortDay(date)} ${session}`,
+      });
 
       setDirty(false);
-      notify('Saved', `Attendance saved for ${affected.length} student(s).`);
+      if (queued) {
+        notify(
+          'Saved on this phone',
+          `No connection right now. Attendance for ${affected.length} student(s) will upload automatically as soon as you're back online.`,
+        );
+      } else {
+        notify('Saved', `Attendance saved for ${affected.length} student(s).`);
+      }
       onSaved?.();
       onClose();
     } catch (error) {
       console.error('Error saving attendance:', error);
-      notify('Error', error.message || 'Failed to save attendance');
+      notify('Error', error.code === '23505'
+        ? 'Attendance for this session was just marked from another device. Reopen the form to see who is left.'
+        : error.message || 'Failed to save attendance');
     } finally {
       setSaving(false);
     }
@@ -350,6 +359,7 @@ export default function AttendanceModal({
             <Text style={s.bannerText}>
               {allMarked ? `${session} attendance taken` : `${markedCount} of ${students.length} already marked`}
               {lastSavedAt ? ` at ${lastSavedAt}` : ''}
+              {queuedCount ? ` · ${queuedCount} waiting to upload` : ''}
             </Text>
             <TouchableOpacity onPress={() => setEditMarked(v => !v)} style={s.bannerAction}>
               <Text style={s.bannerActionText}>{editMarked ? 'Done' : 'Edit marked'}</Text>
