@@ -7,7 +7,8 @@ import PinchZoomView from 'react-native-pinch-zoom-view';
 const ZoomView = Platform.OS === 'web' ? View : PinchZoomView;
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
-import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
+import { loadTimetableSettings, computePeriodTimes, normalizeSettings } from '../../../utils/bellSchedule';
 import Screen from '../../../components/layout/Screen';
 
 const HEADER_HEIGHT = Platform.OS === 'ios' ? 88 : 60; // iOS status bar + header
@@ -27,47 +28,54 @@ const ScheduleManagement = ({ navigation }) => {
   const [timetable, setTimetable] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [classes, setClasses] = useState([]);
-  const [subjectsFromDB, setSubjectsFromDB] = useState([]);
   const [loading, setLoading] = useState(true);
   const [schoolId, setSchoolId] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('view');
-  const [selectedClassFilter, setSelectedClassFilter] = useState('All');
-  const [selectedTeacherFilter, setSelectedTeacherFilter] = useState('All');
   const [zoomScale, setZoomScale] = useState(1);
 
-  // --- CREATE MODE STATE ---
-  const [subjectsConfig, setSubjectsConfig] = useState([]);
-  const [periodsPerDay, setPeriodsPerDay] = useState(8);
-  const [minutesPerLesson, setMinutesPerLesson] = useState(40);
-  const [breaks, setBreaks] = useState([
-    { period: 3, label: 'Tea Break' },
-    { period: 6, label: 'Lunch Break' },
-  ]);
-  const [newBreak, setNewBreak] = useState({ period: 4, label: '' });
-  const [lowerGrades, setLowerGrades] = useState([]);
-  const [lowerGradeTeachers, setLowerGradeTeachers] = useState({});
+  // Settings the saved timetable was generated with (drives the View tab).
+  const [savedSettings, setSavedSettings] = useState(() => normalizeSettings(null));
 
-  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-  const maxPeriods = periodsPerDay;
+  // --- VIEW MODE STATE ---
+  // One grid shows one class or one teacher: an "all classes" grid can only
+  // show one lesson per slot and would hide the rest.
+  const [viewMode, setViewMode] = useState('class'); // 'class' | 'teacher'
+  const [selectedClass, setSelectedClass] = useState('');
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+
+  // --- CREATE MODE STATE (a draft; only saved when generation succeeds) ---
+  const [subjectsConfig, setSubjectsConfig] = useState([]); // [{ subject_name, lessons_per_week }]
+  const [periodsPerDay, setPeriodsPerDay] = useState('8');
+  const [minutesPerLesson, setMinutesPerLesson] = useState('40');
+  const [changeoverMinutes, setChangeoverMinutes] = useState('5');
+  const [startTime, setStartTime] = useState('08:00');
+  const [breaks, setBreaks] = useState([]); // [{ after_period, minutes, label }]
+  const [newBreak, setNewBreak] = useState({ after_period: '', minutes: '20', label: '' });
+  // Ticked lower-grade classes -> class teacher id ('' until chosen).
+  const [lowerGrades, setLowerGrades] = useState({});
 
   // --- Fetch data ---
-  // --- Fetch classes from students ---
+  // Classes = distinct student classes in this school (paged past the 1000-row API limit).
   const fetchClasses = async (schoolIdParam) => {
     try {
-      const { data, error } = await supabase
-        .from('students')
-        .select('class, school_id')
-        .neq('class', null);
-
-      if (error) throw error;
-
-      const filtered = schoolIdParam ? filterBySchoolId(data, schoolIdParam) : data;
-      const uniqueClasses = [...new Set(filtered.map(item => item.class))].sort();
-      setClasses(uniqueClasses);
-      
-      // Don't auto-assign teachers here - do it after teachers are loaded
-      return uniqueClasses;
+      const found = new Set();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from('students')
+          .select('class')
+          .eq('school_id', schoolIdParam)
+          .not('class', 'is', null)
+          .order('class')
+          .range(from, from + 999);
+        if (error) throw error;
+        (data || []).forEach(row => { if (String(row.class).trim()) found.add(String(row.class).trim()); });
+        if (!data || data.length < 1000) break;
+      }
+      // Numeric-aware so "Grade 2" sorts before "Grade 10".
+      const sorted = [...found].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      setClasses(sorted);
+      return sorted;
     } catch (error) {
       console.error('[fetchClasses] Error:', error);
       Alert.alert('Error', 'Failed to load classes');
@@ -75,33 +83,18 @@ const ScheduleManagement = ({ navigation }) => {
     }
   };
 
-  // --- Auto-assign lower grade teachers (call this AFTER both classes and teachers are loaded) ---
-  const autoAssignLowerGradeTeachers = (classesList, teachersList) => {
-    if (lowerGrades.length === 0 && classesList.length > 0 && teachersList.length > 0) {
-      const defaultLower = classesList.slice(0, 2);
-      setLowerGrades(defaultLower);
-      const initialMap = {};
-      defaultLower.forEach(cls => {
-        initialMap[cls] = teachersList[0]?.id || null;
-      });
-      setLowerGradeTeachers(initialMap);
-    }
-  };
-
-  const fetchSubjects = async (schoolIdParam) => {
-    // No schoolId filter since subjects table has no school_id column
+  const fetchSubjects = async () => {
     try {
       const { data, error } = await supabase
         .from('subjects')
         .select('subject_name, lessons_per_week')
         .order('subject_name');
-
       if (error) throw error;
-      setSubjectsFromDB(data || []);
-      setSubjectsConfig(data.map(s => ({ ...s })));
+      return data || [];
     } catch (error) {
       console.error('[fetchSubjects] Error:', error);
       Alert.alert('Error', 'Failed to load subjects');
+      return [];
     }
   };
 
@@ -110,10 +103,9 @@ const ScheduleManagement = ({ navigation }) => {
     try {
       const { data, error } = await supabase
         .from('teachers')
-        .select('id, name, subjects') // include subjects for assignment
+        .select('id, name, subjects, max_lessons_per_day')
         .eq('school_id', schoolIdParam)
         .order('name');
-
       if (error) throw error;
       setTeachers(data || []);
       return data || [];
@@ -135,12 +127,25 @@ const ScheduleManagement = ({ navigation }) => {
         .eq('school_id', schoolIdParam)
         .order('day')
         .order('period');
-
       if (error) throw error;
       setTimetable(data || []);
     } catch (error) {
       console.error('[loadTimetable] Error:', error);
     }
+  };
+
+  // Copy saved settings into the Create-tab draft.
+  const applySettingsToDraft = (s, subjectRows) => {
+    setPeriodsPerDay(String(s.periods_per_day));
+    setMinutesPerLesson(String(s.lesson_minutes));
+    setChangeoverMinutes(String(s.changeover_minutes));
+    setStartTime(s.start_time);
+    setBreaks(s.breaks.map(b => ({ ...b })));
+    setLowerGrades({ ...s.lower_grades });
+    setSubjectsConfig(subjectRows.map(row => ({
+      subject_name: row.subject_name,
+      lessons_per_week: s.subject_lessons[row.subject_name] ?? row.lessons_per_week ?? 0,
+    })));
   };
 
   useEffect(() => {
@@ -149,21 +154,21 @@ const ScheduleManagement = ({ navigation }) => {
         const id = await getCurrentUserSchoolId();
         setSchoolId(id);
         if (id) {
-          // Load classes and teachers in parallel
-          const [classesData, teachersData] = await Promise.all([
+          const [classesData, teachersData, subjectRows, settings] = await Promise.all([
             fetchClasses(id),
-            loadTeachers(id)
+            loadTeachers(id),
+            fetchSubjects(),
+            loadTimetableSettings(supabase, id),
           ]);
-          
-          // Now auto-assign teachers to lower grades
-          autoAssignLowerGradeTeachers(classesData, teachersData);
-          
-          await fetchSubjects(id);
+          setSavedSettings(settings);
+          applySettingsToDraft(settings, subjectRows);
+          setSelectedClass(classesData[0] || '');
+          setSelectedTeacherId(teachersData[0]?.id ? String(teachersData[0].id) : '');
           await loadTimetable(id);
         }
-        setLoading(false);
       } catch (error) {
         console.error('[init] Error:', error);
+      } finally {
         setLoading(false);
       }
     };
@@ -172,115 +177,135 @@ const ScheduleManagement = ({ navigation }) => {
 
   // --- CREATE MODE: Subject updates ---
   const updateSubjectLessons = (index, value) => {
-    const num = Number(value) || 0;
-    const updated = [...subjectsConfig];
-    updated[index] = { ...updated[index], lessons_per_week: num };
-    setSubjectsConfig(updated);
+    const digits = value.replace(/[^0-9]/g, '');
+    setSubjectsConfig(prev => prev.map((s, i) => (i === index ? { ...s, lessons_per_week: digits } : s)));
   };
 
-  // --- CREATE MODE: Breaks ---
+  // --- CREATE MODE: Breaks (a break comes AFTER the given period) ---
   const addBreak = () => {
-    if (!newBreak.label.trim()) {
-      Alert.alert('Invalid', 'Break label cannot be empty');
-      return;
+    const after = parseInt(newBreak.after_period, 10);
+    const minutes = parseInt(newBreak.minutes, 10);
+    const periods = parseInt(periodsPerDay, 10) || 0;
+    if (!newBreak.label.trim()) return Alert.alert('Invalid', 'Break label cannot be empty');
+    if (!Number.isInteger(after) || after < 1 || after >= periods) {
+      return Alert.alert('Invalid', `A break must come after a period between 1 and ${periods - 1}`);
     }
-    if (breaks.some(b => b.period === newBreak.period)) {
-      Alert.alert('Invalid', 'A break already exists at this period');
-      return;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+      return Alert.alert('Invalid', 'Break length must be 1–240 minutes');
     }
-    setBreaks([...breaks, { ...newBreak }]);
-    setNewBreak({ period: breaks.length > 0 ? Math.max(...breaks.map(b => b.period)) + 1 : 4, label: '' });
+    if (breaks.some(b => b.after_period === after)) {
+      return Alert.alert('Invalid', `There is already a break after period ${after}`);
+    }
+    setBreaks([...breaks, { after_period: after, minutes, label: newBreak.label.trim() }]
+      .sort((a, b) => a.after_period - b.after_period));
+    setNewBreak({ after_period: '', minutes: '20', label: '' });
   };
 
   const removeBreak = (index) => {
     setBreaks(breaks.filter((_, i) => i !== index));
   };
 
-  // --- CREATE MODE: Lower grade teacher assignment ---
-  const assignTeacherToLowerGrade = (className, teacherId) => {
-    setLowerGradeTeachers(prev => ({ ...prev, [className]: teacherId }));
+  // --- CREATE MODE: Lower grades (only ticked classes count) ---
+  const toggleLowerGrade = (cls) => {
+    setLowerGrades(prev => {
+      const next = { ...prev };
+      if (cls in next) delete next[cls];
+      else next[cls] = '';
+      return next;
+    });
   };
 
-  // --- DELETE OLD TIMETABLE ---
-  const deleteOldTimetable = async () => {
-    if (!schoolId) return;
-    try {
-      const { error } = await supabase
-        .from('timetable')
-        .delete()
-        .eq('school_id', schoolId);
-      
-      if (error) throw error;
-    } catch (error) {
-      console.error('[deleteOldTimetable] Error:', error);
-      // Don't block generation if delete fails
-    }
+  const assignTeacherToLowerGrade = (cls, teacherId) => {
+    setLowerGrades(prev => ({ ...prev, [cls]: teacherId }));
   };
+
+  // Draft settings as numbers (what is sent and previewed).
+  const draftSettings = useMemo(() => normalizeSettings({
+    periods_per_day: periodsPerDay,
+    lesson_minutes: minutesPerLesson,
+    changeover_minutes: changeoverMinutes,
+    start_time: startTime,
+    breaks,
+  }), [periodsPerDay, minutesPerLesson, changeoverMinutes, startTime, breaks]);
+
+  const draftLessonsPerClass = subjectsConfig.reduce((n, s) => n + (parseInt(s.lessons_per_week, 10) || 0), 0);
+  const draftSlots = draftSettings.days.length * draftSettings.periods_per_day;
 
   // --- GENERATE TIMETABLE ---
-  const handleGenerateTimetable = async () => {
-    if (subjectsConfig.length === 0) {
-      Alert.alert('Required', 'Please add at least one subject');
-      return;
+  const validateDraft = () => {
+    const periods = parseInt(periodsPerDay, 10);
+    const minutes = parseInt(minutesPerLesson, 10);
+    const changeover = parseInt(changeoverMinutes, 10);
+    if (!Number.isInteger(periods) || periods < 1 || periods > 14) return 'Periods per day must be 1–14.';
+    if (!Number.isInteger(minutes) || minutes < 10 || minutes > 180) return 'Lesson length must be 10–180 minutes.';
+    if (!Number.isInteger(changeover) || changeover < 0 || changeover > 60) return 'Time between lessons must be 0–60 minutes.';
+    if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(startTime)) return 'Start time must be HH:MM, e.g. 08:00.';
+    const lateBreak = breaks.find(b => b.after_period >= periods);
+    if (lateBreak) return `"${lateBreak.label}" comes after period ${lateBreak.after_period}, but there are only ${periods} periods.`;
+    if (draftLessonsPerClass === 0) return 'Set lessons per week for at least one subject.';
+    if (draftLessonsPerClass > draftSlots) {
+      return `Each class needs ${draftLessonsPerClass} lessons a week but there are only ${draftSlots} slots. Reduce lessons or add periods.`;
     }
-    if (classes.length === 0) {
-      Alert.alert('Required', 'No classes found. Add students first.');
-      return;
-    }
-    if (teachers.length === 0) {
-      Alert.alert('Required', 'No teachers found. Add teachers first.');
-      return;
-    }
-    for (const cls of lowerGrades) {
-      if (!lowerGradeTeachers[cls]) {
-        Alert.alert('Required', `Please assign a teacher to ${cls}`);
-        return;
-      }
-    }
+    if (classes.length === 0) return 'No classes found. Add students first.';
+    if (teachers.length === 0) return 'No teachers found. Add teachers first.';
+    const noTeacher = Object.keys(lowerGrades).find(cls => !lowerGrades[cls]);
+    if (noTeacher) return `Choose a class teacher for ${noTeacher}, or untick it.`;
+    return null;
+  };
 
-    // ✅ DELETE OLD TIMETABLE FIRST
-    await deleteOldTimetable();
-
-    // --- Prepare lower grade assignments ---
-    const lowerGradeList = lowerGrades.length > 0 ? lowerGrades : classes.slice(0, 2);
-    
-    // Only send lower grade teacher assignments, let backend handle upper grades
-    const lowerGradeTeacherAssignments = {};
-    for (const cls of lowerGradeList) {
-      const teacherId = lowerGradeTeachers[cls];
-      if (teacherId) {
-        lowerGradeTeacherAssignments[cls] = Number(teacherId);
-      }
-    }
-
+  const runGenerate = async (allowPartial) => {
     const config = {
-      school_id: schoolId,
-      classes: classes, // Send ALL classes
-      subjects: subjectsConfig,
-      lower_grades: lowerGradeList,
-      lower_grade_teachers: lowerGradeTeacherAssignments, // Only lower grade assignments
-      days,
-      periods_per_day: periodsPerDay,
-      lessons_per_day: Math.min(periodsPerDay, 6),
-      lesson_duration: minutesPerLesson,
-      breaks: breaks.map(b => ({ period: b.period, type: b.label })),
+      days: draftSettings.days,
+      periods_per_day: draftSettings.periods_per_day,
+      lesson_minutes: draftSettings.lesson_minutes,
+      changeover_minutes: draftSettings.changeover_minutes,
+      start_time: draftSettings.start_time,
+      breaks: draftSettings.breaks,
+      subject_lessons: Object.fromEntries(
+        subjectsConfig.map(s => [s.subject_name, parseInt(s.lessons_per_week, 10) || 0])
+      ),
+      lower_grades: Object.fromEntries(
+        Object.entries(lowerGrades).map(([cls, id]) => [cls, Number(id)])
+      ),
+      allow_partial: allowPartial,
     };
 
     setGenerating(true);
     try {
-      const response = await fetch('https://mgtkcujpiitudmzldjsy.supabase.co/functions/v1/generate-timetable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || `HTTP ${response.status}`);
+      // functions.invoke sends the signed-in user's token; the server works out
+      // the school from it and replaces the timetable in one transaction.
+      const { data, error } = await supabase.functions.invoke('generate-timetable', { body: { config } });
+      if (error) {
+        let payload = null;
+        try { payload = await error.context?.json(); } catch (_) { /* not JSON */ }
+        if (error.context?.status === 422 && payload?.unplaced) {
+          const lines = payload.unplaced.slice(0, 8)
+            .map(u => `• ${u.class_name} ${u.subject}: ${u.missing} missing (${u.reason})`);
+          if (payload.unplaced.length > 8) lines.push(`…and ${payload.unplaced.length - 8} more`);
+          Alert.alert(
+            'Not everything fits',
+            `${payload.error}\n\n${lines.join('\n')}\n\nAdd teachers, raise teachers' max lessons per day, or reduce lessons per week. You can also save the ${payload.placed} lessons that fit.`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Save anyway', onPress: () => runGenerate(true) },
+            ]
+          );
+          return;
+        }
+        const details = payload?.errors?.length > 1 ? `\n\n${payload.errors.join('\n')}` : '';
+        throw new Error((payload?.error || error.message || 'Failed to generate timetable') + details);
       }
 
-      Alert.alert('Success', `Generated ${result.count} lessons`);
+      const missing = (data.unplaced || []).reduce((n, u) => n + u.missing, 0);
+      const warnings = (data.warnings || []).join('\n');
+      Alert.alert(
+        'Timetable saved',
+        `Generated ${data.count} lessons.` +
+          (missing ? `\n${missing} lessons did not fit.` : '') +
+          (warnings ? `\n\n${warnings}` : '')
+      );
+      const settings = await loadTimetableSettings(supabase, schoolId);
+      setSavedSettings(settings);
       await loadTimetable(schoolId);
       setActiveTab('view');
     } catch (err) {
@@ -291,57 +316,50 @@ const ScheduleManagement = ({ navigation }) => {
     }
   };
 
-  // --- VIEW MODE: Filtered timetable ---
+  const handleGenerateTimetable = () => {
+    const problem = validateDraft();
+    if (problem) {
+      Alert.alert('Check settings', problem);
+      return;
+    }
+    runGenerate(false);
+  };
+
+  // --- VIEW MODE: one class or one teacher ---
+  const days = savedSettings.days;
   const filteredTimetable = useMemo(() => {
-    return timetable.filter(lesson => {
-      const classMatch = selectedClassFilter === 'All' || lesson.class_name === selectedClassFilter;
-      const teacherMatch = selectedTeacherFilter === 'All' || 
-        (lesson.teacher_details?.name && lesson.teacher_details.name === selectedTeacherFilter);
-      return classMatch && teacherMatch;
-    });
-  }, [timetable, selectedClassFilter, selectedTeacherFilter]);
+    if (viewMode === 'class') return timetable.filter(l => l.class_name === selectedClass);
+    return timetable.filter(l => String(l.teacher_id) === String(selectedTeacherId));
+  }, [timetable, viewMode, selectedClass, selectedTeacherId]);
+
+  // Show every saved period, even if the timetable has more than the settings say.
+  const maxPeriods = Math.max(
+    savedSettings.periods_per_day,
+    ...timetable.map(l => Number(l.period) || 0)
+  );
+  const periodTimes = useMemo(
+    () => computePeriodTimes(savedSettings, maxPeriods),
+    [savedSettings, maxPeriods]
+  );
 
   // --- VIEW MODE: Grid structure (TRANSPOSED) ---
   const gridData = useMemo(() => {
     const grid = {};
-    // Initialize grid: grid[day][period] = lesson
     days.forEach(day => {
       grid[day] = {};
-      for (let p = 1; p <= maxPeriods; p++) {
-        grid[day][p] = null;
-      }
+      for (let p = 1; p <= maxPeriods; p++) grid[day][p] = null;
     });
-
+    // At most one lesson per slot: the database forbids class and teacher clashes.
     filteredTimetable.forEach(lesson => {
-      if (grid[lesson.day] && grid[lesson.day][lesson.period] === null) {
-        grid[lesson.day][lesson.period] = lesson;
-      }
+      if (grid[lesson.day]) grid[lesson.day][lesson.period] = lesson;
     });
     return grid;
-  }, [filteredTimetable, maxPeriods]);
+  }, [filteredTimetable, maxPeriods, days]);
 
-  // --- VIEW MODE: Time calculation ---
   const getPeriodTime = useCallback((period) => {
-    let currentMinutes = 8 * 60; // 8:00 AM
-    const breakAfterPeriods = breaks.map(b => b.period);
-
-    for (let p = 1; p <= period; p++) {
-      if (breakAfterPeriods.includes(p)) {
-        currentMinutes += 20;
-      }
-      if (p === period) break;
-      currentMinutes += minutesPerLesson;
-    }
-
-    const startHour = Math.floor(currentMinutes / 60);
-    const startMin = currentMinutes % 60;
-    const endMinutes = currentMinutes + minutesPerLesson;
-    const endHour = Math.floor(endMinutes / 60);
-    const endMin = endMinutes % 60;
-
-    const formatTime = (h, m) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    return `${formatTime(startHour, startMin)}–${formatTime(endHour, endMin)}`;
-  }, [breaks, minutesPerLesson]);
+    const t = periodTimes[period];
+    return t ? `${t.start}–${t.end}` : '';
+  }, [periodTimes]);
 
   // --- STYLES ---
   const styles = StyleSheet.create({
@@ -581,36 +599,49 @@ const ScheduleManagement = ({ navigation }) => {
       >
         {activeTab === 'view' ? (
           <>
-            {/* Filters */}
+            {/* Filters: one class or one teacher per grid */}
             <View style={styles.filterContainer}>
-              <Text style={styles.filterLabel}>Class:</Text>
-              <View style={styles.filterPicker}>
+              <View style={[styles.filterPicker, { flex: 0.8 }]}>
                 <Picker
-                  selectedValue={selectedClassFilter}
-                  onValueChange={setSelectedClassFilter}
+                  selectedValue={viewMode}
+                  onValueChange={setViewMode}
                   style={{ width: '100%', color: isDarkMode ? '#fff' : '#000' }}
                 >
-                  <Picker.Item label="All Classes" value="All" />
-                  {classes.map(cls => (
-                    <Picker.Item key={cls} label={cls} value={cls} />
-                  ))}
+                  <Picker.Item label="By class" value="class" />
+                  <Picker.Item label="By teacher" value="teacher" />
                 </Picker>
               </View>
-
-              <Text style={styles.filterLabel}>Teacher:</Text>
               <View style={styles.filterPicker}>
-                <Picker
-                  selectedValue={selectedTeacherFilter}
-                  onValueChange={setSelectedTeacherFilter}
-                  style={{ width: '100%', color: isDarkMode ? '#fff' : '#000' }}
-                >
-                  <Picker.Item label="All Teachers" value="All" />
-                  {teachers.map(t => (
-                    <Picker.Item key={t.id} label={t.name} value={t.name} />
-                  ))}
-                </Picker>
+                {viewMode === 'class' ? (
+                  <Picker
+                    selectedValue={selectedClass}
+                    onValueChange={setSelectedClass}
+                    style={{ width: '100%', color: isDarkMode ? '#fff' : '#000' }}
+                  >
+                    {classes.length === 0 && <Picker.Item label="No classes" value="" />}
+                    {classes.map(cls => (
+                      <Picker.Item key={cls} label={cls} value={cls} />
+                    ))}
+                  </Picker>
+                ) : (
+                  <Picker
+                    selectedValue={selectedTeacherId}
+                    onValueChange={(v) => setSelectedTeacherId(String(v))}
+                    style={{ width: '100%', color: isDarkMode ? '#fff' : '#000' }}
+                  >
+                    {teachers.length === 0 && <Picker.Item label="No teachers" value="" />}
+                    {teachers.map(t => (
+                      <Picker.Item key={t.id} label={t.name} value={String(t.id)} />
+                    ))}
+                  </Picker>
+                )}
               </View>
             </View>
+            {timetable.length === 0 && (
+              <Text style={[styles.gridEmptyText, { fontSize: 13, marginBottom: 8 }]}>
+                No timetable yet. Open Create to generate one.
+              </Text>
+            )}
 
             {/* ZOOMABLE GRID */}
             <ZoomView
@@ -683,19 +714,20 @@ const ScheduleManagement = ({ navigation }) => {
           <>
             {/* Subjects */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Subjects</Text>
+              <Text style={styles.sectionTitle}>Lessons per week (every class)</Text>
               {subjectsConfig.length === 0 ? (
                 <Text style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontStyle: 'italic', marginLeft: 4 }}>
                   No subjects found. Add subjects in the Subjects section.
                 </Text>
               ) : (
                 subjectsConfig.map((subj, i) => (
-                  <View key={i} style={styles.inputRow}>
+                  <View key={subj.subject_name} style={styles.inputRow}>
                     <Text style={[styles.inputLabel]}>{subj.subject_name}</Text>
                     <TextInput
                       value={String(subj.lessons_per_week)}
                       onChangeText={(text) => updateSubjectLessons(i, text)}
                       keyboardType="numeric"
+                      maxLength={2}
                       style={[styles.input, { width: 80 }]}
                       placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
                     />
@@ -703,14 +735,42 @@ const ScheduleManagement = ({ navigation }) => {
                   </View>
                 ))
               )}
+              <Text style={{ marginLeft: 4, fontSize: 12, color: draftLessonsPerClass > draftSlots ? '#ef4444' : (isDarkMode ? '#94a3b8' : '#64748b') }}>
+                {draftLessonsPerClass} of {draftSlots} weekly slots used per class
+              </Text>
+            </View>
+
+            {/* Schedule Settings */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Bell schedule</Text>
+              {[
+                ['Day starts (HH:MM):', startTime, setStartTime, 'default'],
+                ['Periods per day:', periodsPerDay, setPeriodsPerDay, 'numeric'],
+                ['Minutes per lesson:', minutesPerLesson, setMinutesPerLesson, 'numeric'],
+                ['Minutes between lessons:', changeoverMinutes, setChangeoverMinutes, 'numeric'],
+              ].map(([label, value, setter, kb]) => (
+                <View key={label} style={styles.inputRow}>
+                  <Text style={styles.inputLabel}>{label}</Text>
+                  <TextInput
+                    value={value}
+                    onChangeText={(text) => setter(kb === 'numeric' ? text.replace(/[^0-9]/g, '') : text)}
+                    keyboardType={kb}
+                    maxLength={kb === 'numeric' ? 3 : 5}
+                    style={[styles.input, { width: 80 }]}
+                    placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
+                  />
+                </View>
+              ))}
             </View>
 
             {/* Breaks */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Breaks</Text>
               {breaks.map((brk, i) => (
-                <View key={i} style={styles.itemContainer}>
-                  <Text style={styles.itemText}>Period {brk.period}: {brk.label}</Text>
+                <View key={`${brk.after_period}-${i}`} style={styles.itemContainer}>
+                  <Text style={styles.itemText}>
+                    After period {brk.after_period}: {brk.label} ({brk.minutes} min)
+                  </Text>
                   <TouchableOpacity onPress={() => removeBreak(i)} style={styles.deleteButton}>
                     <Icon name="delete" size={16} color="#ef4444" />
                   </TouchableOpacity>
@@ -725,42 +785,31 @@ const ScheduleManagement = ({ navigation }) => {
                   placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
                 />
                 <TextInput
-                  placeholder="Period"
-                  value={String(newBreak.period)}
-                  onChangeText={(text) => setNewBreak({ ...newBreak, period: Number(text) || 1 })}
+                  placeholder="After P"
+                  value={String(newBreak.after_period)}
+                  onChangeText={(text) => setNewBreak({ ...newBreak, after_period: text.replace(/[^0-9]/g, '') })}
                   keyboardType="numeric"
+                  maxLength={2}
                   style={[styles.input, { width: 70, marginLeft: 6 }]}
+                  placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
+                />
+                <TextInput
+                  placeholder="Min"
+                  value={String(newBreak.minutes)}
+                  onChangeText={(text) => setNewBreak({ ...newBreak, minutes: text.replace(/[^0-9]/g, '') })}
+                  keyboardType="numeric"
+                  maxLength={3}
+                  style={[styles.input, { width: 60, marginLeft: 6 }]}
                   placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
                 />
                 <TouchableOpacity onPress={addBreak} style={styles.addButton}>
                   <Text style={styles.addButtonText}>Add</Text>
                 </TouchableOpacity>
               </View>
-            </View>
-
-            {/* Schedule Settings */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Schedule Settings</Text>
-              <View style={styles.inputRow}>
-                <Text style={styles.inputLabel}>Periods per day:</Text>
-                <TextInput
-                  value={String(periodsPerDay)}
-                  onChangeText={(text) => setPeriodsPerDay(Number(text) || 1)}
-                  keyboardType="numeric"
-                  style={[styles.input, { width: 80 }]}
-                  placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
-                />
-              </View>
-              <View style={styles.inputRow}>
-                <Text style={styles.inputLabel}>Minutes per lesson:</Text>
-                <TextInput
-                  value={String(minutesPerLesson)}
-                  onChangeText={(text) => setMinutesPerLesson(Number(text) || 1)}
-                  keyboardType="numeric"
-                  style={[styles.input, { width: 80 }]}
-                  placeholderTextColor={isDarkMode ? '#64748b' : '#94a3b8'}
-                />
-              </View>
+              <Text style={{ marginLeft: 4, fontSize: 12, color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+                Times: {Object.entries(computePeriodTimes(draftSettings))
+                  .map(([p, t]) => `P${p} ${t.start}`).join(' · ')}
+              </Text>
             </View>
 
             {/* Lower Grades */}
@@ -768,50 +817,39 @@ const ScheduleManagement = ({ navigation }) => {
               <Text style={styles.sectionTitle}>Lower Grades</Text>
               <View style={{ marginBottom: 8, marginLeft: 4 }}>
                 <Text style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: 12 }}>
-                  Select classes with dedicated teachers:
+                  Tick classes where one class teacher teaches every subject. Other classes get
+                  teachers by the subjects each teacher has chosen.
                 </Text>
               </View>
-              {classes.map(cls => (
-                <View key={cls} style={styles.inputRow}>
-                  <Text style={[styles.inputLabel, { flex: 1 }]}>{cls}</Text>
-                  <View style={{ flex: 2, marginRight: 8 }}>
-                    <Picker
-                      selectedValue={lowerGradeTeachers[cls] || ''}
-                      onValueChange={(val) => assignTeacherToLowerGrade(cls, val)}
-                      style={{ width: '100%', backgroundColor: isDarkMode ? '#2d303a' : '#fff', color: isDarkMode ? '#fff' : '#000' }}
-                    >
-                      <Picker.Item label="Select teacher" value="" />
-                      {teachers.map(t => (
-                        <Picker.Item key={t.id} label={t.name} value={t.id} />
-                      ))}
-                    </Picker>
+              {classes.map(cls => {
+                const ticked = cls in lowerGrades;
+                return (
+                  <View key={cls} style={styles.inputRow}>
+                    <TouchableOpacity onPress={() => toggleLowerGrade(cls)} style={{ justifyContent: 'center', marginRight: 8 }}>
+                      <Icon
+                        name={ticked ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                        size={20}
+                        color={ticked ? '#8b5cf6' : (isDarkMode ? '#64748b' : '#94a3b8')}
+                      />
+                    </TouchableOpacity>
+                    <Text style={[styles.inputLabel, { flex: 1 }]}>{cls}</Text>
+                    {ticked && (
+                      <View style={{ flex: 2 }}>
+                        <Picker
+                          selectedValue={String(lowerGrades[cls] ?? '')}
+                          onValueChange={(val) => assignTeacherToLowerGrade(cls, val)}
+                          style={{ width: '100%', backgroundColor: isDarkMode ? '#2d303a' : '#fff', color: isDarkMode ? '#fff' : '#000' }}
+                        >
+                          <Picker.Item label="Choose class teacher" value="" />
+                          {teachers.map(t => (
+                            <Picker.Item key={t.id} label={t.name} value={String(t.id)} />
+                          ))}
+                        </Picker>
+                      </View>
+                    )}
                   </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      const newLower = lowerGrades.includes(cls)
-                        ? lowerGrades.filter(c => c !== cls)
-                        : [...lowerGrades, cls];
-                      setLowerGrades(newLower);
-                      if (!newLower.includes(cls)) {
-                        setLowerGradeTeachers(prev => {
-                          const updated = { ...prev };
-                          delete updated[cls];
-                          return updated;
-                        });
-                      } else if (!lowerGradeTeachers[cls]) {
-                        setLowerGradeTeachers(prev => ({ ...prev, [cls]: teachers[0]?.id || '' }));
-                      }
-                    }}
-                    style={{ justifyContent: 'center' }}
-                  >
-                    <Icon 
-                      name={lowerGrades.includes(cls) ? "checkbox-marked" : "checkbox-blank-outline"} 
-                      size={20} 
-                      color={lowerGrades.includes(cls) ? "#8b5cf6" : (isDarkMode ? "#64748b" : "#94a3b8")} 
-                    />
-                  </TouchableOpacity>
-                </View>
-              ))}
+                );
+              })}
             </View>
 
             {/* Generate Button */}

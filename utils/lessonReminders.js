@@ -5,6 +5,7 @@
 // other scheduled notifications (assignment reminders, etc.) are left alone.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { computePeriodTimes } from './bellSchedule';
 
 export const REMINDER_LEAD_MINUTES = 5;
 const REMINDER_PREFIX = 'lesson-reminder:';
@@ -15,21 +16,16 @@ const MAX_SCHEDULED = 60;
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// Bell schedule: period number -> start/end (HH:MM, device local time).
-const PERIOD_TIMES = {
-  1: { start: '08:00', end: '08:40' },
-  2: { start: '08:45', end: '09:25' },
-  3: { start: '09:30', end: '10:10' },
-  4: { start: '10:30', end: '11:10' },
-  5: { start: '11:15', end: '11:55' },
-  6: { start: '12:00', end: '12:40' },
-  7: { start: '14:00', end: '14:40' },
-  8: { start: '14:45', end: '15:25' },
-};
+// Default bell schedule; screens pass the school's own times from
+// utils/bellSchedule.js (loadTimetableSettings + computePeriodTimes).
+const DEFAULT_PERIOD_TIMES = computePeriodTimes(null);
 
-/** Start/end for a period, or null when the period has no bell time. */
-export function getPeriodTime(period) {
-  return PERIOD_TIMES[Number(period)] || null;
+/**
+ * Start/end for a period (HH:MM, device local time), or null when the period
+ * has no bell time. `periodTimes` comes from computePeriodTimes(settings).
+ */
+export function getPeriodTime(period, periodTimes = DEFAULT_PERIOD_TIMES) {
+  return periodTimes[Number(period)] || null;
 }
 
 /** Day name for a Date, e.g. "Monday". */

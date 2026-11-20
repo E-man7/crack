@@ -1,7 +1,0 @@
-```xml
-<resources>
-    <!-- ...existing code... -->
-    <string name="app_name">L-Track</string>
-    <!-- ...existing code... -->
-</resources>
-```

@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../ThemeContext';
 import { BRAND_FONT } from '../../../constants/typography';
 import { getCurrentUserSchoolId, filterBySchoolId } from '../../../utils/schoolFilter';
+import { loadTimetableSettings, computePeriodTimes } from '../../../utils/bellSchedule';
 import FocusAwareStatusBar from '../../../components/layout/FocusAwareStatusBar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -633,13 +634,17 @@ const ProfileScreen = () => {
           filtered = timetable.filter(item => item.school_id === userSchoolId);
         }
 
+        // Lesson times come from the school's saved bell schedule.
+        const settings = await loadTimetableSettings(supabase, teacher.school_id);
+        const periodTimes = computePeriodTimes(settings);
+
         // Map to expected lessonSchedule structure
         // Periods without a bell time are skipped rather than shown at a made-up time.
         const mapped = filtered
-          .filter(lesson => getPeriodTime(lesson.period))
+          .filter(lesson => getPeriodTime(lesson.period, periodTimes))
           .sort((a, b) => a.period - b.period)
           .map(lesson => {
-          const time = getPeriodTime(lesson.period);
+          const time = getPeriodTime(lesson.period, periodTimes);
           return {
             day: lesson.day,
             period: lesson.period,

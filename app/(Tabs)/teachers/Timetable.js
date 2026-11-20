@@ -3,10 +3,9 @@ import supabase from "../../supabase";
 import { Alert, Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getPeriodTime, dayName } from '../../../utils/lessonReminders';
+import { loadTimetableSettings, computePeriodTimes, normalizeSettings } from '../../../utils/bellSchedule';
 import Screen from '../../../components/layout/Screen';
 
-const days = ["Monday","Tuesday","Wednesday","Thursday","Friday"]; // Only weekdays
-const DEFAULT_PERIODS = 8;
 const MAX_LESSONS_LIMIT = 12;
 
 function notify(message) {
@@ -24,6 +23,7 @@ const Timetable = () => {
   const [maxLessonsPerDay, setMaxLessonsPerDay] = useState('6');
   const [savingMaxLessons, setSavingMaxLessons] = useState(false);
   const [error, setError] = useState(null);
+  const [settings, setSettings] = useState(() => normalizeSettings(null));
 
   // Today is recomputed on every render so the highlight moves at midnight.
   const todayName = dayName();
@@ -44,7 +44,7 @@ const Timetable = () => {
     const [{ data: t, error: teacherError }, { data: subjectRows, error: subjectsError }] = await Promise.all([
       supabase
         .from("teachers")
-        .select("id, tsc_number, subjects, max_lessons_per_day")
+        .select("id, tsc_number, school_id, subjects, max_lessons_per_day")
         .eq("tsc_number", tscNumber)
         .single(),
       supabase.from("subjects").select("id, subject_name").order("subject_name"),
@@ -62,6 +62,7 @@ const Timetable = () => {
     const saved = Array.isArray(t.subjects) ? t.subjects : [];
     setSelectedSubjects(subjectList.filter(s => saved.includes(s.subject_name)).map(s => s.id));
     if (typeof t.max_lessons_per_day === 'number') setMaxLessonsPerDay(String(t.max_lessons_per_day));
+    setSettings(await loadTimetableSettings(supabase, t.school_id));
 
     const { data, error: timetableError } = await supabase
       .from("timetable")
@@ -137,17 +138,20 @@ const Timetable = () => {
     return scheduleMap[`${day}-${period}`];
   }
 
-  // Show every period that has a lesson, not just the first 8.
-  const periodCount = Math.max(DEFAULT_PERIODS, ...schedule.map(l => Number(l.period) || 0));
+  // Days and times come from the school's saved bell schedule.
+  const days = settings.days;
+  // Show every period that has a lesson, even past periods_per_day.
+  const periodCount = Math.max(settings.periods_per_day, ...schedule.map(l => Number(l.period) || 0));
   const periods = Array.from({ length: periodCount }, (_, i) => i + 1);
+  const periodTimes = computePeriodTimes(settings, periodCount);
 
   function periodLabel(period) {
-    const time = getPeriodTime(period);
+    const time = getPeriodTime(period, periodTimes);
     return time ? `P${period} · ${time.start}` : `P${period}`;
   }
 
   function lessonTimeText(lesson) {
-    const time = getPeriodTime(lesson.period);
+    const time = getPeriodTime(lesson.period, periodTimes);
     return time ? `${time.start}–${time.end}` : `Period ${lesson.period}`;
   }
 
