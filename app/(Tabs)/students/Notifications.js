@@ -10,10 +10,13 @@ import { parseISO } from 'date-fns/parseISO';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../ThemeContext'; 
 import Screen from '../../../components/layout/Screen';
+import { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 
 const NotificationsScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = getStyles(isDarkMode); 
+  // Phones show the floating hamburger top-right; move the count badge clear of it.
+  const { isSide } = useNavLayout();
 
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -214,7 +217,7 @@ const NotificationsScreen = () => {
       <View style={styles.headerContainer}>
         <Text style={styles.headerText}>Notifications</Text>
         {notifications.length > 0 && (
-          <View style={styles.notificationCount}>
+          <View style={[styles.notificationCount, !isSide && { right: 52 }]}>
             <Text style={styles.notificationCountText}>{notifications.length}</Text>
           </View>
         )}

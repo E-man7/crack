@@ -208,9 +208,10 @@ const TabNavigator = ({ navigation }) => {
 
   return (
     <>
-      {/* Hamburger menu always visible on Home tab */}
-      {/* On wide screens the same actions are in the sidebar. */}
-      {!nav.isSide && currentTab === 'Home' && (
+      {/* Hamburger menu on every tab (phones). Progress and Notifications keep
+          their top-right controls clear of it. On wide screens the same
+          actions are in the sidebar. */}
+      {!nav.isSide && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={openModal}>
             <Icon name="menu" size={32} color={isDarkMode ? "#49AAAE" : "#037f8c"} />

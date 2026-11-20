@@ -36,6 +36,7 @@ import supabase from '../../supabase';
 import { useCachedQuery } from '../../utils/useCachedQuery';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
+import { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { toLocalDateStr, dayStr, parseLocalDate } from '../../../utils/classroom';
 import {
   fetchSchoolTerms,
@@ -160,6 +161,8 @@ function buildTerms(calendarTerms, reports) {
 const ProgressScreen = () => {
   const { isDarkMode } = useTheme();
   const styles = useMemo(() => getStyles(isDarkMode), [isDarkMode]);
+  // Phones show the floating hamburger top-right; keep the header icons clear of it.
+  const { isSide } = useNavLayout();
   const accent = isDarkMode ? '#0984e3' : '#4A6FA5';
 
   const [selectedTermKey, setSelectedTermKey] = useState(null);
@@ -726,7 +729,7 @@ const ProgressScreen = () => {
     <Screen maxWidth={900} background={screenBg} keyboard>
       <View style={styles.container}>
         {/* Header */}
-        <View style={styles.headerContainer}>
+        <View style={[styles.headerContainer, !isSide && { paddingRight: 44 }]}>
           <Text style={styles.headerTitle}>Academic Progress</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity
