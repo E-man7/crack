@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import supabase from "../../supabase";
-import { Alert, Platform, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Alert, View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getPeriodTime, dayName } from '../../../utils/lessonReminders';
 import { loadTimetableSettings, computePeriodTimes, normalizeSettings } from '../../../utils/bellSchedule';
@@ -155,76 +155,9 @@ const Timetable = () => {
     return time ? `${time.start}–${time.end}` : `Period ${lesson.period}`;
   }
 
-  // Native/modal editing not implemented for mobile; just show the timetable
-  if (Platform.OS === 'web') {
-    return (
-      <div className="p-6">
-        <h1 className="text-2xl font-bold mb-4">Lesson Timetable</h1>
-        {error ? <p className="text-red-600 mb-2">{error}</p> : null}
-        <div className="overflow-x-auto">
-          <table className="table-auto border-collapse border border-gray-400 w-full text-sm">
-            <thead>
-              <tr className="bg-gray-200">
-                <th className="border border-gray-400 px-2 py-1">Day</th>
-                {periods.map(p => (
-                  <th key={p} className="border border-gray-400 px-2 py-1 whitespace-nowrap">{periodLabel(p)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {days.map(day => (
-                <tr key={day}>
-                  <td
-                    className={
-                      "border border-gray-400 px-2 py-1 font-bold" +
-                      (day === todayName ? " bg-yellow-200" : "")
-                    }
-                  >
-                    {day}
-                  </td>
-                  {periods.map(period => {
-                    const lesson = getLesson(day, period);
-                    // Always render the cell, show info if lesson exists
-                    return (
-                      <td
-                        key={period}
-                        className={
-                          "border border-gray-400 px-2 py-1" +
-                          (day === todayName ? " bg-yellow-100" : "")
-                        }
-                        onClick={lesson ? () => setSelectedLesson(lesson) : undefined}
-                        style={{ cursor: lesson ? "pointer" : "default" }}
-                      >
-                        {lesson ? (
-                          <div>
-                            <p className="font-semibold">{lesson.subject}</p>
-                            <p className="text-xs">Class: {lesson.class_name}</p>
-                            <p className="text-xs">{lessonTimeText(lesson)}</p>
-                          </div>
-                        ) : null}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {selectedLesson && (
-          <div className="mt-4 p-4 border border-gray-300 rounded">
-            <p className="font-bold mb-1">Lesson Details</p>
-            <p>Subject: {selectedLesson.subject}</p>
-            <p>Class: {selectedLesson.class_name}</p>
-            <p>Day: {selectedLesson.day}</p>
-            <p>Time: {lessonTimeText(selectedLesson)} (period {selectedLesson.period})</p>
-            <button className="mt-2 px-3 py-1 rounded bg-sky-700 text-white" onClick={() => setSelectedLesson(null)}>Close</button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Native (mobile/tablet) view
+  // One layout for phones and web (react-native-web renders it). The old web-only
+  // branch used raw HTML + Tailwind classes, which aren't set up on web, so it
+  // showed white text on a light background.
   return (
     <Screen maxWidth={900} background="#f8f9fa" keyboard>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -281,7 +214,7 @@ const Timetable = () => {
       <ScrollView horizontal>
         <View>
           <View style={styles.row}>
-            <Text style={[styles.cell, styles.bold, styles.headerCell]}>Day</Text>
+            <Text style={[styles.cell, styles.dayCell, styles.bold, styles.headerCell]}>Day</Text>
             {periods.map(p => (
               <Text key={p} style={[styles.cell, styles.bold, styles.headerCell]}>{periodLabel(p)}</Text>
             ))}
@@ -291,6 +224,7 @@ const Timetable = () => {
               <Text
                 style={[
                   styles.cell,
+                  styles.dayCell,
                   styles.bold,
                   styles.headerCell,
                   day === todayName && styles.todayHeader
@@ -349,7 +283,8 @@ const styles = StyleSheet.create({
   content: { padding: 16 },
   title: { fontSize: 22, fontWeight: 'bold', marginBottom: 16, textAlign: 'center' },
   row: { flexDirection: 'row' },
-  cell: { minWidth: 90, padding: 8, borderWidth: 1, borderColor: '#ccc', alignItems: 'center', justifyContent: 'center' },
+  cell: { width: 100, padding: 8, borderWidth: 1, borderColor: '#ccc', alignItems: 'center', justifyContent: 'center' },
+  dayCell: { width: 110 },
   headerCell: { backgroundColor: '#e2e8f0', fontWeight: 'bold', textAlign: 'center' },
   bold: { fontWeight: 'bold', textAlign: 'center' },
   lessonBox: { backgroundColor: '#e0f2fe', borderRadius: 6, padding: 4, alignItems: 'center' },
@@ -378,7 +313,7 @@ const styles = StyleSheet.create({
   saveBtn: { backgroundColor: '#0369a1', padding: 8, borderRadius: 6, alignItems: 'center' },
   maxLessonsSection: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, backgroundColor: '#fff', padding: 10, borderRadius: 8, elevation: 1 },
   maxLessonsLabel: { fontWeight: 'bold', fontSize: 15, marginRight: 8 },
-  maxLessonsInput: { minWidth: 48, minHeight: 44, paddingHorizontal: 6, borderWidth: 1, borderColor: '#ccc', borderRadius: 6, textAlign: 'center', marginRight: 8, backgroundColor: '#e0e7ff' },
+  maxLessonsInput: { width: 56, minHeight: 44, color: '#1e293b', paddingHorizontal: 6, borderWidth: 1, borderColor: '#ccc', borderRadius: 6, textAlign: 'center', marginRight: 8, backgroundColor: '#e0e7ff' },
 });
 
 export default Timetable;
