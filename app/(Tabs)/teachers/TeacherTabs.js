@@ -629,7 +629,8 @@ const TeacherTabs = () => {
       <Stack.Screen name="Timetable" component={Timetable} />
       {/* --- Add Director Dashboard Route --- */}
       <Stack.Screen name="Navigator" component={require('../Director/Navigator').default} />
-      <Stack.Screen name="DirectorDashboard" component={require('../Director/DirectorDashboard').default} />
+      {/* Old route name for the director area; same gated screens as "Navigator". */}
+      <Stack.Screen name="DirectorDashboard" component={require('../Director/Navigator').default} />
       <Stack.Screen name="academicpanel" component={require('../eventsmngr/academicpanel').default} />
     </Stack.Navigator>
   );

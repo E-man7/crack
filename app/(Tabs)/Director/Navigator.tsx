@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { View, TouchableOpacity, StyleSheet, Modal, Text, Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
 import AdaptiveTabBar, { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -12,10 +13,13 @@ import AcademicPerformanceAnalytics from "./AcademicPerformanceAnalytics";
 import StaffManagement from "./StaffManagement";
 import FinancialOversight from "./FinancialOversight";
 import RealTimeGPSMonitoring from "./RealTimeGPSMonitoring";
+import { DirectorGate, useDirector } from "../../../utils/director";
 
 const Tab = createBottomTabNavigator();
 
-const Navigator: React.FC = () => {
+const DirectorTabs: React.FC = () => {
+  const navigation = useNavigation<any>();
+  const { director } = useDirector();
   const { isDarkMode, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   // Grows with the home indicator / Android nav bar and the user's font size.
@@ -24,35 +28,14 @@ const Navigator: React.FC = () => {
     borderTopColor: isDarkMode ? '#181A20' : '#eee',
   });
   const [modalVisible, setModalVisible] = useState(false);
-  const [userInfo, setUserInfo] = useState(null);
   const [currentTab, setCurrentTab] = useState('Dashboard');
   // Bottom tabs on phones, rail / sidebar on tablets and desktop.
   const nav = useNavLayout();
 
-  useEffect(() => {
-    checkUserInfo();
-  }, []);
-
-  const checkUserInfo = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const tscNumber = user.user_metadata?.tsc_number;
-        if (tscNumber) {
-          const { data: teacherData } = await supabase
-            .from('teachers')
-            .select('*')
-            .eq('tsc_number', tscNumber)
-            .maybeSingle();
-          
-          if (teacherData) {
-            setUserInfo(teacherData);
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Error checking user info:', error);
-    }
+  // Directors are teachers too: back to the normal teacher screens.
+  const openTeacherView = () => {
+    setModalVisible(false);
+    navigation.navigate('Main');
   };
 
   const handleLogout = async () => {
@@ -193,7 +176,7 @@ const Navigator: React.FC = () => {
                   style={{ marginBottom: 8 }}
                 />
                 <Text style={styles.userName}>
-                  {userInfo?.name || 'Director'}
+                  {director?.name || 'Director'}
                 </Text>
                 <Text style={styles.userRole}>
                   School Director
@@ -223,6 +206,11 @@ const Navigator: React.FC = () => {
                 </Text>
               </TouchableOpacity>
 
+              <TouchableOpacity style={styles.menuItem} onPress={openTeacherView} activeOpacity={0.7}>
+                <Icon name="school-outline" size={20} color="#1976d2" style={styles.menuIcon} />
+                <Text style={styles.menuText}>Teacher view</Text>
+              </TouchableOpacity>
+
               <View style={styles.divider} />
 
               {/* Logout */}
@@ -249,8 +237,9 @@ const Navigator: React.FC = () => {
           <AdaptiveTabBar
             {...props}
             mode={nav.mode}
-            header={{ name: (userInfo as any)?.name || 'Director', subtitle: 'School Director' }}
+            header={{ name: director?.name || 'Director', subtitle: 'School Director' }}
             menu={[
+              { key: 'teacher', label: 'Teacher view', icon: 'school-outline', iconColor: '#1976d2', onPress: openTeacherView },
               { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
               { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
             ]}
@@ -276,11 +265,10 @@ const Navigator: React.FC = () => {
           tabBarActiveTintColor: isDarkMode ? '#1976d2' : '#1976d2',
           tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
         })}
-        screenListeners={{
-          tabPress: (e) => {
-            setCurrentTab(e.target?.split('-')[0] || e.route?.name || 'Dashboard');
-          },
-        }}
+        // Follows the open tab however it was reached (tap, sidebar, link, back).
+        screenListeners={({ route }) => ({
+          focus: () => setCurrentTab(route.name),
+        })}
       >
         <Tab.Screen name="Dashboard" component={DashboardOverview} />
         <Tab.Screen name="Analytics" component={AcademicPerformanceAnalytics} />
@@ -289,6 +277,16 @@ const Navigator: React.FC = () => {
         <Tab.Screen name="GPS" component={RealTimeGPSMonitoring} />
       </Tab.Navigator>
     </>
+  );
+};
+
+// Only the school's director gets in (see utils/director.js).
+const Navigator: React.FC = () => {
+  const navigation = useNavigation<any>();
+  return (
+    <DirectorGate onLeave={() => navigation.navigate('Main')}>
+      <DirectorTabs />
+    </DirectorGate>
   );
 };
 

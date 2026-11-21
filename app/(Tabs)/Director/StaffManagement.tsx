@@ -1,4 +1,5 @@
-// StaffManagement.jsx
+// Director's staff screen: who holds which admin role, assigning/removing
+// roles, and school-wide announcements.
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -8,487 +9,390 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
+  RefreshControl,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import supabase from '../../supabase';
-import { getCurrentUserSchoolId } from '../../../utils/schoolFilter';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
+import { notify, confirmAsync } from '../../../utils/classroom';
+import { useDirector, DIRECTOR_ROLE } from '../../../utils/director';
 
-type Teacher = {
-  id: number;
-  name: string;
-  tsc_number: string;
-  role?: string;
-  role_id?: string;
-};
+type Teacher = { id: number; name: string; tsc_number: string; role?: string; role_id?: string };
+type RoleRow = { id: string; name: string; teacher_tsc_number: string | null; role: string };
+type Announcement = { id: string; title: string; content: string; created_at: string };
+
+// Roles a director can give. The value is what's stored in admin_roles.role;
+// "Academic Dean" and "Transport Manager" open their own tools, the others
+// open the admin panel. (Class teachers are set on the teacher record, not here.)
+const ASSIGNABLE_ROLES = [
+  'Academic Dean',
+  'Transport Manager',
+  'Exam Officer',
+  'Head of Department',
+  'Discipline Master',
+  'Sports Coordinator',
+];
 
 const StaffManagement = () => {
   const { isDarkMode } = useTheme();
+  const { schoolId, director } = useDirector();
   const [teachersWithRoles, setTeachersWithRoles] = useState<Teacher[]>([]);
   const [teachersWithoutRoles, setTeachersWithoutRoles] = useState<Teacher[]>([]);
-  const [nonTeachingAdmins, setNonTeachingAdmins] = useState<{ name: string; role: string }[]>([]);
-  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
-  const [selectedTeacher, setSelectedTeacher] = useState<string | null>(null);
+  const [nonTeachingAdmins, setNonTeachingAdmins] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [selectedTeacher, setSelectedTeacher] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<string>('');
+  const [title, setTitle] = useState('');
   const [announcement, setAnnouncement] = useState('');
-  const [sentAnnouncements, setSentAnnouncements] = useState<string[]>([]);
+  const [sentAnnouncements, setSentAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const bgColor = isDarkMode ? '#1E293B' : '#FFFFFF';
   const borderColor = isDarkMode ? '#334155' : '#E2E8F0';
   const textColor = isDarkMode ? '#E2E8F0' : '#1E293B';
+  const mutedColor = isDarkMode ? '#94A3B8' : '#64748B';
 
   const fetchStaffData = useCallback(async () => {
+    setLoadError(null);
     try {
-      const schoolId = await getCurrentUserSchoolId();
-      if (!schoolId) throw new Error('No school assigned');
+      const [teachersRes, rolesRes, sentRes] = await Promise.all([
+        supabase.from('teachers').select('id, name, tsc_number').eq('school_id', schoolId).order('name'),
+        supabase.from('admin_roles').select('id, name, teacher_tsc_number, role').eq('school_id', schoolId),
+        supabase
+          .from('notifications')
+          .select('id, title, content, created_at')
+          .eq('school_id', schoolId)
+          .eq('created_by', director.tsc_number)
+          .eq('recipient_type', 'all')
+          .order('created_at', { ascending: false })
+          .limit(5),
+      ]);
+      if (teachersRes.error) throw teachersRes.error;
+      if (rolesRes.error) throw rolesRes.error;
+      if (sentRes.error) throw sentRes.error;
 
-      // Fetch all teachers
-      const { data: allTeachersData, error: teachersError } = await supabase
-        .from('teachers')
-        .select('id, name, tsc_number')
-        .eq('school_id', schoolId);
+      const teachers = teachersRes.data || [];
+      const roles: RoleRow[] = rolesRes.data || [];
+      const teacherTscSet = new Set(teachers.map((t) => t.tsc_number));
 
-      if (teachersError) throw teachersError;
-      const safeTeachers = Array.isArray(allTeachersData) ? allTeachersData : [];
-      const teacherTscSet = new Set(safeTeachers.map(t => t.tsc_number));
-
-      // Fetch all admin roles
-      const { data: rolesData, error: rolesError } = await supabase
-        .from('admin_roles')
-        .select('id, name, teacher_tsc_number, role')
-        .eq('school_id', schoolId);
-
-      if (rolesError) throw rolesError;
-      const safeRoles = Array.isArray(rolesData) ? rolesData : [];
-
-      // 1. Teachers WITH roles
-      const teachersWithRolesList: Teacher[] = [];
-      const teachersWithoutRolesList: Teacher[] = [];
-
-      safeTeachers.forEach(teacher => {
-        const assignedRole = safeRoles.find(r => r.teacher_tsc_number === teacher.tsc_number);
-        if (assignedRole) {
-          teachersWithRolesList.push({
-            id: teacher.id,
-            name: teacher.name || 'Unnamed',
-            tsc_number: teacher.tsc_number,
-            role: assignedRole.role || assignedRole.name || '—',
-            role_id: assignedRole.id,
-          });
-        } else {
-          teachersWithoutRolesList.push({
-            id: teacher.id,
-            name: teacher.name || 'Unnamed',
-            tsc_number: teacher.tsc_number,
-          });
-        }
+      const withRoles: Teacher[] = [];
+      const withoutRoles: Teacher[] = [];
+      teachers.forEach((teacher) => {
+        const assigned = roles.find((r) => r.teacher_tsc_number === teacher.tsc_number);
+        const base = { id: teacher.id, name: teacher.name || 'Unnamed', tsc_number: teacher.tsc_number };
+        if (assigned) withRoles.push({ ...base, role: assigned.role || '—', role_id: assigned.id });
+        else withoutRoles.push(base);
       });
 
-      // 2. Non-teaching admins: roles with no matching teacher
-      const nonTeaching = safeRoles
-        .filter(role => !role.teacher_tsc_number || !teacherTscSet.has(role.teacher_tsc_number))
-        .map(role => ({
-          name: role.name || 'Unnamed Admin',
-          role: role.role || role.name || '—',
-        }));
-
-      setTeachersWithRoles(teachersWithRolesList);
-      setTeachersWithoutRoles(teachersWithoutRolesList);
-      setNonTeachingAdmins(nonTeaching);
-
-      // Set available roles for assignment (hardcoded list)
-      const hardcodedRoles = [
-        'Class Teacher',
-        'Exam Officer',
-        'Transport Manager',
-        'Discipline Master',
-        'Head of Department',
-        'Sports Coordinator',
-      ].map((name, i) => ({ id: i.toString(), name }));
-      setRoles(hardcodedRoles);
-
-    } catch (err) {
+      setTeachersWithRoles(withRoles);
+      setTeachersWithoutRoles(withoutRoles);
+      setNonTeachingAdmins(roles
+        .filter((r) => !r.teacher_tsc_number || !teacherTscSet.has(r.teacher_tsc_number))
+        .map((r) => ({ id: r.id, name: r.name || 'Unnamed admin', role: r.role || '—' })));
+      setSentAnnouncements(sentRes.data || []);
+    } catch (err: any) {
       console.error('Staff fetch error:', err);
-      Alert.alert('Error', 'Failed to load staff data');
+      setLoadError(err?.message || 'Failed to load staff data');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [schoolId, director.tsc_number]);
 
-  useEffect(() => {
-    fetchStaffData();
-  }, [fetchStaffData]);
+  useEffect(() => { fetchStaffData(); }, [fetchStaffData]);
 
   const handleAssignRole = async () => {
-    if (!selectedTeacher || !selectedRole) {
-      Alert.alert('Missing Info', 'Please select a teacher and a role');
+    const teacher = teachersWithoutRoles.find((t) => t.tsc_number === selectedTeacher);
+    if (!teacher || !ASSIGNABLE_ROLES.includes(selectedRole)) {
+      notify('Missing info', 'Please select a teacher and a role.');
       return;
     }
-
     setAssigning(true);
     try {
-      const teacher = teachersWithoutRoles.find(t => t.tsc_number === selectedTeacher);
-      if (!teacher) return;
-
-      const selectedRoleObj = roles.find(r => r.id === selectedRole);
-      if (!selectedRoleObj) return;
-
-      const { error } = await supabase
-        .from('admin_roles')
-        .insert({
-          school_id: await getCurrentUserSchoolId(),
-          teacher_tsc_number: teacher.tsc_number,
-          role: selectedRoleObj.name,
-          name: selectedRoleObj.name,
-        });
-
+      const { error } = await supabase.from('admin_roles').insert({
+        school_id: schoolId,
+        teacher_tsc_number: teacher.tsc_number,
+        name: teacher.name, // admin_roles.name is the person's name
+        role: selectedRole,
+      });
       if (error) throw error;
-
-      Alert.alert('Success', 'Role assigned successfully');
-      fetchStaffData(); // refresh
-      setSelectedTeacher(null);
+      notify('Role assigned', `${teacher.name} is now ${selectedRole}.`);
+      setSelectedTeacher('');
       setSelectedRole('');
-    } catch (err) {
+      fetchStaffData();
+    } catch (err: any) {
       console.error('Assign role error:', err);
-      Alert.alert('Error', 'Failed to assign role');
+      notify('Error', err?.message || 'Failed to assign role');
     } finally {
       setAssigning(false);
     }
   };
 
-  const handleSendAnnouncement = () => {
-    if (announcement.trim()) {
-      setSentAnnouncements(msgs => [...msgs, announcement]);
-      setAnnouncement('');
+  const handleRemoveRole = async (teacher: Teacher) => {
+    if (!teacher.role_id || teacher.role === DIRECTOR_ROLE) return;
+    if (!(await confirmAsync('Remove role?', `${teacher.name} will no longer be ${teacher.role}.`, 'Remove', true))) return;
+    setRemovingId(teacher.role_id);
+    try {
+      const { error } = await supabase.from('admin_roles').delete().eq('id', teacher.role_id).eq('school_id', schoolId);
+      if (error) throw error;
+      fetchStaffData();
+    } catch (err: any) {
+      console.error('Remove role error:', err);
+      notify('Error', err?.message || 'Failed to remove role');
+    } finally {
+      setRemovingId(null);
     }
   };
 
+  const handleSendAnnouncement = async () => {
+    const t = title.trim();
+    const body = announcement.trim();
+    if (!t || !body) {
+      notify('Missing info', 'Add a title and a message.');
+      return;
+    }
+    if (!(await confirmAsync('Send announcement?', `"${t}" will go to every student and parent at the school.`, 'Send'))) return;
+    setSending(true);
+    try {
+      const { error } = await supabase.from('notifications').insert({
+        title: t,
+        content: body,
+        recipient_type: 'all',
+        recipient_id: null,
+        created_by: director.tsc_number,
+        school_id: schoolId,
+        notification_type: 'announcement',
+      });
+      if (error) throw error;
+      setTitle('');
+      setAnnouncement('');
+      notify('Sent', 'Your announcement is now in every student and parent’s notifications.');
+      fetchStaffData();
+    } catch (err: any) {
+      console.error('Announcement error:', err);
+      notify('Error', err?.message || 'Failed to send announcement');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const pageBg = isDarkMode ? '#0f172a' : '#f8fafc';
   if (loading) {
     return (
-      <Screen maxWidth={900}>
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1976d2" />
-        <Text style={{ marginTop: 12, color: textColor }}>Loading staff...</Text>
-      </View>
+      <Screen maxWidth={900} background={pageBg}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#1976d2" />
+          <Text style={{ marginTop: 12, color: textColor }}>Loading staff...</Text>
+        </View>
       </Screen>
     );
   }
 
+  const section = [styles.section, { backgroundColor: bgColor, borderColor }];
+  const pickerStyle = [styles.picker, { color: textColor, backgroundColor: isDarkMode ? '#334155' : '#F8FAFC' }];
+  const inputStyle = [styles.input, { color: textColor, borderColor, backgroundColor: isDarkMode ? '#334155' : '#F8FAFC' }];
+
   return (
-    <Screen maxWidth={900} background={isDarkMode ? '#0f172a' : '#f8fafc'} keyboard>
-    <ScrollView style={[styles.container, { backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc' }]}>
-      <Text style={[styles.heading, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>Staff Management</Text>
+    <Screen maxWidth={900} background={pageBg} keyboard>
+      <ScrollView
+        style={[styles.container, { backgroundColor: pageBg }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchStaffData(); }} />}
+      >
+        <Text style={[styles.heading, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>Staff Management</Text>
+        {loadError ? (
+          <TouchableOpacity onPress={() => { setLoading(true); fetchStaffData(); }} style={styles.errorBox}>
+            <Text style={styles.errorText}>⚠️ {loadError} · tap to retry</Text>
+          </TouchableOpacity>
+        ) : null}
 
-      {/* Teachers WITH Roles */}
-      <View style={[styles.section, { backgroundColor: bgColor, borderColor }]}>
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.subheading, { color: textColor }]}>Staff with Assigned Roles</Text>
-          <MaterialIcons name="admin-panel-settings" size={20} color="#1976d2" />
-        </View>
-        {teachersWithRoles.length > 0 ? (
-          teachersWithRoles.map(teacher => (
-            <View key={teacher.tsc_number} style={styles.teacherCard}>
-              <View>
-                <Text style={[styles.teacherName, { color: textColor }]}>{teacher.name}</Text>
-                <Text style={styles.teacherTsc}>TSC: {teacher.tsc_number}</Text>
-              </View>
-              <View style={styles.roleBadge}>
-                <Text style={styles.roleText}>{teacher.role}</Text>
-              </View>
-            </View>
-          ))
-        ) : (
-          <Text style={[styles.emptyText, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>
-            No staff with roles yet.
-          </Text>
-        )}
-      </View>
-
-      {/* Non-Teaching Admins */}
-      {nonTeachingAdmins.length > 0 && (
-        <View style={[styles.section, { backgroundColor: bgColor, borderColor }]}>
+        {/* Staff with roles */}
+        <View style={section}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.subheading, { color: textColor }]}>Non-Teaching Admins</Text>
-            <MaterialIcons name="supervisor-account" size={20} color="#8B5CF6" />
+            <Text style={[styles.subheading, { color: textColor }]}>Staff with Assigned Roles</Text>
+            <MaterialIcons name="admin-panel-settings" size={20} color="#1976d2" />
           </View>
-          {nonTeachingAdmins.map((admin, idx) => (
-            <View key={idx} style={styles.teacherCard}>
-              <View>
-                <Text style={[styles.teacherName, { color: textColor }]}>{admin.name}</Text>
-                <Text style={styles.teacherTsc}>Role: {admin.role}</Text>
+          {teachersWithRoles.length > 0 ? (
+            teachersWithRoles.map((teacher) => (
+              <View key={teacher.tsc_number} style={[styles.teacherCard, { borderBottomColor: borderColor }]}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={[styles.teacherName, { color: textColor }]}>{teacher.name}</Text>
+                  <Text style={[styles.teacherTsc, { color: mutedColor }]}>TSC: {teacher.tsc_number}</Text>
+                </View>
+                <View style={styles.roleBadge}>
+                  <Text style={styles.roleText}>{teacher.role}</Text>
+                </View>
+                {teacher.role !== DIRECTOR_ROLE ? (
+                  <TouchableOpacity
+                    accessibilityLabel={`Remove ${teacher.role} role from ${teacher.name}`}
+                    onPress={() => handleRemoveRole(teacher)}
+                    disabled={removingId === teacher.role_id}
+                    style={styles.removeButton}
+                  >
+                    {removingId === teacher.role_id
+                      ? <ActivityIndicator size="small" color="#EF4444" />
+                      : <MaterialIcons name="remove-circle-outline" size={22} color="#EF4444" />}
+                  </TouchableOpacity>
+                ) : null}
               </View>
+            ))
+          ) : (
+            <Text style={[styles.emptyText, { color: mutedColor }]}>No staff with roles yet.</Text>
+          )}
+        </View>
+
+        {nonTeachingAdmins.length > 0 && (
+          <View style={section}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.subheading, { color: textColor }]}>Non-Teaching Admins</Text>
+              <MaterialIcons name="supervisor-account" size={20} color="#8B5CF6" />
+            </View>
+            {nonTeachingAdmins.map((admin) => (
+              <View key={admin.id} style={[styles.teacherCard, { borderBottomColor: borderColor }]}>
+                <View>
+                  <Text style={[styles.teacherName, { color: textColor }]}>{admin.name}</Text>
+                  <Text style={[styles.teacherTsc, { color: mutedColor }]}>Role: {admin.role}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Assign a role */}
+        <View style={section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.subheading, { color: textColor }]}>Assign a Role</Text>
+            <MaterialIcons name="person-add-alt" size={20} color="#10B981" />
+          </View>
+          {teachersWithoutRoles.length > 0 ? (
+            <>
+              <View style={styles.assignRow}>
+                <View style={styles.pickerWrapper}>
+                  <Picker selectedValue={selectedTeacher} onValueChange={(v) => setSelectedTeacher(String(v))} style={pickerStyle} dropdownIconColor="#1976d2">
+                    <Picker.Item label="Select teacher" value="" />
+                    {teachersWithoutRoles.map((t) => (
+                      <Picker.Item key={t.tsc_number} label={t.name} value={t.tsc_number} />
+                    ))}
+                  </Picker>
+                </View>
+                <View style={styles.pickerWrapper}>
+                  <Picker selectedValue={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} style={pickerStyle} dropdownIconColor="#1976d2">
+                    <Picker.Item label="Select role" value="" />
+                    {ASSIGNABLE_ROLES.map((r) => <Picker.Item key={r} label={r} value={r} />)}
+                  </Picker>
+                </View>
+                <TouchableOpacity
+                  style={[styles.assignButton, (assigning || !selectedTeacher || !selectedRole) && { opacity: 0.6 }]}
+                  onPress={handleAssignRole}
+                  disabled={assigning || !selectedTeacher || !selectedRole}
+                >
+                  {assigning ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.assignButtonText}>Assign</Text>}
+                </TouchableOpacity>
+              </View>
+              <Text style={[styles.hint, { color: mutedColor }]}>
+                Academic Dean and Transport Manager open their own tools; other roles open the admin panel.
+                A teacher holds one role at a time — remove it above to change it.
+              </Text>
+              <Text style={[styles.listTitle, { color: mutedColor }]}>Teachers without a role ({teachersWithoutRoles.length})</Text>
+              {teachersWithoutRoles.map((teacher) => (
+                <View key={teacher.tsc_number} style={[styles.teacherRow, { borderBottomColor: borderColor }]}>
+                  <Text style={[styles.teacherName, { color: textColor }]} numberOfLines={1}>{teacher.name}</Text>
+                  <Text style={[styles.teacherTsc, { color: mutedColor }]} numberOfLines={1}>TSC: {teacher.tsc_number}</Text>
+                </View>
+              ))}
+            </>
+          ) : (
+            <Text style={[styles.emptyText, { color: mutedColor }]}>Every teacher already has a role.</Text>
+          )}
+        </View>
+
+        {/* Announcements */}
+        <View style={section}>
+          <Text style={[styles.subheading, { color: textColor }]}>School Announcement</Text>
+          <Text style={[styles.hint, { color: mutedColor, marginTop: 4 }]}>Goes to every student and parent at the school.</Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Title"
+            placeholderTextColor="#94A3B8"
+            maxLength={120}
+            style={[inputStyle, { marginTop: 12 }]}
+          />
+          <View style={styles.announcementRow}>
+            <TextInput
+              value={announcement}
+              onChangeText={setAnnouncement}
+              placeholder="Message..."
+              placeholderTextColor="#94A3B8"
+              multiline
+              style={[inputStyle, { flex: 1, minHeight: 70, textAlignVertical: 'top' }]}
+            />
+            <TouchableOpacity
+              accessibilityLabel="Send announcement"
+              style={[styles.sendButton, sending && { opacity: 0.6 }]}
+              onPress={handleSendAnnouncement}
+              disabled={sending}
+            >
+              {sending ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="send" size={20} color="#fff" />}
+            </TouchableOpacity>
+          </View>
+          {sentAnnouncements.length ? (
+            <Text style={[styles.listTitle, { color: mutedColor }]}>Recently sent</Text>
+          ) : null}
+          {sentAnnouncements.map((msg) => (
+            <View key={msg.id} style={styles.announcementBubble}>
+              <Text style={[styles.announcementText, { fontWeight: '700' }]}>{msg.title}</Text>
+              <Text style={styles.announcementText}>{msg.content}</Text>
+              <Text style={styles.announcementDate}>{new Date(msg.created_at).toLocaleString()}</Text>
             </View>
           ))}
         </View>
-      )}
-
-      {/* Teachers WITHOUT Roles */}
-      <View style={[styles.section, { backgroundColor: bgColor, borderColor }]}>
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.subheading, { color: textColor }]}>Teachers Without Roles</Text>
-          <MaterialIcons name="person-off" size={20} color="#EF4444" />
-        </View>
-        {teachersWithoutRoles.length > 0 ? (
-          <>
-            <View style={styles.assignRow}>
-              <View style={styles.pickerWrapper}>
-                <Picker
-                  selectedValue={selectedTeacher}
-                  onValueChange={setSelectedTeacher}
-                  style={styles.picker}
-                  dropdownIconColor="#1976d2"
-                >
-                  <Picker.Item label="Select Teacher" value="" />
-                  {teachersWithoutRoles.map(t => (
-                    <Picker.Item key={t.tsc_number} label={t.name} value={t.tsc_number} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerWrapper}>
-                <Picker
-                  selectedValue={selectedRole}
-                  onValueChange={setSelectedRole}
-                  style={styles.picker}
-                  dropdownIconColor="#1976d2"
-                >
-                  <Picker.Item label="Select Role" value="" />
-                  <Picker.Item label="Class Teacher" value="class_teacher" />
-                  <Picker.Item label="Exam Officer" value="exam_officer" />
-                  <Picker.Item label="Transport Manager" value="transport_manager" />
-                  <Picker.Item label="Discipline Master" value="discipline_master" />
-                  <Picker.Item label="Head of Department" value="hod" />
-                  <Picker.Item label="Sports Coordinator" value="sports_coordinator" />
-                </Picker>
-              </View>
-              <TouchableOpacity
-                style={[styles.assignButton, assigning && { opacity: 0.6 }]}
-                onPress={handleAssignRole}
-                disabled={assigning}
-              >
-                {assigning ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.assignButtonText}>Assign</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {/* Improved teacher list with full visibility */}
-            <View style={styles.teacherList}>
-              {teachersWithoutRoles.map(teacher => (
-                <View key={teacher.tsc_number} style={styles.teacherRow}>
-                  <View style={styles.teacherInfo}>
-                    <Text
-                      style={[styles.teacherName, { color: textColor }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.85}
-                    >
-                      {teacher.name}
-                    </Text>
-                    <Text
-                      style={styles.teacherTsc}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.8}
-                    >
-                      TSC: {teacher.tsc_number}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : (
-          <Text style={[styles.emptyText, { color: isDarkMode ? '#94A3B8' : '#64748B' }]}>
-            All teachers have roles assigned.
-          </Text>
-        )}
-      </View>
-
-      {/* Announcements */}
-      <View style={[styles.section, { backgroundColor: bgColor, borderColor }]}>
-        <Text style={[styles.subheading, { color: textColor }]}>Send Announcement</Text>
-        <View style={styles.announcementRow}>
-          <TextInput
-            value={announcement}
-            onChangeText={setAnnouncement}
-            placeholder="Type announcement..."
-            placeholderTextColor={isDarkMode ? '#94A3B8' : '#94A3B8'}
-            style={[styles.input, { color: textColor, backgroundColor: isDarkMode ? '#334155' : '#F8FAFC' }]}
-          />
-          <TouchableOpacity style={styles.sendButton} onPress={handleSendAnnouncement}>
-            <MaterialIcons name="send" size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
-        {sentAnnouncements.map((msg, idx) => (
-          <View key={idx} style={styles.announcementBubble}>
-            <Text style={styles.announcementText}>{msg}</Text>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+      </ScrollView>
     </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 16,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  heading: {
-    fontSize: 24,
-    fontWeight: '800',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
+  container: { flex: 1, padding: 16 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  heading: { fontSize: 24, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
+  errorBox: { marginBottom: 12, padding: 12, borderRadius: 10, backgroundColor: '#FEE2E2' },
+  errorText: { color: '#B91C1C', textAlign: 'center' },
   section: {
-    marginBottom: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    marginBottom: 20, borderRadius: 16, borderWidth: 1, padding: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-    gap: 8,
-  },
-  subheading: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  teacherCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  teacherList: {
-    marginTop: 12,
-  },
-  teacherRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  teacherInfo: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  teacherName: {
-    fontSize: 16,
-    fontWeight: '600',
-    flexShrink: 1,
-    flexWrap: 'wrap',
-  },
-  teacherTsc: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-    flexShrink: 1,
-    flexWrap: 'wrap',
-  },
-  roleBadge: {
-    backgroundColor: '#dbeafe',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  roleText: {
-    color: '#1d4ed8',
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  emptyText: {
-    fontStyle: 'italic',
-    textAlign: 'center',
-    paddingVertical: 12,
-  },
-  assignRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-  },
-  pickerWrapper: {
-    flex: 1,
-    minWidth: 140,
-    minHeight: 50,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-  },
-  picker: {
-    minHeight: 50,
-    width: '100%',
-  },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 8 },
+  subheading: { fontSize: 18, fontWeight: '700' },
+  teacherCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
+  teacherRow: { paddingVertical: 10, borderBottomWidth: 1 },
+  teacherName: { fontSize: 16, fontWeight: '600' },
+  teacherTsc: { fontSize: 13, marginTop: 2 },
+  roleBadge: { backgroundColor: '#dbeafe', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20 },
+  roleText: { color: '#1d4ed8', fontWeight: '600', fontSize: 13 },
+  removeButton: { marginLeft: 8, padding: 4, minWidth: 30, alignItems: 'center' },
+  emptyText: { fontStyle: 'italic', textAlign: 'center', paddingVertical: 12 },
+  hint: { fontSize: 13 },
+  listTitle: { fontSize: 13, fontWeight: '700', marginTop: 16, marginBottom: 4, textTransform: 'uppercase' },
+  assignRow: { flexDirection: 'row', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'flex-start' },
+  pickerWrapper: { flex: 1, minWidth: 140, minHeight: 50, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, justifyContent: 'center', overflow: 'hidden' },
+  picker: { minHeight: 50, width: '100%' },
   assignButton: {
-    backgroundColor: '#1976d2',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 10,
-    justifyContent: 'center',
-    minWidth: 80,
-    minHeight: 50,
-    alignItems: 'center',
+    backgroundColor: '#1976d2', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10,
+    justifyContent: 'center', minWidth: 80, minHeight: 50, alignItems: 'center',
   },
-  announcementRow: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-  },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 15,
-  },
-  sendButton: {
-    backgroundColor: '#1976d2',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  announcementBubble: {
-    backgroundColor: '#dbeafe',
-    padding: 12,
-    borderRadius: 12,
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    maxWidth: '90%',
-  },
-  announcementText: {
-    color: '#1e3a8a',
-    fontSize: 14,
-  },
+  assignButtonText: { color: '#fff', fontWeight: '600' },
+  announcementRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15 },
+  sendButton: { backgroundColor: '#1976d2', width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  announcementBubble: { backgroundColor: '#dbeafe', padding: 12, borderRadius: 12, marginTop: 10, alignSelf: 'stretch' },
+  announcementText: { color: '#1e3a8a', fontSize: 14 },
+  announcementDate: { color: '#475569', fontSize: 12, marginTop: 4 },
 });
 
 export default StaffManagement;
