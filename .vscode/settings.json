@@ -30,5 +30,5 @@
   },
   "chat.mcp.gallery.enabled": true,
   "github.copilot.chat.newWorkspace.useContext7": true,
-  "java.configuration.updateBuildConfiguration": "interactive"
+  "java.configuration.updateBuildConfiguration": "disabled"
 }

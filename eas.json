@@ -1,3 +1,4 @@
+
 {
   "cli": {
     "version": ">= 16.17.4",
@@ -12,6 +13,8 @@
       "distribution": "internal"
     },
     "production": {
+      "developmentClient": false,
+      "distribution": "store",
       "autoIncrement": true,
       "credentialsSource": "local"
     }
