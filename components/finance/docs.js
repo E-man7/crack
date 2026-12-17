@@ -276,3 +276,28 @@ export function gatePassHtml(x, school) {
       <div class="sign">Boarding master / deputy</div><div class="sign">Gate (out) ______ (in) ______</div></div>
       <div class="qr">${qrSvg(verifyLink(x.verify_code))}</div></div></div>`);
 }
+
+// ── Student bus / ID cards with a QR code the conductor can scan ("ADM:<adm_no>") ─────────────
+export function busCardsHtml(students, school = {}) {
+  const card = (s) => `<div class="bcard">
+    <div class="bhead">${esc(school.name || 'School')}</div>
+    <div class="brow"><div class="bqr">${qrSvg(`ADM:${s.adm_no}`, 4)}</div>
+      <div><div class="bname">${esc(s.name)}</div><div>Adm ${esc(s.adm_no)}</div><div class="muted">${esc(s.class || '')}</div>
+      ${s.route ? `<div class="muted small">Route: ${esc(s.route)}</div>` : ''}</div></div></div>`;
+  const css = `.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .bcard{border:1.5px solid #037f8c;border-radius:10px;padding:10px;page-break-inside:avoid}
+    .bhead{font-weight:800;color:#037f8c;font-size:12px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;margin-bottom:6px}
+    .brow{display:flex;gap:10px;align-items:center} .bqr svg{width:84px;height:84px} .bname{font-size:14px;font-weight:800}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Bus cards</title><style>${CSS}${css}</style></head>
+    <body><div class="bgrid">${students.map(card).join('')}</div></body></html>`;
+}
+
+// ── Plain text document (AI lesson plans, schemes of work, question papers) ───────────────────
+export function textDocHtml(title, subtitle, text, school = {}) {
+  const body = esc(text)
+    .replace(/^#{1,4}\s*(.+)$/gm, '<h2>$1</h2>')
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/\n/g, '<br/>');
+  return wrap(title, `<div class="doc">${header(school)}<div class="title"><h1>${esc(title)}</h1><span class="muted">${esc(subtitle || '')}</span></div>
+    <div style="font-size:12.5px;line-height:1.55">${body}</div></div>`);
+}

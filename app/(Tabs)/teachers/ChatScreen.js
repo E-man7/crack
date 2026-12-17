@@ -261,32 +261,16 @@ const ChatScreen = () => {
         content: msg.text
       }));
 
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer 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',
-          'HTTP-Referer': 'exp://192.168.148.7:8082',
-          'X-Title': 'L-Track',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'mistralai/mistral-7b-instruct',
-          messages: [
-            { role: 'system', content: getContextualSystemPrompt() },
-            ...contextMessages
-          ],
-          max_tokens: 1000,
-          temperature: 0.7,
-        }),
+      // The AI key lives on the server (ai-assist edge function), never in the app.
+      const { data, error } = await supabase.functions.invoke('ai-assist', {
+        body: { task: 'chat', context: getContextualSystemPrompt(), messages: contextMessages },
       });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`API Error: ${response.status} - ${errorText}`);
+      if (error) {
+        let msg = error.message;
+        try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* not json */ }
+        throw new Error(msg);
       }
-
-      const data = await response.json();
-      const botResponse = data?.choices?.[0]?.message?.content || "Sorry, I couldn't process your request.";
+      const botResponse = data?.text || "Sorry, I couldn't process your request.";
 
       setTimeout(async () => {
         const botMessage = {

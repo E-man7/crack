@@ -47,6 +47,14 @@ export function normalizeSettings(row) {
       .sort((a, b) => a.after_period - b.after_period),
     subject_lessons: s.subject_lessons && typeof s.subject_lessons === 'object' ? s.subject_lessons : {},
     lower_grades: s.lower_grades && typeof s.lower_grades === 'object' ? s.lower_grades : {},
+    // Advanced generator settings (timetable_pro migration).
+    level_lessons: s.level_lessons && typeof s.level_lessons === 'object' && !Array.isArray(s.level_lessons) ? s.level_lessons : {},
+    doubles: s.doubles && typeof s.doubles === 'object' && !Array.isArray(s.doubles) ? s.doubles : {},
+    fixed_slots: Array.isArray(s.fixed_slots) ? s.fixed_slots : [],
+    teacher_unavailable: s.teacher_unavailable && typeof s.teacher_unavailable === 'object' && !Array.isArray(s.teacher_unavailable) ? s.teacher_unavailable : {},
+    rooms: Array.isArray(s.rooms) ? s.rooms : [],
+    assignments: s.assignments && typeof s.assignments === 'object' && !Array.isArray(s.assignments) ? s.assignments : {},
+    preferences: s.preferences && typeof s.preferences === 'object' && !Array.isArray(s.preferences) ? s.preferences : {},
   };
 }
 

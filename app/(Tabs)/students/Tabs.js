@@ -16,6 +16,7 @@ import Fee from './Fee';
 import Others from './Others';
 import Notifications from './Notifications';
 import TripMonitorScreen from './TripMonitorScreen';
+import { TripHistory } from '../../../components/school/Bus';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -110,6 +111,7 @@ const TabNavigator = ({ navigation }) => {
       menu={[
         { key: 'calendar', label: 'Calendar', icon: 'calendar-month', onPress: () => navigation.navigate('CalendarViewer') },
         { key: 'trip', label: 'Trip Monitor', icon: 'map-marker-path', onPress: () => navigation.navigate('TripMonitor') },
+        { key: 'triphistory', label: 'Bus trip history', icon: 'bus-clock', onPress: () => navigation.navigate('TripHistory') },
         { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
         {
           key: 'signout', label: 'Sign Out', icon: 'logout', danger: true,
@@ -396,6 +398,7 @@ const Tabs = ({ navigation }) => {
           headerShown: false, // <-- Hide the stack header for TripMonitor
         }}
       />
+      <Stack.Screen name="TripHistory" component={TripHistory} options={{ title: 'Bus trip history', headerBackTitle: 'Back' }} />
       <Stack.Screen
         name="Profile"
         component={Profile}

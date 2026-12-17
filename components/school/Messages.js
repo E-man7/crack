@@ -57,10 +57,11 @@ function Inbox({ tools }) {
   const mine = String(tools.class_teacher_of || '').trim().toUpperCase();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(async () => {
     const { data: rows, error: e } = await supabase.from('notifications').select('id, title, content, recipient_type, recipient_id, created_by, created_at')
-      .eq('school_id', tools.school_id).in('recipient_type', ['class_teacher', 'all']).order('created_at', { ascending: false }).limit(150);
+      .eq('school_id', tools.school_id).in('recipient_type', ['class_teacher', 'all', 'teacher']).order('created_at', { ascending: false }).limit(150);
     if (e) throw e;
-    return (rows || []).filter((n) => n.recipient_type === 'all' || !n.recipient_id || String(n.recipient_id).trim().toUpperCase() === mine);
-  }, [tools.school_id, mine]);
+    return (rows || []).filter((n) => (n.recipient_type === 'teacher' ? !!tools.tsc && String(n.recipient_id) === String(tools.tsc)
+      : n.recipient_type === 'all' || !n.recipient_id || String(n.recipient_id).trim().toUpperCase() === mine));
+  }, [tools.school_id, mine, tools.tsc]);
   return (
     <View style={{ marginTop: space.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
@@ -350,7 +351,8 @@ function TemplateSheet({ value, onClose, onSave, onDelete }) {
 
 // ── Attendance alerts ─────────────────────────────────────────────────────────────────────
 const DEFAULTS = { attendance_alerts: true, alert_statuses: ['absent'], alert_channel: 'app', alert_correction: true,
-  chronic_threshold: 3, chronic_days: 14, results_channel: 'app', boarding_alert_parent: false, sms_signature: '' };
+  chronic_threshold: 3, chronic_days: 14, results_channel: 'app', boarding_alert_parent: false, sms_signature: '',
+  arrival_notice: false, arrival_channel: 'app', transport_notice: true, transport_channel: 'app', director_digest: true, digest_channel: 'both' };
 function Alerts({ leader }) {
   const c = useColors();
   const [day, setDay] = useState(todayKE());
@@ -423,6 +425,16 @@ function Alerts({ leader }) {
             <Field label="… within this many days" value={String(s.chronic_days)} keyboardType="number-pad" style={{ flex: 1 }}
               onChangeText={(v) => setS({ ...s, chronic_days: v.replace(/\D/g, '') })} editable={leader} />
           </View>
+          <Row label="Daily arrival notice: tell parents the time their child arrived (e.g. “arrived at school at 07:42”)" value={s.arrival_notice}
+            onChange={(v) => setS({ ...s, arrival_notice: v })} disabled={!leader} c={c} />
+          {s.arrival_notice && <LabeledChips label="Send arrival notices by" value={s.arrival_channel} onChange={(v) => leader && setS({ ...s, arrival_channel: v })} options={CHANNELS} />}
+          {s.arrival_notice && s.arrival_channel !== 'app' && <InfoBanner tone="warning" message="An SMS for every child every day adds up. Most schools use app notices for arrivals and SMS for absences." style={{ marginBottom: space.md }} />}
+          <Row label="Bus notices: tell parents when their child gets on and off the school bus" value={s.transport_notice}
+            onChange={(v) => setS({ ...s, transport_notice: v })} disabled={!leader} c={c} />
+          {s.transport_notice && <LabeledChips label="Send bus notices by" value={s.transport_channel} onChange={(v) => leader && setS({ ...s, transport_channel: v })} options={CHANNELS} />}
+          <Row label="Evening brief to the School Director (fees collected, attendance, transport) at 18:30" value={s.director_digest}
+            onChange={(v) => setS({ ...s, director_digest: v })} disabled={!leader} c={c} />
+          {s.director_digest && <LabeledChips label="Send the brief by" value={s.digest_channel} onChange={(v) => leader && setS({ ...s, digest_channel: v })} options={CHANNELS} />}
           <Row label="SMS parents when a boarder misses roll call" value={s.boarding_alert_parent} onChange={(v) => setS({ ...s, boarding_alert_parent: v })} disabled={!leader} c={c} />
           <Field label="Sign-off added to alerts (optional)" value={s.sms_signature} onChangeText={(v) => setS({ ...s, sms_signature: v })} editable={leader}
             placeholder="e.g. - Hillcrest Sec. 0712 345 678" maxLength={60} />

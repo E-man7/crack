@@ -3,7 +3,7 @@
 // location sharing (utils/driverTracking.js); ending it turns it off.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
@@ -16,6 +16,7 @@ import {
 } from '../../../utils/driverTracking';
 import { useT } from '../../../utils/i18n';
 import AppSettings from '../../../components/settings/AppSettings';
+import { BusTrip } from '../../../components/school/Bus';
 
 const RUNNING = ['boarding', 'active', 'at_stop'];
 const STATUS_COLOR = {
@@ -42,6 +43,7 @@ export default function DriverHome() {
 
   const [driver, setDriver] = useState(null);
   const [trips, setTrips] = useState([]);
+  const [registerTrip, setRegisterTrip] = useState(null); // trip id whose rider register is open
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -223,6 +225,9 @@ export default function DriverHome() {
           {isRunning && (
             <BigButton label={t('driver.end')} icon="flag-checkered" color="#ef4444" onPress={() => endTrip(trip)} busy={busy} />
           )}
+          {trip.status !== 'cancelled' && (
+            <BigButton label="Bus register" icon="clipboard-check-outline" color="#7c3aed" onPress={() => setRegisterTrip(trip.id)} busy={false} />
+          )}
         </View>
       </View>
     );
@@ -295,6 +300,15 @@ export default function DriverHome() {
         </Text>
         <AppSettings style={{ marginTop: 16 }} />
       </ScrollView>
+      <Modal visible={!!registerTrip} animationType="slide" onRequestClose={() => setRegisterTrip(null)}>
+        <Screen>
+          <TouchableOpacity onPress={() => setRegisterTrip(null)} accessibilityRole="button" style={styles.registerClose}>
+            <MaterialCommunityIcons name="close" size={22} color={c.text} />
+            <Text style={{ color: c.text, fontWeight: '600', marginLeft: 6 }}>Close register</Text>
+          </TouchableOpacity>
+          {!!registerTrip && <BusTrip tripId={registerTrip} />}
+        </Screen>
+      </Modal>
     </Screen>
   );
 }
@@ -329,6 +343,7 @@ function BigButton({ label, icon, color, onPress, busy }) {
 }
 
 const styles = StyleSheet.create({
+  registerClose: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16, paddingBottom: 40 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

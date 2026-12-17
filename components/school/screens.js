@@ -6,6 +6,9 @@ import SchoolHub from './SchoolHub';
 import Messages from './Messages';
 import ExamsHome, { ExamAnalysis, ExamDetail, MarksEntry } from './Exams';
 import BoardingHome, { Dorms, Exeats, PocketMoney, Rollcall, Sickbay } from './Boarding';
+import BusRegister, { BusCards, BusTrip, TripHistory } from './Bus';
+import EarlyWarnings, { DirectorBrief } from './Insights';
+import AiTools from './AiTools';
 
 const SCREENS = [
   ['SchHub', 'School', SchoolHub],
@@ -20,6 +23,13 @@ const SCREENS = [
   ['SchExeats', 'Exeats & gate passes', Exeats],
   ['SchSickbay', 'Sick bay', Sickbay],
   ['SchPocket', 'Pocket money', PocketMoney],
+  ['SchBus', 'Bus register', BusRegister],
+  ['SchBusTrip', 'Bus register', BusTrip],
+  ['SchBusCards', 'Bus cards', BusCards],
+  ['SchTripHistory', 'Bus trip history', TripHistory],
+  ['SchWarnings', 'Early warnings', EarlyWarnings],
+  ['SchBrief', 'Daily brief', DirectorBrief],
+  ['SchAi', 'AI teaching tools', AiTools],
 ];
 
 const PAGES = SCREENS.map(([name, title, Component]) => {

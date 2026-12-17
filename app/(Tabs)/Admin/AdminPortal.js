@@ -34,6 +34,7 @@ import SchoolHub from '../../../components/school/SchoolHub';
 import { renderSchoolScreens } from '../../../components/school/screens';
 import AdminStaff from '../../../components/admin/AdminStaff';
 import CalendarManagement from '../eventsmngr/CalendarManagement';
+import ScheduleManagement from '../eventsmngr/ScheduleManagement';
 import AppSettings from '../../../components/settings/AppSettings';
 import { StackPage, asStackPage } from '../../../components/admin/StackPage';
 import { ScrollView } from 'react-native';
@@ -211,6 +212,7 @@ export default function AdminPortal({ navigation }) {
       <Stack.Screen name="Main">{(props) => <AdminTabsInner {...props} admin={admin} />}</Stack.Screen>
       {/* Calendar draws its own back button and status-bar padding. */}
       <Stack.Screen name="Calendar" component={CalendarManagement} />
+      <Stack.Screen name="ScheduleManagement" component={ScheduleManagement} />
       <Stack.Screen name="PaymentsPage" component={PaymentsPage} />
       <Stack.Screen name="Settings" component={SettingsPage} />
       {renderFinanceScreens(Stack)}

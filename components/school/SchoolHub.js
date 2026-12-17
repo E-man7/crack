@@ -21,7 +21,7 @@ export default function SchoolHub({ navigation }) {
   const b = board.data;
   const go = (name, params) => navigation.navigate(name, params);
   return (
-    <FinPage title="School" subtitle="Messages, attendance alerts, exams and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
+    <FinPage title="School" subtitle="Messages, attendance, exams, insights, AI tools, transport and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
         <HubTile icon="message-text-outline" label="Messages" onPress={() => go('SchMessages')}
           hint={tools.can_message ? 'Notices to parents or staff by app and SMS; templates; scheduling' : `Message parents of ${tools.class_teacher_of || 'your class'}; your inbox`} />
@@ -30,6 +30,19 @@ export default function SchoolHub({ navigation }) {
           onPress={() => go('SchMessages', { tab: 'alerts' })} />
         {tools.can_enter_marks && <HubTile icon="clipboard-text-outline" label="Exams & results"
           hint={tools.can_manage_exams ? 'Set up exams, track marks entry, analyse, report forms, publish' : 'Enter marks, see analysis, write remarks'} onPress={() => go('SchExams')} />}
+        <HubTile icon="timetable" label={tools.can_manage_timetable ? 'Timetable & cover' : 'Timetable & my cover'} tone="info"
+          hint={tools.can_manage_timetable ? 'Generate, edit by hand, lock lessons, arrange substitutes' : 'School timetable and cover lessons you have been given'}
+          onPress={() => go('ScheduleManagement')} />
+        {tools.can_see_brief && <HubTile icon="clipboard-pulse-outline" label="Daily brief" tone="success"
+          hint="Money in, attendance, transport and boarding today. SMS to the Director at 18:30." onPress={() => go('SchBrief')} />}
+        {(tools.can_view_insights || !!tools.class_teacher_of) && <HubTile icon="chart-line-variant" label="Early warnings" tone="danger"
+          hint={tools.can_view_insights ? 'Students and classes slipping in attendance or marks, with an AI brief' : `Students in ${tools.class_teacher_of} who are slipping`}
+          onPress={() => go('SchWarnings')} />}
+        {tools.can_use_ai && <HubTile icon="creation" label="AI teaching tools" tone="info"
+          hint="Lesson plans and schemes of work (KICD), question papers with marking schemes, marking help" onPress={() => go('SchAi')} />}
+        <HubTile icon="bus-school" label="Bus register" tone={tools.has_bus_duty ? 'warning' : undefined}
+          hint={tools.has_bus_duty ? 'You are on bus duty today: mark children on and off' : 'Mark riders on and off, hand-overs, QR bus cards'}
+          onPress={() => go('SchBus')} />
         {(tools.is_boarding_school || tools.can_manage_boarding) && <HubTile icon="bunk-bed-outline" label="Boarding" tone="warning"
           badge={b ? (b.requests || 0) + (b.overdue || []).length || null : null}
           hint={b ? `${b.boarders} boarders · ${b.out_now} out · ${(b.in_sickbay || []).length} in sick bay` : 'Dorms, roll call, exeats, sick bay, pocket money'}
