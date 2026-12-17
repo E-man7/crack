@@ -2,7 +2,7 @@
   "expo": {
     "name": "L-Track",
     "slug": "L-Track",
-    "version": "1.6.7",
+    "version": "1.6.8",
     "scheme": "school360",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
@@ -70,8 +70,8 @@
         {
           "locationWhenInUsePermission": "Show current location on map.",
           "locationAlwaysAndWhenInUsePermission": "Drivers share the bus location with parents while a trip is running, including when the screen is off.",
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
           "isIosBackgroundLocationEnabled": true
         }
       ],

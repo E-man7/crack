@@ -41,6 +41,9 @@ const ASSIGNABLE_ROLES = [
   'Boarding Master',
   'Boarding Mistress',
   'Patron',
+  // Library and stores
+  'Librarian',
+  'Storekeeper',
 ];
 
 const StaffManagement = () => {

@@ -40,15 +40,18 @@ async function checkDirector() {
   if (rolesError) throw rolesError;
   if (!roles?.length) return { allowed: false };
 
+  // A Director with several campuses works in the one they opened (Campuses screen).
+  const { data: openCampus } = await supabase.rpc('current_school_id');
+  const schoolId = openCampus || teacher.school_id;
   const { data: school } = await supabase
     .from('schools')
     .select('school_name')
-    .eq('id', teacher.school_id)
+    .eq('id', schoolId)
     .maybeSingle();
 
   return {
     allowed: true,
-    schoolId: teacher.school_id,
+    schoolId,
     schoolName: school?.school_name || 'Your school',
     director: teacher,
   };

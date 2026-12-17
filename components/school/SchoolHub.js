@@ -7,6 +7,7 @@ import { InfoBanner } from '../ui/kit';
 import { FinPage } from '../finance/ui';
 import { useLoad } from '../finance/lib';
 import { HubTile } from './ui';
+import { CampusBar } from './Campuses';
 import { rpc, todayKE, useStaffTools } from './lib';
 
 export default function SchoolHub({ navigation }) {
@@ -22,6 +23,7 @@ export default function SchoolHub({ navigation }) {
   const go = (name, params) => navigation.navigate(name, params);
   return (
     <FinPage title="School" subtitle="Messages, attendance, exams, insights, AI tools, transport and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
+      <CampusBar navigation={navigation} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
         <HubTile icon="message-text-outline" label="Messages" onPress={() => go('SchMessages')}
           hint={tools.can_message ? 'Notices to parents or staff by app and SMS; templates; scheduling' : `Message parents of ${tools.class_teacher_of || 'your class'}; your inbox`} />
@@ -33,6 +35,9 @@ export default function SchoolHub({ navigation }) {
         <HubTile icon="timetable" label={tools.can_manage_timetable ? 'Timetable & cover' : 'Timetable & my cover'} tone="info"
           hint={tools.can_manage_timetable ? 'Generate, edit by hand, lock lessons, arrange substitutes' : 'School timetable and cover lessons you have been given'}
           onPress={() => go('ScheduleManagement')} />
+        <HubTile icon="file-sign" label="Forms & RSVPs" tone="info"
+          hint={tools.can_send_forms ? 'Permission slips, consent forms, sign-ups, event and PTA invitations parents sign in the app' : 'Forms sent to your classes and who has replied'}
+          onPress={() => go('SchForms')} />
         {tools.can_see_brief && <HubTile icon="clipboard-pulse-outline" label="Daily brief" tone="success"
           hint="Money in, attendance, transport and boarding today. SMS to the Director at 18:30." onPress={() => go('SchBrief')} />}
         {(tools.can_view_insights || !!tools.class_teacher_of) && <HubTile icon="chart-line-variant" label="Early warnings" tone="danger"
@@ -40,6 +45,12 @@ export default function SchoolHub({ navigation }) {
           onPress={() => go('SchWarnings')} />}
         {tools.can_use_ai && <HubTile icon="creation" label="AI teaching tools" tone="info"
           hint="Lesson plans and schemes of work (KICD), question papers with marking schemes, marking help" onPress={() => go('SchAi')} />}
+        <HubTile icon="bookshelf" label="Library" tone={tools.can_manage_library ? 'info' : undefined}
+          hint={tools.can_manage_library ? 'Issue and return, catalogue, class textbook sets, overdue books, fines' : 'Search the catalogue, see what a student has out'}
+          onPress={() => go('SchLibrary')} />
+        <HubTile icon="warehouse" label="Stores & inventory" tone={tools.can_manage_stores ? 'warning' : undefined}
+          hint={tools.can_manage_stores ? 'Stock in and out, requisitions, stock take, asset register, reports' : 'Request supplies for your department or class'}
+          onPress={() => go('SchStores')} />
         <HubTile icon="bus-school" label="Bus register" tone={tools.has_bus_duty ? 'warning' : undefined}
           hint={tools.has_bus_duty ? 'You are on bus duty today: mark children on and off' : 'Mark riders on and off, hand-overs, QR bus cards'}
           onPress={() => go('SchBus')} />

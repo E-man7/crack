@@ -12,7 +12,7 @@ import {
   Badge, Button, Card, Chips, EmptyState, ErrorBanner, Field, InfoBanner, Muted, SectionTitle, SkeletonList, Title,
 } from '../ui/kit';
 
-const ADMIN_ROLES = ['Bursar', 'Accounts Clerk', 'Secretary', 'Transport Manager', 'Boarding Master', 'Matron', 'Nurse', 'School Admin'];
+const ADMIN_ROLES = ['Bursar', 'Accounts Clerk', 'Secretary', 'Transport Manager', 'Boarding Master', 'Matron', 'Nurse', 'Librarian', 'Storekeeper', 'School Admin'];
 const ROLE_HELP = {
   Bursar: 'Runs the finance office: billing, payments, receipts, expenses, reports. Voids and discounts need approval.',
   'Accounts Clerk': 'Records payments and other income, prints receipts and statements. Cannot bill, discount or spend.',
@@ -21,6 +21,8 @@ const ROLE_HELP = {
   'Boarding Master': 'Dormitories and beds, roll call, approves exeats, pocket money.',
   Matron: 'Boarding welfare: dorms, roll call, exeats, sick bay and pocket money.',
   Nurse: 'Sick bay: records visits and treatment; parents are told.',
+  Librarian: 'Library: catalogue, issues and returns, class textbook sets, overdue books and fines.',
+  Storekeeper: 'Stores: receives deliveries, issues stock to departments, stock takes, asset register.',
   'School Admin': 'Everything, including adding office staff.',
 };
 

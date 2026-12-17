@@ -1,25 +1,29 @@
 // Driver phone → live bus position.
 //
-// While a driver's trip is running, the phone sends its location to the
-// gps-ingest function every ~10 s / 25 m, even with the screen off or the app
-// in the background (Android shows a "Sharing bus location" notification for
-// as long as it runs). gps-ingest moves the trip through its stops and sends
-// the parents' "bus is 1 km away / arrived / dropped off" alerts.
+// While a driver's trip is running AND L-Track is open on screen, the phone
+// sends its location to the gps-ingest function every ~10 s / 25 m. The screen
+// is kept awake during a trip. If the driver leaves the app, sending pauses and
+// picks up again when they come back. gps-ingest moves the trip through its
+// stops and sends the parents' "bus is 1 km away / arrived / dropped off" alerts.
 //
-// The task is defined when this file is imported, which index.js does before
-// the app starts, so Android can wake it in the background.
+// There is no background location: the app does not ask for "Allow all the
+// time" and has no location foreground service (keeps Play's background
+// location review out of the release).
 //
 // A failed ping is dropped, not queued: gps-ingest stamps each ping with the
 // time it arrives, so a late ping would put the bus in the wrong place.
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import supabase from '../app/supabase';
 
 export const DRIVER_LOCATION_TASK = 'ltrack-driver-location';
 const ACTIVE_TRIP_KEY = 'driverTracking.activeTrip';
 const STATUS_KEY = 'driverTracking.status';
+
+const KEEP_AWAKE_TAG = 'driver-trip';
 
 // Trip outcomes after which tracking should stop.
 const STOP_RESULTS = new Set(['completed', 'not_in_progress', 'not_found']);
@@ -68,51 +72,61 @@ export async function sendPing(tripId, coords) {
   return data?.result ?? 'ok';
 }
 
+// Builds up to 1.6.7 ran a background location task. If a driver updates
+// mid-trip, Android may still try to run it: switch it off.
 if (Platform.OS !== 'web') {
-  TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
-    if (error) {
-      await saveStatus({ at: Date.now(), ok: false, error: error.message });
-      return;
-    }
-    const locations = data?.locations;
-    if (!locations?.length) return;
-    const tripId = await AsyncStorage.getItem(ACTIVE_TRIP_KEY);
-    if (!tripId) {
-      await stopDriverTracking();
-      return;
-    }
-    // Only the newest fix matters for a live position.
-    const latest = locations[locations.length - 1];
-    try {
-      const result = await sendPing(tripId, latest.coords);
-      await saveStatus({ at: Date.now(), ok: true, result });
-      if (STOP_RESULTS.has(result) || result === 'forbidden') await stopDriverTracking();
-    } catch (err) {
-      await saveStatus({ at: Date.now(), ok: false, error: err.message });
-    }
+  TaskManager.defineTask(DRIVER_LOCATION_TASK, async () => {
+    try { await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK); } catch { /* ignore */ }
   });
 }
 
+let subscription = null; // expo-location watcher while sharing
+let sending = false;     // one ping at a time
+
+async function stopOldBackgroundTask() {
+  try {
+    if (await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK)) {
+      await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+    }
+  } catch { /* ignore */ }
+}
+
+async function pingNow(tripId, coords) {
+  if (sending) return;
+  sending = true;
+  try {
+    const result = await sendPing(tripId, coords);
+    await saveStatus({ at: Date.now(), ok: true, result });
+    if (STOP_RESULTS.has(result) || result === 'forbidden') await stopDriverTracking();
+  } catch (err) {
+    await saveStatus({ at: Date.now(), ok: false, error: err.message });
+  } finally {
+    sending = false;
+  }
+}
+
 /**
- * Ask for location permission (foreground, then "Allow all the time").
- * Returns 'granted' | 'foreground_only' | 'denied' | 'services_off'.
+ * Ask for location permission while the app is in use.
+ * Returns 'granted' | 'denied' | 'services_off'.
  */
 export async function requestTrackingPermission() {
   if (Platform.OS === 'web') return 'denied';
   if (!(await Location.hasServicesEnabledAsync())) return 'services_off';
   const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted') return 'denied';
-  const bg = await Location.requestBackgroundPermissionsAsync();
-  return bg.status === 'granted' ? 'granted' : 'foreground_only';
+  return fg.status === 'granted' ? 'granted' : 'denied';
 }
 
 export async function isTrackingRunning() {
-  if (Platform.OS === 'web') return false;
-  try {
-    return await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK);
-  } catch {
-    return false;
-  }
+  return subscription != null;
+}
+
+async function startWatching(tripId) {
+  if (subscription) { subscription.remove(); subscription = null; }
+  subscription = await Location.watchPositionAsync(
+    { accuracy: Location.Accuracy.High, timeInterval: 10000, distanceInterval: 25 },
+    (pos) => { pingNow(tripId, pos.coords); },
+  );
+  try { await activateKeepAwakeAsync(KEEP_AWAKE_TAG); } catch { /* ignore */ }
 }
 
 /** Start sending this phone's location for a trip. Throws with a readable message. */
@@ -121,41 +135,37 @@ export async function startDriverTracking(tripId) {
   const permission = await requestTrackingPermission();
   if (permission === 'services_off') throw new Error('Turn on Location in your phone settings, then try again.');
   if (permission === 'denied') throw new Error('Location permission is needed to share the bus position.');
-  if (permission === 'foreground_only') {
-    throw new Error('Choose "Allow all the time" for location so the bus keeps showing when the screen is off.');
-  }
 
+  await stopOldBackgroundTask();
   await AsyncStorage.setItem(ACTIVE_TRIP_KEY, tripId);
-  if (await isTrackingRunning()) await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
-
-  await Location.startLocationUpdatesAsync(DRIVER_LOCATION_TASK, {
-    accuracy: Location.Accuracy.High,
-    timeInterval: 10000,
-    distanceInterval: 25,
-    pausesUpdatesAutomatically: false,
-    activityType: Location.ActivityType.AutomotiveNavigation,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: {
-      notificationTitle: 'Sharing bus location',
-      notificationBody: 'Parents can see the bus while this trip is running.',
-      notificationColor: '#037f8c',
-      killServiceOnDestroy: false,
-    },
-  });
+  await startWatching(tripId);
 
   // First ping straight away so the bus shows on the map without waiting.
   try {
     const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    const result = await sendPing(tripId, pos.coords);
-    await saveStatus({ at: Date.now(), ok: true, result });
+    await pingNow(tripId, pos.coords);
   } catch (err) {
     await saveStatus({ at: Date.now(), ok: false, error: err.message });
   }
 }
 
+/**
+ * Pick sharing back up after the app was closed during a trip, without asking
+ * again. Does nothing if no trip was being shared or permission was taken away.
+ */
+export async function resumeDriverTracking() {
+  if (Platform.OS === 'web' || subscription) return;
+  const tripId = await getActiveTripId();
+  if (!tripId) return;
+  const { status } = await Location.getForegroundPermissionsAsync();
+  if (status !== 'granted') return;
+  await stopOldBackgroundTask();
+  await startWatching(tripId);
+}
+
 export async function stopDriverTracking() {
   try { await AsyncStorage.removeItem(ACTIVE_TRIP_KEY); } catch { /* ignore */ }
-  if (await isTrackingRunning()) {
-    try { await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK); } catch { /* ignore */ }
-  }
+  if (subscription) { subscription.remove(); subscription = null; }
+  try { await deactivateKeepAwake(KEEP_AWAKE_TAG); } catch { /* ignore */ }
+  await stopOldBackgroundTask();
 }

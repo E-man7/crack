@@ -8,6 +8,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
 import Screen from '../../../components/layout/Screen';
+import { CampusBar } from '../../../components/school/Campuses';
 import { useDirector, fetchAll, fetchSchoolStudents, fetchCurrentTerm, formatKes } from '../../../utils/director';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -199,6 +200,7 @@ const DirectorDashboard = () => {
         <View style={styles.header}>
           <Text style={[styles.schoolName, { color: isDarkMode ? '#49AAAE' : '#037f8c' }]}>{schoolName}</Text>
           <Text style={[styles.subtitle, { color: mutedColor }]}>Director Dashboard</Text>
+          <CampusBar navigation={navigation} />
           {error ? (
             <Text style={[styles.staleNote, { color: '#F59E0B' }]}>Couldn't refresh: {error}. Showing the last loaded figures.</Text>
           ) : null}

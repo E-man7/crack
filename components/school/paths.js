@@ -7,6 +7,9 @@ export const SCHOOL_PATHS = {
   SchSickbay: 'school/boarding/sick-bay', SchPocket: 'school/boarding/pocket-money',
   SchBus: 'school/bus', SchBusTrip: 'school/bus/:tripId', SchBusCards: 'school/bus-cards', SchTripHistory: 'school/bus-history',
   SchWarnings: 'school/early-warnings', SchBrief: 'school/brief', SchAi: 'school/ai',
+  SchForms: 'school/forms', SchFormEdit: 'school/forms/edit/:formId?', SchForm: 'school/forms/:formId', SchCampuses: 'school/campuses',
+  SchLibrary: 'school/library', SchLibCatalogue: 'school/library/catalogue', SchLibClassSet: 'school/library/class-sets',
+  SchLibBorrower: 'school/library/borrower', SchStores: 'school/stores',
 };
 export const SCHOOL_TITLES = {
   SchHub: 'School', SchMessages: 'Messages', SchExams: 'Exams', SchExam: 'Exam', SchMarks: 'Enter marks',
@@ -14,4 +17,6 @@ export const SCHOOL_TITLES = {
   SchExeats: 'Exeats', SchSickbay: 'Sick bay', SchPocket: 'Pocket money', School: 'School',
   SchBus: 'Bus register', SchBusTrip: 'Bus register', SchBusCards: 'Bus cards', SchTripHistory: 'Bus trip history',
   SchWarnings: 'Early warnings', SchBrief: 'Daily brief', SchAi: 'AI teaching tools',
+  SchForms: 'Forms & RSVPs', SchFormEdit: 'Form', SchForm: 'Form replies', SchCampuses: 'Campuses',
+  SchLibrary: 'Library', SchLibCatalogue: 'Library catalogue', SchLibClassSet: 'Class textbook sets', SchLibBorrower: 'Borrower', SchStores: 'Stores & inventory',
 };

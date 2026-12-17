@@ -9,6 +9,10 @@ import BoardingHome, { Dorms, Exeats, PocketMoney, Rollcall, Sickbay } from './B
 import BusRegister, { BusCards, BusTrip, TripHistory } from './Bus';
 import EarlyWarnings, { DirectorBrief } from './Insights';
 import AiTools from './AiTools';
+import FormsHome, { FormDetail, FormEditor } from './Forms';
+import Campuses from './Campuses';
+import LibraryHome, { LibBorrower, LibCatalogue, LibClassSet } from './Library';
+import Stores from './Stores';
 
 const SCREENS = [
   ['SchHub', 'School', SchoolHub],
@@ -30,6 +34,15 @@ const SCREENS = [
   ['SchWarnings', 'Early warnings', EarlyWarnings],
   ['SchBrief', 'Daily brief', DirectorBrief],
   ['SchAi', 'AI teaching tools', AiTools],
+  ['SchForms', 'Forms & RSVPs', FormsHome],
+  ['SchFormEdit', 'Form', FormEditor],
+  ['SchForm', 'Form replies', FormDetail],
+  ['SchCampuses', 'Campuses', Campuses],
+  ['SchLibrary', 'Library', LibraryHome],
+  ['SchLibCatalogue', 'Library catalogue', LibCatalogue],
+  ['SchLibClassSet', 'Class textbook sets', LibClassSet],
+  ['SchLibBorrower', 'Borrower', LibBorrower],
+  ['SchStores', 'Stores & inventory', Stores],
 ];
 
 const PAGES = SCREENS.map(([name, title, Component]) => {

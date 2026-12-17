@@ -10,6 +10,7 @@ We may collect the following types of information:
 
 - **Personal Information:** Name, email address, and other identifiers you provide during registration or use.
 - **Location Data:** GPS location data, only with your explicit consent. *Parental consent is required for collection of student location data.*
+- **Bus Driver Location:** When a driver starts a trip, the app collects the driver's phone location about every 10 seconds while L-Track is open on the driver's screen, so parents can see the bus and receive arrival alerts. The app does not collect location in the background: collection pauses when the driver leaves the app and stops when the driver ends the trip.
 - **Usage Data:** Information about how you use the app, such as features accessed, time spent, and error reports.
 - **Device Information:** Device type, operating system, and unique device identifiers.
 - **Cookies and Tracking Technologies:** To enhance your experience and for analytics.

@@ -1,6 +1,6 @@
 // Driver's screen: today's trips for this driver, big Start / Depart / End
-// buttons, and the live-location status. Starting a trip turns on background
-// location sharing (utils/driverTracking.js); ending it turns it off.
+// buttons, and the live-location status. Starting a trip turns on location
+// sharing while this app is open (utils/driverTracking.js); ending it turns it off.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View,
@@ -12,7 +12,7 @@ import { useTheme } from '../../ThemeContext';
 import { confirmAsync, notify } from '../../../utils/classroom';
 import {
   getActiveTripId, getTrackingStatus, isTrackingRunning, onTrackingStatus,
-  startDriverTracking, stopDriverTracking,
+  resumeDriverTracking, startDriverTracking, stopDriverTracking,
 } from '../../../utils/driverTracking';
 import { useT } from '../../../utils/i18n';
 import AppSettings from '../../../components/settings/AppSettings';
@@ -84,6 +84,8 @@ export default function DriverHome() {
   useEffect(() => {
     mounted.current = true;
     (async () => {
+      // Pick up sharing for a trip that was running when the app was closed.
+      try { await resumeDriverTracking(); } catch { /* driver can tap Share location */ }
       await Promise.all([load(), refreshSharing()]);
       if (mounted.current) setLoading(false);
     })();

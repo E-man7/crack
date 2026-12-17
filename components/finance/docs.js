@@ -301,3 +301,15 @@ export function textDocHtml(title, subtitle, text, school = {}) {
   return wrap(title, `<div class="doc">${header(school)}<div class="title"><h1>${esc(title)}</h1><span class="muted">${esc(subtitle || '')}</span></div>
     <div style="font-size:12.5px;line-height:1.55">${body}</div></div>`);
 }
+
+// ── Library spine / pocket labels with a QR of the accession number ───────────────────────────
+export function libraryLabelsHtml(copies, school = {}) {
+  const label = (x) => `<div class="lab"><div class="lqr">${qrSvg(x.accession_no, 3)}</div>
+    <div><div class="lacc">${esc(x.accession_no)}</div><div class="ltitle">${esc(x.title || '')}</div>
+    <div class="muted small">${esc(school.name || '')}</div></div></div>`;
+  const css = `.lgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+    .lab{border:1px dashed #94a3b8;border-radius:6px;padding:6px;display:flex;gap:6px;align-items:center;page-break-inside:avoid}
+    .lqr svg{width:58px;height:58px} .lacc{font-weight:900;font-size:14px;letter-spacing:1px} .ltitle{font-size:10px;max-height:26px;overflow:hidden}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Library labels</title><style>${CSS}${css}</style></head>
+    <body><div class="lgrid">${copies.map(label).join('')}</div></body></html>`;
+}
