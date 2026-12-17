@@ -39,6 +39,7 @@ interface Driver {
   full_name: string;
   phone: string | null;
   status: 'active' | 'inactive' | 'suspended';
+  user_id?: string | null; // set once the driver has signed up in the app
 }
 
 interface Bus {
@@ -142,7 +143,7 @@ export default function BusesTab() {
           .neq('status', 'cancelled')
           .or(`trip_date.eq.${today},status.in.(${IN_PROGRESS_TRIP_STATUSES.join(',')})`)
           .order('scheduled_start'),
-        supabase.from('drivers').select('id, full_name, phone, status').eq('school_id', sid).order('full_name'),
+        supabase.from('drivers').select('id, full_name, phone, status, user_id').eq('school_id', sid).order('full_name'),
       ]);
       if (driversRes.error) throw new Error(driversRes.error.message);
       setDrivers(driversRes.data ?? []);
@@ -597,6 +598,17 @@ function BusCard({
               <View style={tw`flex-1`}>
                 <Text style={tw`text-sm font-semibold text-gray-900`}>{driver.full_name}</Text>
                 <Text style={tw`text-xs text-gray-500`}>{driver.phone ?? 'No phone number'}</Text>
+              </View>
+              {/* Live tracking comes from the driver's phone: show whether they have the app. */}
+              <View style={tw`flex-row items-center rounded-full px-2 py-1 ${driver.user_id ? 'bg-green-100' : 'bg-amber-100'}`}>
+                <MaterialCommunityIcons
+                  name={driver.user_id ? 'cellphone-check' : 'cellphone-off'}
+                  size={14}
+                  color={driver.user_id ? '#15803d' : '#b45309'}
+                />
+                <Text style={tw`text-xs ml-1 ${driver.user_id ? 'text-green-700' : 'text-amber-700'}`}>
+                  {driver.user_id ? 'App linked' : driver.phone ? 'No app yet' : 'Add phone for app'}
+                </Text>
               </View>
             </View>
           ) : (

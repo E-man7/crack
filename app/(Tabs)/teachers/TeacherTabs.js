@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { palette } from '../../../constants/theme';
 import { View, TouchableOpacity, Modal, StyleSheet, Animated, Alert, Text, Platform, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
@@ -13,6 +14,16 @@ import ChatScreen from './ChatScreen';
 import MyTerm from './MyTerm';
 import AdminPanel from '../eventsmngr/academicpanel';
 import CalendarManagement from '../eventsmngr/CalendarManagement';
+import { asStackPage } from '../../../components/admin/StackPage';
+import ImportCenter from '../../../components/admin/ImportCenter';
+import FeeDesk from '../../../components/admin/FeeDesk';
+import PaymentMethods from '../../../components/admin/PaymentMethods';
+
+// Director tools shared with the office admin area. The database decides who
+// may use them (can_setup_school / can_manage_fees).
+const ImportPage = asStackPage(ImportCenter, 'Import');
+const FeeDeskPage = asStackPage(FeeDesk, 'Fee desk');
+const PaymentMethodsPage = asStackPage(PaymentMethods, 'How parents pay');
 import TermEventsManagement from '../eventsmngr/TermEventsManagement';
 import ScheduleManagement from '../eventsmngr/ScheduleManagement';
 import AnnouncementManagement from '../eventsmngr/ExamManagement';
@@ -26,6 +37,8 @@ import { useTheme } from '../../ThemeContext';
 import Timetable from './Timetable';
 import { cancelLessonReminders } from '../../../utils/lessonReminders';
 import TransportTabs from '../Transport/TransportTabs';
+import { renderFinanceScreens } from '../../../components/finance/screens';
+import { renderSchoolScreens } from '../../../components/school/screens';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -373,6 +386,7 @@ const MainTabs = ({ navigation }) => {
         { key: 'admin', label: adminPanelLabel, icon: 'shield-account', iconColor: '#ef4444', hidden: !isAdmin, onPress: openAdminPanel },
         { key: 'term', label: 'My Term', icon: 'calendar-month', iconColor: '#10b981', onPress: () => navigation.navigate('MyTerm') },
         { key: 'timetable', label: 'Timetable', icon: 'timetable', iconColor: '#0984e3', onPress: () => navigation.navigate('Timetable') },
+        { key: 'school', label: 'Exams, messages & boarding', icon: 'school-outline', iconColor: '#037f8c', onPress: () => navigation.navigate('SchHub') },
         { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
         { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
       ]}
@@ -523,6 +537,16 @@ const MainTabs = ({ navigation }) => {
                 <Text style={styles.menuText}>Timetable</Text>
               </TouchableOpacity>
 
+              {/* Exams (marks entry, analysis), messages to parents, boarding */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => { setModalVisible(false); navigation.navigate('SchHub'); }}
+                activeOpacity={0.7}
+              >
+                <Icon name="school-outline" size={20} color="#037f8c" style={styles.menuIcon} />
+                <Text style={styles.menuText}>Exams, messages & boarding</Text>
+              </TouchableOpacity>
+
               <View style={styles.divider} />
 
               {/* Theme Toggle */}
@@ -584,8 +608,9 @@ const MainTabs = ({ navigation }) => {
               <Icon name={icons[route.name]} size={size} color={color} />
             );
           },
-          tabBarActiveTintColor: isDarkMode ? '#0984e3' : '#037f8c',
-          tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
+          // Same brand colours for every role (constants/theme.js).
+          tabBarActiveTintColor: palette[isDarkMode ? 'dark' : 'light'].primary,
+          tabBarInactiveTintColor: palette[isDarkMode ? 'dark' : 'light'].muted,
         })}
         screenListeners={{
           tabPress: (e) => {
@@ -619,6 +644,9 @@ const TeacherTabs = () => {
       <Stack.Screen name="Transport" component={TransportTabs} />
       <Stack.Screen name="eventsmngr" component={AdminPanel} />
       <Stack.Screen name="CalendarManagement" component={CalendarManagement} />
+      <Stack.Screen name="SchoolImport" component={ImportPage} />
+      <Stack.Screen name="FeeDesk" component={FeeDeskPage} />
+      <Stack.Screen name="PaymentMethods" component={PaymentMethodsPage} />
       <Stack.Screen name="TermEventsManagement" component={TermEventsManagement} />
       <Stack.Screen name="ScheduleManagement" component={ScheduleManagement} />
       <Stack.Screen name="AnnouncementManagement" component={AnnouncementManagement} />
@@ -632,6 +660,9 @@ const TeacherTabs = () => {
       {/* Old route name for the director area; same gated screens as "Navigator". */}
       <Stack.Screen name="DirectorDashboard" component={require('../Director/Navigator').default} />
       <Stack.Screen name="academicpanel" component={require('../eventsmngr/academicpanel').default} />
+      {/* Bursar's office (Director / School Admin open it from the Director dashboard). */}
+      {renderFinanceScreens(Stack)}
+      {renderSchoolScreens(Stack)}
     </Stack.Navigator>
   );
 };

@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, Act
 import * as DocumentPicker from 'expo-document-picker';
 import { File as FSFile } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { isDataSaverActive } from '../../../utils/dataSaver';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -81,9 +83,24 @@ const FileUploadCenter = ({ navigation }) => {
       });
       if (result.canceled || !result.assets?.length) return;
 
-      const asset = result.assets[0];
+      let asset = result.assets[0];
       // On web the uri is a blob:/data: URL, so prefer the picker's file name.
-      const fileName = asset.fileName || asset.file?.name || asset.uri.split('/').pop();
+      let fileName = asset.fileName || asset.file?.name || asset.uri.split('/').pop();
+
+      // Phone photos are often 3–8 MB: shrink them before upload (smaller still
+      // with data saver on). Web keeps the browser's File as-is.
+      if (Platform.OS !== 'web' && asset.type === 'image') {
+        const saving = isDataSaverActive();
+        const maxSide = saving ? 1280 : 1920;
+        const big = Math.max(asset.width || 0, asset.height || 0) > maxSide;
+        const resize = big
+          ? [{ resize: (asset.width || 0) >= (asset.height || 0) ? { width: maxSide } : { height: maxSide } }]
+          : [];
+        const small = await manipulateAsync(asset.uri, resize, { compress: saving ? 0.6 : 0.75, format: SaveFormat.JPEG });
+        const info = await fetch(small.uri).then((r) => r.blob()).then((b) => b.size).catch(() => 0);
+        asset = { ...asset, uri: small.uri, width: small.width, height: small.height, fileSize: info || asset.fileSize, mimeType: 'image/jpeg' };
+        fileName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
+      }
 
       setSelectedFile({
         uri: asset.uri,

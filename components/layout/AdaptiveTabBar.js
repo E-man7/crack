@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../app/ThemeContext';
 import { MAX_SCALE } from '../../constants/typography';
+import { useT } from '../../utils/i18n';
 
 export const NAV_BREAKPOINTS = { rail: 600, sidebar: 1200 };
 const RAIL_WIDTH = 84;
@@ -47,6 +48,7 @@ function SideBar({ mode, header, menu, state, descriptors, navigation }) {
   const theme = useTheme();
   const dark = !!theme?.isDarkMode;
   const rail = mode === 'rail';
+  const t = useT();
 
   // Colours follow the navigator's own options so each role keeps its look.
   const first = descriptors[state.routes[0].key].options;
@@ -88,7 +90,7 @@ function SideBar({ mode, header, menu, state, descriptors, navigation }) {
           {state.routes.map((route, index) => {
             const focused = state.index === index;
             const options = descriptors[route.key].options;
-            const label = typeof options.title === 'string' ? options.title : route.name;
+            const label = typeof options.title === 'string' ? options.title : t(`tab.${route.name}`, null, route.name);
             const color = focused ? active : inactive;
             return (
               <NavItem

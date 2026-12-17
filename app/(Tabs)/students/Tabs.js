@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { palette } from '../../../constants/theme';
 import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
@@ -342,8 +343,9 @@ const TabNavigator = ({ navigation }) => {
             if (route.name === 'Others') iconName = focused ? 'dots-horizontal' : 'dots-horizontal';
             return <Icon name={iconName} size={size} color={color} />;
           },
-          tabBarActiveTintColor: isDarkMode ? '#0984e3' : '#037f8c',
-          tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
+          // Same brand colours for every role (constants/theme.js).
+          tabBarActiveTintColor: palette[isDarkMode ? 'dark' : 'light'].primary,
+          tabBarInactiveTintColor: palette[isDarkMode ? 'dark' : 'light'].muted,
           // Six tabs: small labels (capped scaling) so none are cut off.
           tabBarLabel: renderTabLabel,
           tabBarStyle,

@@ -8,6 +8,7 @@
 // GRACE_DAYS before it. Reports the calendar doesn't cover (earlier years, or
 // schools with no calendar) are grouped as "<period> <year of the report>",
 // so "Term 1 2025" and "Term 1 2026" stay apart and older years stay visible.
+import { PageSkeleton } from '../../../components/ui/kit';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -36,6 +37,7 @@ import supabase from '../../supabase';
 import { useCachedQuery } from '../../utils/useCachedQuery';
 import { useTheme } from '../../ThemeContext';
 import Screen from '../../../components/layout/Screen';
+import { ResultsCard } from '../../../components/school/Exams';
 import { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
 import { toLocalDateStr, dayStr, parseLocalDate } from '../../../utils/classroom';
 import {
@@ -699,10 +701,7 @@ const ProgressScreen = () => {
   if (loading) {
     return (
       <Screen maxWidth={900} background={screenBg}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={isDarkMode ? '#0984e3' : '#fff'} />
-          <Text style={styles.loadingText}>Loading your progress...</Text>
-        </View>
+        <PageSkeleton />
       </Screen>
     );
   }
@@ -770,6 +769,9 @@ const ProgressScreen = () => {
               Couldn't refresh. Showing the last loaded data — pull down to try again.
             </Text>
           ) : null}
+
+          {/* Published exam results (marks, grades, position, report form) */}
+          <ResultsCard admNo={admNo} />
 
           {/* Performance Card */}
           <View style={styles.card}>

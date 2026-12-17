@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EmptyState } from '../../../components/ui/kit';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Toast from 'react-native-toast-message';
@@ -637,9 +638,11 @@ const NotificationsScreen = () => {
             </TouchableOpacity>
           ))
         ) : (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>No notifications available</Text>
-          </View>
+          <EmptyState
+            icon="bell-outline"
+            title="No notifications yet"
+            message="Announcements you send or receive will appear here. Use the + button to send one."
+          />
         )}
       </ScrollView>
 

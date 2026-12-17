@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { PageSkeleton } from '../../../components/ui/kit';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -547,8 +548,8 @@ const ScheduleManagement = ({ navigation }) => {
 
   if (loading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <Text style={{ color: isDarkMode ? '#cbd5e1' : '#475569' }}>Loading...</Text>
+      <View style={styles.container}>
+        <PageSkeleton />
       </View>
     );
   }

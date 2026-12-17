@@ -10,6 +10,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { onlineManager } from '@tanstack/react-query';
+import { isDataSaverActive } from '../../utils/dataSaver';
 
 const ENABLED = Platform.OS !== 'web';
 const DIR = `${FileSystem.documentDirectory}offline-api-cache/`;
@@ -18,6 +19,11 @@ const MAX_BODY_CHARS = 5 * 1024 * 1024;
 // POST /rpc/<name> calls that only read data. Live-tracking RPCs are left out
 // on purpose: an old bus position must never look current.
 const CACHEABLE_RPCS = new Set(['current_school_id', 'my_transport_overview']);
+
+// Data saver: reuse a saved read this young instead of downloading it again,
+// unless something was written since (so people always see their own edits).
+const DATA_SAVER_FRESH_MS = 3 * 60 * 1000;
+let lastWriteAt = 0;
 
 // Bumped on clear, so a save that started before sign-out can't write afterwards.
 let generation = 0;
@@ -57,10 +63,14 @@ function cacheKeyFor(url, method, headers, body) {
 
 const fileFor = (key) => `${DIR}${hash(key)}.json`;
 
-async function readCached(key, method) {
+async function readCached(key, method, maxAgeMs) {
   try {
     const saved = JSON.parse(await FileSystem.readAsStringAsync(fileFor(key)));
     if (saved.key !== key) return null;
+    if (maxAgeMs != null) {
+      const at = Date.parse(saved.at) || 0;
+      if (Date.now() - at > maxAgeMs || at <= lastWriteAt) return null;
+    }
     const noBody = method === 'HEAD' || saved.status === 204;
     return new Response(noBody ? null : saved.body, {
       status: saved.status,
@@ -119,7 +129,16 @@ export function createOfflineFetch(baseFetch = fetch) {
     const url = typeof input === 'string' ? input : input?.url || String(input);
     const method = (init.method || input?.method || 'GET').toUpperCase();
     const key = cacheKeyFor(url, method, new Headers(init.headers || input?.headers), init.body);
-    if (!key) return baseFetch(input, init);
+    if (!key) {
+      if (method !== 'GET' && method !== 'HEAD' && url.includes('/rest/v1/')) lastWriteAt = Date.now();
+      return baseFetch(input, init);
+    }
+
+    // Data saver: a very recent saved copy is as good as a new download.
+    if (method === 'GET' && isDataSaverActive()) {
+      const fresh = await readCached(key, method, DATA_SAVER_FRESH_MS);
+      if (fresh) return fresh;
+    }
 
     // Known offline: answer from the phone at once instead of waiting on the network.
     if (!onlineManager.isOnline()) {

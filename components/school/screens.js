@@ -1,0 +1,42 @@
+// Registers the school-operations screens (messages, exams, boarding) on a
+// stack navigator, each with a back header. Route params become props.
+import React from 'react';
+import { StackPage } from '../admin/StackPage';
+import SchoolHub from './SchoolHub';
+import Messages from './Messages';
+import ExamsHome, { ExamAnalysis, ExamDetail, MarksEntry } from './Exams';
+import BoardingHome, { Dorms, Exeats, PocketMoney, Rollcall, Sickbay } from './Boarding';
+
+const SCREENS = [
+  ['SchHub', 'School', SchoolHub],
+  ['SchMessages', 'Messages', Messages],
+  ['SchExams', 'Exams', ExamsHome],
+  ['SchExam', 'Exam', ExamDetail],
+  ['SchMarks', 'Enter marks', MarksEntry],
+  ['SchAnalysis', 'Exam analysis', ExamAnalysis],
+  ['SchBoarding', 'Boarding', BoardingHome],
+  ['SchDorms', 'Dormitories & beds', Dorms],
+  ['SchRollcall', 'Roll call', Rollcall],
+  ['SchExeats', 'Exeats & gate passes', Exeats],
+  ['SchSickbay', 'Sick bay', Sickbay],
+  ['SchPocket', 'Pocket money', PocketMoney],
+];
+
+const PAGES = SCREENS.map(([name, title, Component]) => {
+  function Page({ navigation, route }) {
+    return (
+      <StackPage title={title} navigation={navigation}>
+        <Component navigation={navigation} route={route} {...(route?.params || {})} />
+      </StackPage>
+    );
+  }
+  Page.displayName = `School(${name})`;
+  return [name, Page];
+});
+
+/** Use inside a Stack.Navigator: {renderSchoolScreens(Stack)} */
+export function renderSchoolScreens(Stack) {
+  return PAGES.map(([name, Page]) => <Stack.Screen key={name} name={name} component={Page} />);
+}
+
+export { SCHOOL_PATHS, SCHOOL_TITLES } from './paths';

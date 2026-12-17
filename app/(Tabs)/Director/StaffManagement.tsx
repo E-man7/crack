@@ -1,5 +1,6 @@
 // Director's staff screen: who holds which admin role, assigning/removing
 // roles, and school-wide announcements.
+import { PageSkeleton } from '../../../components/ui/kit';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -33,6 +34,13 @@ const ASSIGNABLE_ROLES = [
   'Head of Department',
   'Discipline Master',
   'Sports Coordinator',
+  // Exams office, messaging and boarding (school-ops module)
+  'Director of Studies',
+  'Deputy Principal',
+  'Principal',
+  'Boarding Master',
+  'Boarding Mistress',
+  'Patron',
 ];
 
 const StaffManagement = () => {
@@ -186,10 +194,7 @@ const StaffManagement = () => {
   if (loading) {
     return (
       <Screen maxWidth={900} background={pageBg}>
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#1976d2" />
-          <Text style={{ marginTop: 12, color: textColor }}>Loading staff...</Text>
-        </View>
+        <PageSkeleton />
       </Screen>
     );
   }
@@ -204,7 +209,7 @@ const StaffManagement = () => {
         style={[styles.container, { backgroundColor: pageBg }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchStaffData(); }} />}
       >
-        <Text style={[styles.heading, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>Staff Management</Text>
+        <Text style={[styles.heading, { color: isDarkMode ? '#49AAAE' : '#037f8c' }]}>Staff Management</Text>
         {loadError ? (
           <TouchableOpacity onPress={() => { setLoading(true); fetchStaffData(); }} style={styles.errorBox}>
             <Text style={styles.errorText}>⚠️ {loadError} · tap to retry</Text>
@@ -215,7 +220,7 @@ const StaffManagement = () => {
         <View style={section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.subheading, { color: textColor }]}>Staff with Assigned Roles</Text>
-            <MaterialIcons name="admin-panel-settings" size={20} color="#1976d2" />
+            <MaterialIcons name="admin-panel-settings" size={20} color="#037f8c" />
           </View>
           {teachersWithRoles.length > 0 ? (
             teachersWithRoles.map((teacher) => (
@@ -273,7 +278,7 @@ const StaffManagement = () => {
             <>
               <View style={styles.assignRow}>
                 <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={selectedTeacher} onValueChange={(v) => setSelectedTeacher(String(v))} style={pickerStyle} dropdownIconColor="#1976d2">
+                  <Picker selectedValue={selectedTeacher} onValueChange={(v) => setSelectedTeacher(String(v))} style={pickerStyle} dropdownIconColor="#037f8c">
                     <Picker.Item label="Select teacher" value="" />
                     {teachersWithoutRoles.map((t) => (
                       <Picker.Item key={t.tsc_number} label={t.name} value={t.tsc_number} />
@@ -281,7 +286,7 @@ const StaffManagement = () => {
                   </Picker>
                 </View>
                 <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} style={pickerStyle} dropdownIconColor="#1976d2">
+                  <Picker selectedValue={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} style={pickerStyle} dropdownIconColor="#037f8c">
                     <Picker.Item label="Select role" value="" />
                     {ASSIGNABLE_ROLES.map((r) => <Picker.Item key={r} label={r} value={r} />)}
                   </Picker>
@@ -383,13 +388,13 @@ const styles = StyleSheet.create({
   pickerWrapper: { flex: 1, minWidth: 140, minHeight: 50, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, justifyContent: 'center', overflow: 'hidden' },
   picker: { minHeight: 50, width: '100%' },
   assignButton: {
-    backgroundColor: '#1976d2', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#037f8c', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10,
     justifyContent: 'center', minWidth: 80, minHeight: 50, alignItems: 'center',
   },
   assignButtonText: { color: '#fff', fontWeight: '600' },
   announcementRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15 },
-  sendButton: { backgroundColor: '#1976d2', width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  sendButton: { backgroundColor: '#037f8c', width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
   announcementBubble: { backgroundColor: '#dbeafe', padding: 12, borderRadius: 12, marginTop: 10, alignSelf: 'stretch' },
   announcementText: { color: '#1e3a8a', fontSize: 14 },
   announcementDate: { color: '#475569', fontSize: 12, marginTop: 4 },

@@ -8,6 +8,7 @@ import * as Network from 'expo-network';
 import { Platform } from 'react-native';
 import { fileStorage } from './utils/fileStorage';
 import { clearOfflineFetchCache } from './utils/offlineFetch';
+import { isDataSaverActive, subscribeDataSaver } from '../utils/dataSaver';
 
 const WEEK = 1000 * 60 * 60 * 24 * 7;
 
@@ -33,6 +34,21 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Data saver: keep results longer and don't reload a screen just because the
+// app came back to the foreground.
+const applyDataSaver = () => {
+  const saving = isDataSaverActive();
+  queryClient.setDefaultOptions({
+    queries: {
+      ...queryClient.getDefaultOptions().queries,
+      staleTime: saving ? 1000 * 60 * 30 : 1000 * 60 * 5,
+      refetchOnWindowFocus: !saving,
+    },
+  });
+};
+applyDataSaver();
+subscribeDataSaver(applyDataSaver);
 
 export const persister = createAsyncStoragePersister({
   // Phones: files, since Android AsyncStorage fails on entries over ~2MB.

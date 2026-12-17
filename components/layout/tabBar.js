@@ -7,6 +7,7 @@ import React from 'react';
 import { Text, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_SCALE } from '../../constants/typography';
+import { useT } from '../../utils/i18n';
 
 export function useTabBarStyle(extra = {}) {
   const insets = useSafeAreaInsets();
@@ -22,13 +23,16 @@ export function useTabBarStyle(extra = {}) {
 }
 
 export function TabLabel({ children, color, focused }) {
+  // Tab names are route names; show them in the chosen language.
+  const t = useT();
+  const label = typeof children === 'string' ? t(`tab.${children}`, null, children) : children;
   return (
     <Text
       numberOfLines={1}
       maxFontSizeMultiplier={MAX_SCALE.dense}
       style={{ color, fontSize: 11, fontWeight: focused ? '700' : '500', marginTop: 2 }}
     >
-      {children}
+      {label}
     </Text>
   );
 }

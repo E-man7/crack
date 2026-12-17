@@ -15,6 +15,7 @@ const SignUp = () => {
   const [selectedRole, setSelectedRole] = useState('');
   const [adm_no, setAdmNo] = useState('');
   const [tsc_number, setTscNumber] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -37,7 +38,7 @@ const SignUp = () => {
   // Any edit dismisses the previous error.
   useEffect(() => {
     if (errorMsg) setErrorMsg('');
-  }, [selectedSchool, selectedRole, adm_no, tsc_number, admid, email, password]);
+  }, [selectedSchool, selectedRole, adm_no, tsc_number, phone, admid, email, password]);
 
   // Calculate password strength
   useEffect(() => {
@@ -83,6 +84,7 @@ const SignUp = () => {
       const roles = [
         { label: 'Parent', value: 'parent' },
         { label: 'Teacher', value: 'teacher' },
+        { label: 'Driver', value: 'driver' },
         { label: 'Admin', value: 'admin' }
       ];
       setAvailableRoles(roles);
@@ -100,6 +102,14 @@ const SignUp = () => {
       not_found: 'That TSC number is not registered at the selected school.',
       taken: 'An account already exists for this TSC number. Sign in, or use Forgot Password.',
     },
+    admin: {
+      not_found: 'That Admin ID is not on this school\'s office staff list. Ask your School Admin for your Admin ID.',
+      taken: 'An account already exists for this Admin ID. Sign in, or use Forgot Password.',
+    },
+    driver: {
+      not_found: 'That phone number is not on an active driver record at this school. Ask the transport manager to add it.',
+      taken: 'An account already exists for this driver. Sign in, or use Forgot Password.',
+    },
     parent: {
       not_found: 'That admission number is not registered at the selected school.',
       taken: 'An account already exists for this admission number. Sign in, or use Forgot Password.',
@@ -114,7 +124,12 @@ const SignUp = () => {
     setInfoMsg('');
 
     const cleanEmail = email.trim().toLowerCase();
-    const identifier = (selectedRole === 'teacher' ? tsc_number : selectedRole === 'parent' ? adm_no : admid).trim();
+    const identifier = (
+      selectedRole === 'teacher' ? tsc_number
+        : selectedRole === 'parent' ? adm_no
+        : selectedRole === 'driver' ? phone
+        : admid
+    ).trim();
 
     if (!cleanEmail || !password || !selectedSchool || !selectedRole) {
       setErrorMsg('All fields are required');
@@ -132,7 +147,8 @@ const SignUp = () => {
       setErrorMsg(
         selectedRole === 'teacher' ? 'TSC Number is required for teachers'
           : selectedRole === 'parent' ? 'Admission Number is required for parents'
-          : 'Admin ID (admid) is required for admins'
+          : selectedRole === 'driver' ? 'Phone number is required for drivers'
+          : 'Admin ID is required (ask your School Admin)'
       );
       return;
     }
@@ -145,19 +161,8 @@ const SignUp = () => {
 
     setIsSubmitting(true);
     try {
-      if (selectedRole === 'admin') {
-        // Admin flow is still in testing; same pre-check as before.
-        const { data: adminRole, error: adminError } = await supabase
-          .from('admin_roles')
-          .select('admid')
-          .eq('school_id', schoolObj.id)
-          .eq('admid', identifier)
-          .maybeSingle();
-        if (adminError || !adminRole) {
-          setErrorMsg('No admin role found for this school and admid. Cannot create admin user.');
-          return;
-        }
-      } else {
+      {
+        // The database checks the ID belongs to this school and has no account yet.
         const { data: status, error: statusError } = await supabase.rpc('signup_identity_status', {
           p_school_id: schoolObj.id,
           p_role: selectedRole,
@@ -180,6 +185,7 @@ const SignUp = () => {
             school_id: schoolObj.id,
             adm_no: selectedRole === 'parent' ? identifier : null,
             tsc_number: selectedRole === 'teacher' ? identifier : null,
+            phone: selectedRole === 'driver' ? identifier : null,
             admid: selectedRole === 'admin' ? identifier : null,
           },
         },
@@ -208,6 +214,10 @@ const SignUp = () => {
 
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
+      } else if (selectedRole === 'driver') {
+        navigation.replace('DriverHome');
+      } else if (selectedRole === 'admin') {
+        navigation.replace('AdminHome');
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
@@ -405,7 +415,7 @@ const SignUp = () => {
                 Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
               ]}
             >
-              Admin ID (admid)
+              Admin ID
             </Text>
             <TextInput
               data-cy="admid-input"
@@ -417,13 +427,48 @@ const SignUp = () => {
                   backgroundColor: 'rgba(255,255,255,0.85)',
                 }
               ]}
-              placeholder="Enter Admin ID (admid)"
+              placeholder="e.g. A0002"
               value={admid}
               onChangeText={setAdmid}
               autoCapitalize="none"
               autoCorrect={false}
               placeholderTextColor="#9ca3af"
               returnKeyType="next"
+              blurOnSubmit={false}
+            />
+          </>
+        )}
+
+        {/* Phone Number Input (for Drivers) */}
+        {selectedRole === 'driver' && (
+          <>
+            <Text
+              style={[
+                tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+                Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
+              ]}
+            >
+              Phone Number
+            </Text>
+            <TextInput
+              data-cy="phone-input"
+              style={[
+                tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+                Platform.OS === 'web' && {
+                  maxWidth: 320,
+                  marginBottom: 16,
+                  backgroundColor: 'rgba(255,255,255,0.85)',
+                }
+              ]}
+              placeholder="Phone number the school has for you"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholderTextColor="#9ca3af"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current && emailRef.current.focus()}
               blurOnSubmit={false}
             />
           </>

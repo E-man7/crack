@@ -293,3 +293,11 @@ s3_region = "env(S3_REGION)"
 s3_access_key = "env(S3_ACCESS_KEY)"
 # Configures AWS_SECRET_ACCESS_KEY for S3 bucket
 s3_secret_key = "env(S3_SECRET_KEY)"
+
+# M-PESA (Daraja) callbacks: Safaricom calls these without a Supabase token.
+# They check a per-school secret token in the URL instead.
+[functions.pay-callback]
+verify_jwt = false
+
+[functions.pay-c2b]
+verify_jwt = false

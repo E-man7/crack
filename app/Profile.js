@@ -30,6 +30,7 @@ import { useTheme } from './ThemeContext';
 import supabase from './supabase';
 import profileUpload from './profileUpload';
 import Screen from '../components/layout/Screen';
+import AppSettings from '../components/settings/AppSettings';
 import { notify, confirmAsync, initials } from '../utils/classroom';
 import { unregisterPushNotifications } from '../utils/pushNotifications';
 
@@ -722,6 +723,9 @@ const Profile = ({ navigation }) => {
             <Icon name="chevron-right" size={22} color={c.muted} />
           </Pressable>
         </View>
+
+        {/* Language + data saver */}
+        <AppSettings />
 
         {/* 5. Sign out */}
         <Pressable

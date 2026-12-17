@@ -10,6 +10,9 @@ import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetS
 import { getCurrentUserSchoolId } from '../../utils/schoolFilter';
 import { TAB_ROUTE_MANAGEMENT, TAB_BUSES, TAB_TRIPS } from './TransportRoutes';
 import Screen from '../../../components/layout/Screen';
+import { useUser } from '../../context/UserContext';
+import { pollInterval } from '../../../utils/dataSaver';
+import { confirmAsync } from '../../../utils/classroom';
 import LiveBusMap from '../../../components/transport/LiveBusMap';
 
 // Mapbox — native only
@@ -263,6 +266,14 @@ function TripDetailPanel({ trip }: { trip: ActiveTrip }) {
 
 export default function TransportDashboard() {
   const navigation = useNavigation<any>();
+  // Office transport managers sign in straight to this area, so it needs its own sign-out.
+  const { user: appUser } = useUser() as any;
+  const isOfficeAdmin = appUser?.role === 'admin';
+  const signOut = async () => {
+    if (!(await confirmAsync('Sign out?', 'You will need your Admin ID and password to sign in again.', 'Sign out', true))) return;
+    await supabase.auth.signOut();
+    if (Platform.OS === 'web') window.location.href = '/';
+  };
 
   // Resolved once on mount — every query below is scoped to this school.
   const [schoolId, setSchoolId] = useState<string | null>(null);
@@ -438,7 +449,7 @@ export default function TransportDashboard() {
   // Live positions: poll while the dashboard is visible and buses are running.
   useEffect(() => {
     if (!schoolId || !isFocused || activeTrips.length === 0) return;
-    const id = setInterval(fetchActiveTrips, POSITION_REFRESH_MS);
+    const id = setInterval(fetchActiveTrips, pollInterval(POSITION_REFRESH_MS));
     return () => clearInterval(id);
   }, [schoolId, isFocused, activeTrips.length, fetchActiveTrips]);
 
@@ -479,6 +490,15 @@ export default function TransportDashboard() {
             >
               <MaterialIcons name="refresh" size={18} color="#6b7280" />
             </TouchableOpacity>
+            {isOfficeAdmin && (
+              <TouchableOpacity
+                style={tw`w-9 h-9 bg-gray-100 rounded-full items-center justify-center`}
+                onPress={signOut}
+                accessibilityLabel="Sign out"
+              >
+                <MaterialIcons name="logout" size={18} color="#ef4444" />
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 

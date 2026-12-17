@@ -73,7 +73,7 @@ const AcademicPerformanceAnalytics = () => {
       fontSize: 26,
       fontWeight: '800',
       marginBottom: 8,
-      color: isDarkMode ? '#FFFFFF' : '#1976d2',
+      color: isDarkMode ? '#FFFFFF' : '#037f8c',
       textAlign: 'center',
       marginTop: 16,
     },
@@ -134,7 +134,7 @@ const AcademicPerformanceAnalytics = () => {
     },
     exportButton: {
       flex: 1,
-      backgroundColor: '#1976d2',
+      backgroundColor: '#037f8c',
       paddingVertical: 14,
       paddingHorizontal: 16,
       borderRadius: 12,
@@ -194,7 +194,7 @@ const AcademicPerformanceAnalytics = () => {
     avgText: {
       flex: 1,
       fontWeight: '700',
-      color: '#1976d2',
+      color: '#037f8c',
       textAlign: 'center',
       fontSize: 16,
     },
@@ -217,7 +217,7 @@ const AcademicPerformanceAnalytics = () => {
     },
     searchIcon: {
       marginRight: 10,
-      color: '#1976d2',
+      color: '#037f8c',
     },
     searchInput: {
       flex: 1,
@@ -534,7 +534,7 @@ const AcademicPerformanceAnalytics = () => {
   if (isLoading) {
     return (
       <Screen maxWidth={900} style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1976d2" />
+        <ActivityIndicator size="large" color="#037f8c" />
         <Text style={{ marginTop: 12, color: isDarkMode ? '#E2E8F0' : '#475569' }}>
           Loading analytics...
         </Text>
@@ -559,7 +559,7 @@ const AcademicPerformanceAnalytics = () => {
           <TouchableOpacity 
             style={{ 
               marginTop: 20, 
-              backgroundColor: '#1976d2', 
+              backgroundColor: '#037f8c', 
               paddingHorizontal: 24, 
               paddingVertical: 10, 
               borderRadius: 8 
@@ -622,7 +622,7 @@ const AcademicPerformanceAnalytics = () => {
               <View style={{
                 width: 40,
                 height: Math.max(10, schoolAvgCurrent / 100 * 60),
-                backgroundColor: '#1976d2',
+                backgroundColor: '#037f8c',
                 borderRadius: 8,
                 justifyContent: 'flex-end',
                 alignItems: 'center',
@@ -646,7 +646,7 @@ const AcademicPerformanceAnalytics = () => {
               <Text style={{ marginTop: 4, color: '#64748B', fontSize: 13 }}>{previousTerm}</Text>
             </View>
           </View>
-          <Text style={{ textAlign: 'center', color: '#1976d2', fontWeight: '600', marginTop: 8 }}>
+          <Text style={{ textAlign: 'center', color: '#037f8c', fontWeight: '600', marginTop: 8 }}>
             {schoolAvgCurrent > schoolAvgPrevious
               ? 'School average improved'
               : schoolAvgCurrent < schoolAvgPrevious
@@ -666,7 +666,7 @@ const AcademicPerformanceAnalytics = () => {
               selectedValue={comparisonMode}
               style={styles.picker}
               onValueChange={setComparisonMode}
-              dropdownIconColor="#1976d2"
+              dropdownIconColor="#037f8c"
             >
               <Picker.Item label="Class" value="class" />
               <Picker.Item label="Student" value="student" />
@@ -683,7 +683,7 @@ const AcademicPerformanceAnalytics = () => {
                     selectedValue={compareClassA}
                     style={styles.picker}
                     onValueChange={setCompareClassA}
-                    dropdownIconColor="#1976d2"
+                    dropdownIconColor="#037f8c"
                   >
                     <Picker.Item label="Class A" value="" />
                     {classes.map(cls => (
@@ -696,7 +696,7 @@ const AcademicPerformanceAnalytics = () => {
                     selectedValue={compareClassB}
                     style={styles.picker}
                     onValueChange={setCompareClassB}
-                    dropdownIconColor="#1976d2"
+                    dropdownIconColor="#037f8c"
                   >
                     <Picker.Item label="Class B" value="" />
                     {classes.map(cls => (
@@ -715,7 +715,7 @@ const AcademicPerformanceAnalytics = () => {
                     selectedValue={compareStudentA}
                     style={styles.picker}
                     onValueChange={setCompareStudentA}
-                    dropdownIconColor="#1976d2"
+                    dropdownIconColor="#037f8c"
                   >
                     <Picker.Item label="Student A" value="" />
                     {allStudents.map(stu => (
@@ -728,7 +728,7 @@ const AcademicPerformanceAnalytics = () => {
                     selectedValue={compareStudentB}
                     style={styles.picker}
                     onValueChange={setCompareStudentB}
-                    dropdownIconColor="#1976d2"
+                    dropdownIconColor="#037f8c"
                   >
                     <Picker.Item label="Student B" value="" />
                     {allStudents.map(stu => (
@@ -743,7 +743,7 @@ const AcademicPerformanceAnalytics = () => {
           {/* Data Scope (for main table) */}
           <Text style={styles.label}>Analysis Scope</Text>
           <View style={styles.searchContainer}>
-            <MaterialIcons name="search" size={22} color="#1976d2" style={styles.searchIcon} />
+            <MaterialIcons name="search" size={22} color="#037f8c" style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
               placeholder={filterType === 'class' ? "Search class..." : "Search subject..."}
@@ -763,7 +763,7 @@ const AcademicPerformanceAnalytics = () => {
                   const opts = v === 'class' ? classes : subjects;
                   setSelectedFilter(opts[0] || '');
                 }}
-                dropdownIconColor="#1976d2"
+                dropdownIconColor="#037f8c"
               >
                 <Picker.Item label="Class" value="class" />
                 <Picker.Item label="Subject" value="subject" />
@@ -774,7 +774,7 @@ const AcademicPerformanceAnalytics = () => {
                 selectedValue={selectedFilter}
                 style={styles.picker}
                 onValueChange={setSelectedFilter}
-                dropdownIconColor="#1976d2"
+                dropdownIconColor="#037f8c"
               >
                 {filteredOptions.length > 0 ? (
                   filteredOptions.map(opt => (
@@ -795,7 +795,7 @@ const AcademicPerformanceAnalytics = () => {
                 selectedValue={selectedTerm}
                 style={styles.picker}
                 onValueChange={setSelectedTerm}
-                dropdownIconColor="#1976d2"
+                dropdownIconColor="#037f8c"
               >
                 {schoolTerms.map(term => (
                   <Picker.Item key={term} label={term} value={term} />
@@ -807,7 +807,7 @@ const AcademicPerformanceAnalytics = () => {
                 selectedValue={previousTerm}
                 style={styles.picker}
                 onValueChange={setPreviousTerm}
-                dropdownIconColor="#1976d2"
+                dropdownIconColor="#037f8c"
               >
                 {schoolTerms.map(term => (
                   <Picker.Item key={term} label={`Prev: ${term}`} value={term} />

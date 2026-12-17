@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageSkeleton } from '../../../components/ui/kit';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, useWindowDimensions } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../ThemeContext';
@@ -445,10 +446,7 @@ const AdminReports = ({ navigation }) => {
   if (loading) {
     return (
       <Screen maxWidth={900}>
-      <View style={styles.loadingContainer}>
-        <Icon name="loading" size={40} color={isDarkMode ? '#94a3b8' : '#64748b'} />
-        <Text style={styles.loadingText}>Loading reports...</Text>
-      </View>
+      <PageSkeleton />
       </Screen>
     );
   }

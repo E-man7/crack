@@ -2,6 +2,8 @@
 // breakdown and the largest balances, with CSV/PDF export.
 // (Expenses and budget requests aren't tracked in the database yet, so they
 // are not shown rather than made up.)
+import { EmptyState } from '../../../components/ui/kit';
+import { useNavigation } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -25,6 +27,7 @@ type ClassSummary = { class: string; students: number; billed: number; paid: num
 const TOP_BALANCES = 10;
 
 const FinancialOversight: React.FC = () => {
+  const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { schoolId, schoolName } = useDirector();
   const [students, setStudents] = useState<StudentBalance[] | null>(null);
@@ -127,7 +130,7 @@ const FinancialOversight: React.FC = () => {
             </TouchableOpacity>
           </>
         ) : (
-          <ActivityIndicator size="large" color="#1976d2" />
+          <ActivityIndicator size="large" color="#037f8c" />
         )}
       </Screen>
     );
@@ -149,7 +152,7 @@ const FinancialOversight: React.FC = () => {
         <View style={card}>
           <View style={styles.cardHeader}>
             <Text style={[styles.cardTitle, { color: c.text }]}>Fees Summary</Text>
-            <MaterialIcons name="account-balance-wallet" size={24} color="#1976d2" />
+            <MaterialIcons name="account-balance-wallet" size={24} color="#037f8c" />
           </View>
           {billedStudents.length ? (
             <>
@@ -175,7 +178,13 @@ const FinancialOversight: React.FC = () => {
               </Text>
             </>
           ) : (
-            <Text style={{ color: c.muted }}>No fee records yet for this school.</Text>
+            <EmptyState
+              icon="cash-remove"
+              title="No fee records yet"
+              message="Import this term's fees from a spreadsheet, then record payments at the fee desk."
+              actionLabel="Import fees"
+              onAction={() => navigation.navigate('SchoolImport', { initialType: 'fees' })}
+            />
           )}
         </View>
 
@@ -227,7 +236,7 @@ const FinancialOversight: React.FC = () => {
           <Text style={[styles.cardTitle, { color: c.text }]}>Export Reports</Text>
           <View style={styles.buttonRow}>
             <TouchableOpacity
-              style={[styles.exportButton, { backgroundColor: "#1976d2" }, exporting && { opacity: 0.6 }]}
+              style={[styles.exportButton, { backgroundColor: "#037f8c" }, exporting && { opacity: 0.6 }]}
               disabled={!!exporting}
               onPress={() => handleExport('pdf')}
             >
@@ -242,6 +251,14 @@ const FinancialOversight: React.FC = () => {
               {exporting === 'csv' ? <ActivityIndicator color="#fff" /> : <MaterialIcons name="table-chart" size={20} color="#fff" />}
               <Text style={styles.exportButtonText}>Excel / CSV</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.exportButton, { backgroundColor: "#0EA5E9" }]}
+              onPress={() => navigation.navigate('FeeDesk')}
+              accessibilityRole="button"
+            >
+              <MaterialIcons name="point-of-sale" size={20} color="#fff" />
+              <Text style={styles.exportButtonText}>Fee desk</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
@@ -253,10 +270,10 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   errorText: { color: '#EF4444', fontSize: 16, textAlign: 'center', marginBottom: 12 },
-  retryButton: { backgroundColor: '#1976d2', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
+  retryButton: { backgroundColor: '#037f8c', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
   retryText: { color: '#fff', fontWeight: '600' },
   staleNote: { color: '#F59E0B', textAlign: 'center', marginBottom: 12 },
-  heading: { fontSize: 26, fontWeight: "800", marginBottom: 20, textAlign: "center", color: "#1976d2" },
+  heading: { fontSize: 26, fontWeight: "800", marginBottom: 20, textAlign: "center", color: "#037f8c" },
   card: {
     borderRadius: 16, padding: 20, marginBottom: 20,
     shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 3,

@@ -1,5 +1,6 @@
 // Director overview: headline numbers, fees, upcoming events. All figures come
 // from the database (nothing is estimated); missing data shows as "—".
+import { PageSkeleton } from '../../../components/ui/kit';
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -140,9 +141,8 @@ const DirectorDashboard = () => {
 
   if (loading && !data) {
     return (
-      <Screen maxWidth={900} background={pageBg} style={styles.center}>
-        <ActivityIndicator size="large" color="#4F46E5" />
-        <Text style={[styles.loadingText, { color: mutedColor }]}>Loading dashboard...</Text>
+      <Screen maxWidth={900} background={pageBg}>
+        <PageSkeleton />
       </Screen>
     );
   }
@@ -174,6 +174,17 @@ const DirectorDashboard = () => {
     { title: 'Staff & Roles', icon: 'groups', tab: 'Staff', color: '#10B981' },
     { title: 'Fees & Finance', icon: 'account-balance-wallet', tab: 'Finance', color: '#4F46E5' },
     { title: 'Live Transport', icon: 'directions-bus', tab: 'GPS', color: '#10B981' },
+    // Screens on the teacher stack (shared with the office admin area).
+    { title: 'Import data', icon: 'upload-file', tab: 'SchoolImport', color: '#F59E0B' },
+    { title: "Bursar's office", icon: 'account-balance', tab: 'FinHome', color: '#037f8c' },
+    { title: 'Approvals', icon: 'verified', tab: 'FinApprovals', color: '#DC2626' },
+    { title: 'Fee desk', icon: 'point-of-sale', tab: 'FinFeeDesk', color: '#0EA5E9' },
+    { title: 'How parents pay', icon: 'phone-android', tab: 'FinPaymentDetails', color: '#22C55E' },
+    { title: 'Term dates', icon: 'event', tab: 'CalendarManagement', color: '#8B5CF6' },
+    { title: 'Exams & results', icon: 'assignment', tab: 'SchExams', color: '#4F46E5' },
+    { title: 'Message parents', icon: 'campaign', tab: 'SchMessages', color: '#0EA5E9' },
+    { title: 'Attendance today', icon: 'notifications-active', tab: 'SchMessages', params: { tab: 'alerts' }, color: '#DC2626' },
+    { title: 'Boarding', icon: 'hotel', tab: 'SchBoarding', color: '#F59E0B' },
   ];
 
   const paidPct = data.fees && data.fees.expected > 0 ? Math.min(100, (data.fees.collected / data.fees.expected) * 100) : 0;
@@ -186,7 +197,7 @@ const DirectorDashboard = () => {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />}
       >
         <View style={styles.header}>
-          <Text style={[styles.schoolName, { color: isDarkMode ? '#93C5FD' : '#1976d2' }]}>{schoolName}</Text>
+          <Text style={[styles.schoolName, { color: isDarkMode ? '#49AAAE' : '#037f8c' }]}>{schoolName}</Text>
           <Text style={[styles.subtitle, { color: mutedColor }]}>Director Dashboard</Text>
           {error ? (
             <Text style={[styles.staleNote, { color: '#F59E0B' }]}>Couldn't refresh: {error}. Showing the last loaded figures.</Text>
@@ -240,10 +251,10 @@ const DirectorDashboard = () => {
           <View style={styles.actionsGrid}>
             {quickActions.map((action) => (
               <TouchableOpacity
-                key={action.tab}
+                key={action.title}
                 accessibilityRole="button"
                 style={[styles.actionCard, { backgroundColor: bgColor, borderColor: `${action.color}40` }]}
-                onPress={() => navigation.navigate(action.tab)}
+                onPress={() => navigation.navigate(action.tab, action.params)}
               >
                 <View style={[styles.actionIcon, { backgroundColor: `${action.color}15` }]}>
                   <MaterialIcons name={action.icon} size={24} color={action.color} />

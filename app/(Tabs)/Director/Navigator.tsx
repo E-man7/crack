@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { palette } from '../../../constants/theme';
 import { View, TouchableOpacity, StyleSheet, Modal, Text, Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
@@ -146,7 +147,7 @@ const DirectorTabs: React.FC = () => {
       {currentTab === 'Dashboard' && !nav.isSide && (
         <View style={styles.hamburger}>
           <TouchableOpacity onPress={() => setModalVisible(true)}>
-            <Icon name="menu" size={28} color={isDarkMode ? "#1976d2" : "#1976d2"} />
+            <Icon name="menu" size={28} color={isDarkMode ? "#037f8c" : "#037f8c"} />
           </TouchableOpacity>
         </View>
       )}
@@ -172,7 +173,7 @@ const DirectorTabs: React.FC = () => {
                 <Icon
                   name="account-circle"
                   size={48}
-                  color={isDarkMode ? "#1976d2" : "#1976d2"}
+                  color={isDarkMode ? "#037f8c" : "#037f8c"}
                   style={{ marginBottom: 8 }}
                 />
                 <Text style={styles.userName}>
@@ -207,7 +208,7 @@ const DirectorTabs: React.FC = () => {
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.menuItem} onPress={openTeacherView} activeOpacity={0.7}>
-                <Icon name="school-outline" size={20} color="#1976d2" style={styles.menuIcon} />
+                <Icon name="school-outline" size={20} color="#037f8c" style={styles.menuIcon} />
                 <Text style={styles.menuText}>Teacher view</Text>
               </TouchableOpacity>
 
@@ -239,7 +240,7 @@ const DirectorTabs: React.FC = () => {
             mode={nav.mode}
             header={{ name: director?.name || 'Director', subtitle: 'School Director' }}
             menu={[
-              { key: 'teacher', label: 'Teacher view', icon: 'school-outline', iconColor: '#1976d2', onPress: openTeacherView },
+              { key: 'teacher', label: 'Teacher view', icon: 'school-outline', iconColor: '#037f8c', onPress: openTeacherView },
               { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
               { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
             ]}
@@ -262,8 +263,8 @@ const DirectorTabs: React.FC = () => {
               <Icon name={icons[route.name]} size={size} color={color} />
             );
           },
-          tabBarActiveTintColor: isDarkMode ? '#1976d2' : '#1976d2',
-          tabBarInactiveTintColor: isDarkMode ? '#BBB' : 'gray',
+          tabBarActiveTintColor: palette[isDarkMode ? 'dark' : 'light'].primary,
+          tabBarInactiveTintColor: palette[isDarkMode ? 'dark' : 'light'].muted,
         })}
         // Follows the open tab however it was reached (tap, sidebar, link, back).
         screenListeners={({ route }) => ({

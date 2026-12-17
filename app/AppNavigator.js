@@ -7,6 +7,10 @@ import SignUp from './SignUp';
 import TeacherTabs from './(Tabs)/teachers/TeacherTabs';
 import StudentTabs from './(Tabs)/students/Tabs';
 import TransportTabs from './(Tabs)/Transport/TransportTabs';
+import DriverHome from './(Tabs)/Driver/DriverHome';
+import AdminPortal from './(Tabs)/Admin/AdminPortal';
+import RegisterSchool from './RegisterSchool';
+import PublicVerify from './PublicVerify';
 import { useUser } from './context/UserContext';
 import ForgotPassword from './ForgotPassword';
 import UpdatePassword from './UpdatePassword';
@@ -27,6 +31,8 @@ const homeFor = (user) => {
     case 'teacher': return 'TeacherTabs';
     case 'parent':
     case 'student': return 'Home';
+    case 'driver': return 'DriverHome';
+    case 'admin': return 'AdminHome';
     default: return 'SignIn';
   }
 };
@@ -66,6 +72,10 @@ function guarded(Component, roles) {
 
 const StudentScreen = guarded(StudentTabs, ['parent', 'student']);
 const TeacherScreen = guarded(TeacherTabs, ['teacher']);
+const DriverScreen = guarded(DriverHome, ['driver']);
+const AdminScreen = guarded(AdminPortal, ['admin']);
+// Teachers open it from their menu; non-teaching transport managers sign in to it.
+const TransportScreen = guarded(TransportTabs, ['teacher', 'admin']);
 
 const AppNavigator = () => {
   const { session, loading, user } = useUser();
@@ -84,9 +94,11 @@ const AppNavigator = () => {
         <Stack.Screen name="ResetPassword" component={UpdatePassword} />
         <Stack.Screen name="Home" component={StudentScreen} />
         <Stack.Screen name="TeacherTabs" component={TeacherScreen} />
-        {/* Not guarded: the admin sign-in (still in testing) opens this
-            without a Supabase session. Its data is protected by RLS. */}
-        <Stack.Screen name="TransportTabs" component={TransportTabs} />
+        <Stack.Screen name="DriverHome" component={DriverScreen} />
+        <Stack.Screen name="AdminHome" component={AdminScreen} />
+        <Stack.Screen name="RegisterSchool" component={RegisterSchool} />
+        <Stack.Screen name="Verify" component={PublicVerify} />
+        <Stack.Screen name="TransportTabs" component={TransportScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

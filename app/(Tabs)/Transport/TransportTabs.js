@@ -1,4 +1,5 @@
 import React from 'react';
+import { useColors } from '../../../constants/theme';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
@@ -12,7 +13,8 @@ const Tab = createBottomTabNavigator();
 
 const TransportTabs = ({ navigation }) => {
   // Grows with the home indicator / Android nav bar and the user's font size.
-  const tabBarStyle = useTabBarStyle({ backgroundColor: '#fff', borderTopColor: '#eee' });
+  const c = useColors();
+  const tabBarStyle = useTabBarStyle({ backgroundColor: c.card, borderTopColor: c.border });
   // Bottom tabs on phones, rail / sidebar on tablets and desktop.
   const nav = useNavLayout();
   // Opened from the teacher menu: offer the way back in the sidebar.
@@ -39,8 +41,8 @@ const TransportTabs = ({ navigation }) => {
         };
         return <Icon name={icons[route.name]} size={size} color={color} />;
       },
-      tabBarActiveTintColor: '#037f8c',
-      tabBarInactiveTintColor: 'gray',
+      tabBarActiveTintColor: c.primary,
+      tabBarInactiveTintColor: c.muted,
     })}
   >
     <Tab.Screen name="Dashboard" component={TransportDashboard} />

@@ -26,12 +26,14 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { t, useT } from '../../../utils/i18n';
 import supabase from '../../supabase';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../ThemeContext';
 import profileUpload from '../../profileUpload';
 import FocusAwareStatusBar from '../../../components/layout/FocusAwareStatusBar';
 import Screen from '../../../components/layout/Screen';
+import { BoardingCard } from '../../../components/school/Boarding';
 import { fetchSchoolTerms, pickCurrentTerm, fetchTermAttendance } from '../../../utils/studentTerms';
 
 const WIDE_BREAKPOINT = 840;   // content width at which we switch to two columns
@@ -286,6 +288,7 @@ function ScoreChart({ data, width, height, colors }) {
 // ---------------------------------------------------------------------------
 
 const Home = ({ navigation }) => {
+  useT(); // re-render when the language changes
   const { isDarkMode } = useTheme();
   const colors = useMemo(() => palette(isDarkMode), [isDarkMode]);
   const styles = useMemo(() => getStyles(colors), [colors]);
@@ -444,9 +447,9 @@ const Home = ({ navigation }) => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
           <Icon name="cloud-off" size={48} color={colors.muted} />
-          <Text style={styles.errorText}>We couldn't load your profile.</Text>
+          <Text style={styles.errorText}>{t('home.loadError')}</Text>
           <Pressable onPress={retry} style={styles.primaryButton} accessibilityRole="button">
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={styles.primaryButtonText}>{t('common.retry')}</Text>
           </Pressable>
         </ScrollView>
       </Screen>
@@ -496,7 +499,7 @@ const Home = ({ navigation }) => {
       >
         <View style={styles.statHeader}>
           <Icon name="event-available" size={20} color={colors.accent} />
-          <Text style={styles.statLabel}>Attendance</Text>
+          <Text style={styles.statLabel}>{t('home.attendance')}</Text>
         </View>
         <Text style={styles.statValue}>{attendancePct != null ? `${attendancePct}%` : '—'}</Text>
         <Text style={styles.statSub} numberOfLines={2}>{attendanceSub}</Text>
@@ -510,7 +513,7 @@ const Home = ({ navigation }) => {
       >
         <View style={styles.statHeader}>
           <Icon name="insights" size={20} color={colors.accent} />
-          <Text style={styles.statLabel}>Average score</Text>
+          <Text style={styles.statLabel}>{t('home.average')}</Text>
         </View>
         <Text style={styles.statValue}>{average != null ? `${average}%` : '—'}</Text>
         <Text style={styles.statSub} numberOfLines={2}>
@@ -532,9 +535,9 @@ const Home = ({ navigation }) => {
         accessibilityLabel="Performance. View details"
         style={({ pressed }) => [styles.cardHeader, pressed && { opacity: 0.6 }]}
       >
-        <Text style={styles.cardTitle}>Performance</Text>
+        <Text style={styles.cardTitle}>{t('home.performance')}</Text>
         <View style={styles.linkInline}>
-          <Text style={styles.linkText}>Details</Text>
+          <Text style={styles.linkText}>{t('home.details')}</Text>
           <Icon name="chevron-right" size={20} color={colors.accent} />
         </View>
       </Pressable>
@@ -563,7 +566,7 @@ const Home = ({ navigation }) => {
       }
     >
       <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>Fees</Text>
+        <Text style={styles.cardTitle}>{t('fee.title')}</Text>
         <Icon name="chevron-right" size={22} color={colors.accent} />
       </View>
       {sections.fees.error ? (
@@ -574,17 +577,17 @@ const Home = ({ navigation }) => {
         <>
           <View style={[styles.feeRow, { gap: 8 }]}>
             <View style={styles.feeCell}>
-              <Text style={styles.feeLabel}>Total</Text>
+              <Text style={styles.feeLabel}>{t('fee.billed')}</Text>
               <Text style={styles.feeValue} numberOfLines={1} adjustsFontSizeToFit>{formatKsh(fees.total)}</Text>
             </View>
             <View style={styles.feeCell}>
-              <Text style={styles.feeLabel}>Paid</Text>
+              <Text style={styles.feeLabel}>{t('fee.paid')}</Text>
               <Text style={[styles.feeValue, { color: colors.good }]} numberOfLines={1} adjustsFontSizeToFit>
                 {formatKsh(fees.paid)}
               </Text>
             </View>
             <View style={styles.feeCell}>
-              <Text style={styles.feeLabel}>{feeBalance < 0 ? 'Credit' : 'Balance'}</Text>
+              <Text style={styles.feeLabel}>{feeBalance < 0 ? t('fee.credit') : t('fee.balance')}</Text>
               <Text
                 style={[styles.feeValue, { color: feeBalance > 0 ? colors.danger : colors.good }]}
                 numberOfLines={1}
@@ -690,6 +693,7 @@ const Home = ({ navigation }) => {
                 {linksCard}
               </>
             )}
+            <BoardingCard admNo={student.adm_no} />
           </View>
         </ScrollView>
 
@@ -703,7 +707,7 @@ const Home = ({ navigation }) => {
           <Pressable style={styles.modalBackdrop} onPress={() => setShowAvatarModal(false)}>
             {/* Inner Pressable swallows taps so they don't close the sheet */}
             <Pressable style={styles.modalContent} onPress={() => {}}>
-              <Text style={styles.modalTitle}>Choose an avatar</Text>
+              <Text style={styles.modalTitle}>{t('home.chooseAvatar')}</Text>
               {loadingAvatars ? (
                 <ActivityIndicator style={{ marginVertical: 24 }} color={colors.accent} />
               ) : avatars.length === 0 ? (
@@ -740,7 +744,7 @@ const Home = ({ navigation }) => {
                 onPress={() => setShowAvatarModal(false)}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryButtonText}>Cancel</Text>
+                <Text style={styles.primaryButtonText}>{t('common.cancel')}</Text>
               </Pressable>
             </Pressable>
           </Pressable>

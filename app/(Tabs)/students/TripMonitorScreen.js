@@ -36,6 +36,8 @@ import LocationPicker from '../Transport/LocationPicker';
 import LiveBusMap from '../../../components/transport/LiveBusMap';
 import { notify, toWhatsAppNumber } from '../../../utils/classroom';
 import { DEFAULT_SCHOOL_TZ, localDateISO, formatTimeInTz, formatDisplayDate } from '../../../utils/transportTime';
+import { pollInterval } from '../../../utils/dataSaver';
+import { t, useT } from '../../../utils/i18n';
 
 // Mapbox is native-only (same setup as the Transport dashboard).
 let MapboxLib = null;
@@ -257,6 +259,7 @@ function LocationCard({ leg, location, request, assignment, onSave, c, styles })
 // ---------------------------------------------------------------------------
 
 const TripMonitorScreen = ({ navigation }) => {
+  useT(); // re-render when the language changes
   const { isDarkMode } = useTheme();
   const c = useMemo(() => palette(isDarkMode), [isDarkMode]);
   const styles = useMemo(() => getStyles(c), [c]);
@@ -413,7 +416,7 @@ const TripMonitorScreen = ({ navigation }) => {
       } catch (error) {
         console.warn('Live refresh failed:', error?.message || error);
       }
-    }, running ? LIVE_REFRESH_MS : IDLE_REFRESH_MS);
+    }, pollInterval(running ? LIVE_REFRESH_MS : IDLE_REFRESH_MS));
     return () => clearInterval(id);
   }, [isFocused, overview, liveKey, fetchLive, load]);
 
@@ -461,7 +464,7 @@ const TripMonitorScreen = ({ navigation }) => {
           <Icon name="arrow-left" size={24} color="#FFFFFF" />
         </Pressable>
       ) : <View style={styles.backButton} />}
-      <Text style={styles.headerTitle} accessibilityRole="header">Trip Monitor</Text>
+      <Text style={styles.headerTitle} accessibilityRole="header">{t('trip.title')}</Text>
       <View style={styles.backButton} />
     </View>
   );
@@ -482,7 +485,7 @@ const TripMonitorScreen = ({ navigation }) => {
             style={styles.primaryButton}
             accessibilityRole="button"
           >
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={styles.primaryButtonText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       </>,
@@ -517,7 +520,7 @@ const TripMonitorScreen = ({ navigation }) => {
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Icon name="bus-marker" size={22} color={c.accent} />
-        <Text style={styles.cardTitle}>My bus</Text>
+        <Text style={styles.cardTitle}>{t('trip.myBus')}</Text>
         {statusPill(live.status)}
       </View>
       <Text style={styles.body}>
@@ -534,7 +537,7 @@ const TripMonitorScreen = ({ navigation }) => {
               {live.leg_complete_kind === 'arrived_school' ? 'Arrived at school' : 'Dropped off'}
               {live.leg_complete_at ? ` at ${formatTimeInTz(live.leg_complete_at, tz)}` : ''}
             </Text>
-            <Text style={styles.small}>Live bus location sharing has ended for this trip.</Text>
+            <Text style={styles.small}>{t('trip.ended')}</Text>
           </View>
         </View>
       ) : (
@@ -630,7 +633,7 @@ const TripMonitorScreen = ({ navigation }) => {
                 </Text>
                 {Platform.OS === 'web' ? (
                   <Pressable onPress={() => openUrl(mapsUrl(live.lat, live.lng), `${live.lat}, ${live.lng}`)} accessibilityRole="link">
-                    <Text style={styles.link}>Open map</Text>
+                    <Text style={styles.link}>{t('trip.openMap')}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -647,7 +650,7 @@ const TripMonitorScreen = ({ navigation }) => {
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Icon name="steering" size={22} color={c.accent} />
-        <Text style={styles.cardTitle}>Driver</Text>
+        <Text style={styles.cardTitle}>{t('auth.role.driver')}</Text>
       </View>
       <Text style={styles.value}>{contact.name}</Text>
       <Text style={styles.small}>
@@ -664,7 +667,7 @@ const TripMonitorScreen = ({ navigation }) => {
               style={({ pressed }) => [styles.contactButton, { backgroundColor: c.good }, pressed && { opacity: 0.7 }]}
             >
               <Icon name="phone" size={18} color="#FFFFFF" />
-              <Text style={styles.contactText}>Call</Text>
+              <Text style={styles.contactText}>{t('trip.call')}</Text>
             </Pressable>
             <Pressable
               onPress={() => openUrl(`sms:${contact.phone.replace(/[^\d+]/g, '')}`, contact.phone)}
@@ -685,10 +688,10 @@ const TripMonitorScreen = ({ navigation }) => {
               <Text style={styles.contactText}>WhatsApp</Text>
             </Pressable>
           </View>
-          <Text style={styles.small}>Only contact the driver when the bus is stopped or for urgent matters.</Text>
+          <Text style={styles.small}>{t('trip.contactNote')}</Text>
         </>
       ) : (
-        <Text style={styles.muted}>The driver's phone number hasn't been added. Contact the transport office.</Text>
+        <Text style={styles.muted}>{t('trip.noDriverPhone')}</Text>
       )}
     </View>
   ) : null;
@@ -749,7 +752,7 @@ const TripMonitorScreen = ({ navigation }) => {
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Icon name="map-marker-path" size={22} color={c.accent} />
-        <Text style={styles.cardTitle}>My bus routes</Text>
+        <Text style={styles.cardTitle}>{t('trip.myRoutes')}</Text>
       </View>
       {legs.length === 0 ? (
         <Text style={styles.muted}>
@@ -770,7 +773,7 @@ const TripMonitorScreen = ({ navigation }) => {
                         .filter(Boolean).join(' · ')}
                     </Text>
                   </>
-                ) : <Text style={styles.small}>Not assigned</Text>}
+                ) : <Text style={styles.small}>{t('trip.notAssigned')}</Text>}
               </View>
             </View>
           );

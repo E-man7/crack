@@ -4,6 +4,7 @@ import { Picker } from '@react-native-picker/picker';
 import { useNavigation } from '@react-navigation/native';
 import tw from 'twrnc';
 import supabase from './supabase';
+import { LANGUAGES, useLanguage, useT } from '../utils/i18n';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Screen from '../components/layout/Screen';
@@ -26,6 +27,7 @@ const WEB_CONTAINER_STYLE = {
 const ROLES = [
   { label: 'Parent', value: 'parent' },
   { label: 'Teacher', value: 'teacher' },
+  { label: 'Driver', value: 'driver' },
   { label: 'Admin', value: 'admin' },
 ];
 
@@ -38,10 +40,13 @@ const ID_INPUT_PROPS = {
 };
 
 const SignIn = () => {
+  const t = useT();
+  const { language, setLanguage } = useLanguage();
   const [selectedSchool, setSelectedSchool] = useState('');
   const [selectedRole, setSelectedRole] = useState('');
   const [adm_no, setAdmNo] = useState('');
   const [tsc_number, setTscNumber] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,7 +62,7 @@ const SignIn = () => {
   const contentRef = useRef(null);
   const [contentHeight, setContentHeight] = useState(0);
 
-  const availableRoles = selectedSchool ? ROLES : [];
+  const availableRoles = selectedSchool ? ROLES.map((r) => ({ ...r, label: t(`auth.role.${r.value}`, null, r.label) })) : [];
 
   const fetchSchools = async () => {
     setLoadingSchools(true);
@@ -90,7 +95,7 @@ const SignIn = () => {
   // Any edit dismisses the previous error.
   useEffect(() => {
     if (errorMsg) setErrorMsg('');
-  }, [selectedSchool, selectedRole, adm_no, tsc_number, admid, password]);
+  }, [selectedSchool, selectedRole, adm_no, tsc_number, phone, admid, password]);
 
   // Measure content height after render
   useEffect(() => {
@@ -112,59 +117,23 @@ const SignIn = () => {
   const handleSignIn = async () => {
     if (isSubmitting) return;
     if (!selectedSchool || !password || !selectedRole) {
-      setErrorMsg('All fields are required');
+      setErrorMsg(t('auth.allRequired'));
       return;
     }
 
-    // Handle admin role
-    if (selectedRole === 'admin') {
-      if (!admid) {
-        Alert.alert('Error', 'Admin ID is required');
-        return;
-      }
-      try {
-        // Get school id
-        const { data: schoolData } = await supabase
-          .from('schools')
-          .select('id')
-          .eq('school_name', selectedSchool)
-          .maybeSingle();
-
-        if (!schoolData) {
-          Alert.alert('Error', 'School not found.');
-          return;
-        }
-
-        // Find admin_roles for this school and admid
-        const { data: adminRole, error: adminError } = await supabase
-          .from('admin_roles')
-          .select('role')
-          .eq('school_id', schoolData.id)
-          .eq('admid', admid)
-          .maybeSingle();
-
-        if (adminError || !adminRole || !adminRole.role) {
-          Alert.alert('Error', 'Admin role not found for this school and admid.');
-          return;
-        }
-
-        // Redirect based on role
-        if (adminRole.role.toLowerCase() === 'transport manager') {
-          Alert.alert('Success', 'Transport Manager login!');
-          navigation.replace('TransportTabs');
-        } else {
-          Alert.alert('Success', 'Admin login!');
-          navigation.replace('AdminTabs');
-        }
-      } catch (err) {
-        Alert.alert('Error', 'Failed to verify admin role.');
-      }
-      return;
-    }
-
-    const identifier = (selectedRole === 'teacher' ? tsc_number : adm_no).trim();
+    const identifier = (
+      selectedRole === 'teacher' ? tsc_number
+        : selectedRole === 'driver' ? phone
+        : selectedRole === 'admin' ? admid
+        : adm_no
+    ).trim();
     if (!identifier) {
-      setErrorMsg(selectedRole === 'teacher' ? 'TSC number is required' : 'Admission number is required');
+      setErrorMsg(
+        selectedRole === 'teacher' ? 'TSC number is required'
+          : selectedRole === 'driver' ? 'Phone number is required'
+          : selectedRole === 'admin' ? 'Admin ID or email is required'
+          : 'Admission number is required'
+      );
       return;
     }
     const school = schools.find((s) => s.school_name === selectedSchool);
@@ -207,6 +176,11 @@ const SignIn = () => {
 
       if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
+      } else if (selectedRole === 'driver') {
+        navigation.replace('DriverHome');
+      } else if (selectedRole === 'admin') {
+        // AdminHome sends transport managers on to the transport area.
+        navigation.replace('AdminHome');
       } else {
         navigation.replace('Home', { userRole: selectedRole });
       }
@@ -303,10 +277,10 @@ const SignIn = () => {
         />
       </Animated.View>
       <Text style={[tw`text-4xl font-bold text-white mb-2 text-center`, isWeb && { fontSize: 32, marginBottom: 4 }]}>
-        Sign In
+        {t('auth.signIn')}
       </Text>
       <Text style={[tw`text-lg text-gray-300 mb-6 text-center`, isWeb && { fontSize: 18, marginBottom: 16 }]}>
-        Welcome back to L-Track
+        {t('auth.welcome')}
       </Text>
       <View style={{ height: isWeb ? 32 : 26 }} />
     </>
@@ -338,12 +312,12 @@ const SignIn = () => {
           : [tw`w-full bg-white p-6 mb-4`],
       ]}
     >
-      <Text style={labelStyle}>School</Text>
+      <Text style={labelStyle}>{t('auth.school')}</Text>
       {renderPicker({
         testId: 'school-select',
         value: selectedSchool,
         onChange: setSelectedSchool,
-        placeholder: loadingSchools ? 'Loading schools...' : 'Select School',
+        placeholder: loadingSchools ? t('common.loading') : t('auth.selectSchool'),
         items: schools.map((s) => ({ label: s.school_name, value: s.school_name })),
       })}
       {!!schoolsError && (
@@ -352,24 +326,26 @@ const SignIn = () => {
         </TouchableOpacity>
       )}
 
-      <Text style={labelStyle}>Select Role</Text>
+      <Text style={labelStyle}>{t('auth.role')}</Text>
       {renderPicker({
         testId: 'role-select',
         value: selectedRole,
         onChange: setSelectedRole,
-        placeholder: 'Select Role',
+        placeholder: t('auth.role'),
         items: availableRoles,
         enabled: !!selectedSchool,
       })}
 
       {selectedRole === 'parent' &&
-        renderIdField('Admission Number', 'adm-no-input', 'Enter Admission Number', adm_no, setAdmNo)}
+        renderIdField(t('auth.admNo'), 'adm-no-input', t('auth.admNo'), adm_no, setAdmNo)}
       {selectedRole === 'teacher' &&
-        renderIdField('TSC Number', 'tsc-number-input', 'Enter TSC Number', tsc_number, setTscNumber)}
+        renderIdField(t('auth.tsc'), 'tsc-number-input', t('auth.tsc'), tsc_number, setTscNumber)}
+      {selectedRole === 'driver' &&
+        renderIdField(t('auth.phone'), 'phone-input', '0712 345678', phone, setPhone)}
       {selectedRole === 'admin' &&
-        renderIdField('Admin ID', 'admid-input', 'Enter Admin ID', admid, setAdmid)}
+        renderIdField(t('auth.adminId'), 'admid-input', 'A0001', admid, setAdmid)}
 
-      <Text style={labelStyle}>Password *</Text>
+      <Text style={labelStyle}>{t('auth.password')} *</Text>
       <View
         style={[
           tw`w-full border border-gray-300 rounded-full flex-row items-center mb-2 bg-white`,
@@ -380,7 +356,7 @@ const SignIn = () => {
           data-cy="password-input"
           testID="password-input"
           style={[tw`flex-1 px-5 py-4 text-base text-gray-900`, isWeb && { backgroundColor: 'transparent' }]}
-          placeholder="Enter Password *"
+          placeholder={t('auth.password')}
           secureTextEntry={!passwordVisible}
           value={password}
           onChangeText={setPassword}
@@ -404,7 +380,7 @@ const SignIn = () => {
         style={[tw`w-full items-end mb-6`, isWeb && { maxWidth: 320, marginBottom: 18 }]}
         onPress={() => navigation.navigate('ForgotPassword')}
       >
-        <Text style={[tw`text-blue-600 font-bold`, isWeb && { color: '#93c5fd' }]}>Forgot Password?</Text>
+        <Text style={[tw`text-blue-600 font-bold`, isWeb && { color: '#93c5fd' }]}>{t('auth.forgot')}</Text>
       </TouchableOpacity>
 
       {!!errorMsg && (
@@ -434,7 +410,7 @@ const SignIn = () => {
           <ActivityIndicator color="white" size="large" />
         ) : (
           <Text style={[tw`text-white text-center text-lg font-bold`, isWeb && { userSelect: 'none' }]}>
-            Sign In
+            {t('auth.signIn')}
           </Text>
         )}
       </TouchableOpacity>
@@ -443,7 +419,7 @@ const SignIn = () => {
 
   const footer = (
     <Text style={[tw`text-base text-gray-300 mt-8 text-center`, isWeb && { marginTop: 18 }]}>
-      Don't have an account?{' '}
+      {t('auth.noAccount')}{' '}
       <Text
         accessibilityRole="link"
         onPress={() => {
@@ -452,8 +428,30 @@ const SignIn = () => {
         }}
         style={tw`text-blue-400 font-bold`}
       >
-        Sign Up
+        {t('auth.signUp')}
       </Text>
+      {'\n'}
+      <Text
+        accessibilityRole="link"
+        onPress={() => navigation.navigate('RegisterSchool')}
+        style={tw`text-blue-400 font-bold`}
+      >
+        {t('auth.registerSchool')}
+      </Text>
+      {'\n\n'}
+      {LANGUAGES.map((l, i) => (
+        <Text key={l.value}>
+          {i > 0 ? '  ·  ' : ''}
+          <Text
+            accessibilityRole="button"
+            accessibilityState={{ selected: language === l.value }}
+            onPress={() => setLanguage(l.value)}
+            style={language === l.value ? tw`text-white font-bold` : tw`text-gray-400`}
+          >
+            {l.label}
+          </Text>
+        </Text>
+      ))}
     </Text>
   );
 

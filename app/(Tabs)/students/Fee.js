@@ -24,11 +24,14 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Toast from 'react-native-toast-message';
 import * as Clipboard from 'expo-clipboard';
+import { t, useT } from '../../../utils/i18n';
 import supabase from '../../supabase';
 import { useCachedQuery, keepGood } from '../../utils/useCachedQuery';
 import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext';
 import { fetchSchoolTerms, pickCurrentTerm } from '../../../utils/studentTerms';
+import MpesaPayModal from '../../../components/payments/MpesaPayModal';
+import ParentDocuments, { downloadReceipt, loadParentFinance } from '../../../components/finance/ParentDocuments';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -204,6 +207,7 @@ const settle = (promise) =>
 // ---------------------------------------------------------------------------
 
 const Fee = () => {
+  useT(); // re-render when the language changes
   const { isDarkMode } = useTheme();
   const c = useMemo(() => palette(isDarkMode), [isDarkMode]);
   const styles = useMemo(() => getStyles(c), [c]);
@@ -235,7 +239,21 @@ const Fee = () => {
       return data || [];
     };
 
-    const [feesRes, schoolRes, optionsRes, termsRes] = await Promise.all([
+    // Payments the school's bursar recorded in the app (receipts).
+    const loadReceipts = async () => {
+      const { data, error } = await supabase
+        .from('fee_payments')
+        .select('id, amount, method, reference, paid_on, receipt_no, term, academic_year')
+        .eq('adm_no', admNo)
+        .order('paid_on', { ascending: false });
+      if (error) {
+        if (error.code === '42P01') return []; // table not created yet
+        throw error;
+      }
+      return data || [];
+    };
+
+    const [feesRes, schoolRes, optionsRes, termsRes, receiptsRes, payOnline, financeRes] = await Promise.all([
       settle(loadFees()),
       settle(
         schoolId
@@ -245,6 +263,13 @@ const Fee = () => {
       ),
       settle(schoolId ? loadPaymentOptions(schoolId) : Promise.resolve({ banks: [], mobile: [] })),
       settle(fetchSchoolTerms(schoolId, { includeArchived: true })),
+      settle(loadReceipts()),
+      // Can parents pay from the app? (false if the function isn't deployed yet)
+      schoolId
+        ? supabase.rpc('school_mpesa_online', { p_school: schoolId }).then(({ data }) => !!data, () => false)
+        : Promise.resolve(false),
+      // Invoices, payment plan, certificates (bursar module; empty if not set up).
+      settle(loadParentFinance(admNo)),
     ]);
 
     return {
@@ -253,6 +278,9 @@ const Fee = () => {
       school: keepGood(schoolRes, previous?.school),
       options: keepGood(optionsRes, previous?.options),
       terms: termsRes.value || previous?.terms || [],
+      receipts: receiptsRes.value || previous?.receipts || [],
+      payOnline,
+      finance: financeRes.value || previous?.finance || null,
     };
   });
 
@@ -269,6 +297,7 @@ const Fee = () => {
 
   const [expanded, setExpanded] = useState({ history: false, policy: false });
   const [openOption, setOpenOption] = useState(null);
+  const [payOpen, setPayOpen] = useState(false);
 
   // --- Actions ---------------------------------------------------------------
 
@@ -300,7 +329,7 @@ const Fee = () => {
         <LinearGradient colors={c.gradient} style={styles.fill}>
         <View style={styles.center}>
           <ActivityIndicator size="large" color={c.accent} />
-          <Text style={styles.muted}>Loading fee information...</Text>
+          <Text style={styles.muted}>{t('common.loading')}</Text>
         </View>
         </LinearGradient>
       </Screen>
@@ -316,7 +345,7 @@ const Fee = () => {
           <Text style={styles.errorText}>{fatalError || "We couldn't load your fee information."}</Text>
           <Pressable onPress={retry} style={styles.primaryButton} accessibilityRole="button">
             <Icon name="refresh" size={18} color="#FFFFFF" />
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={styles.primaryButtonText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
         </LinearGradient>
@@ -351,8 +380,16 @@ const Fee = () => {
   const currentDue = balance - pastDue;
   const currentBilled = periods.some(p => !p.past);
 
-  const statements = feeRows
-    .flatMap(r => parseStatements(r.previous_statements, r.id))
+  const receipts = (data?.receipts || []).map(p => ({
+    key: `receipt-${p.id}`,
+    paymentId: p.id,
+    amount: Number(p.amount),
+    date: p.paid_on ? new Date(`${p.paid_on}T12:00:00`) : null,
+    reference: [p.receipt_no, p.reference].filter(Boolean).join(' · '),
+    method: p.method,
+    description: [p.term, p.academic_year].filter(Boolean).join(' ') || null,
+  }));
+  const statements = [...feeRows.flatMap(r => parseStatements(r.previous_statements, r.id)), ...receipts]
     .sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
 
   const paymentOptions = buildOptions(options.value, student.adm_no, c);
@@ -371,7 +408,7 @@ const Fee = () => {
 
   const summaryCard = (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Fee summary</Text>
+      <Text style={styles.cardTitle}>{t('fee.summary')}</Text>
       {fees.error ? (
         <Text style={styles.muted}>Couldn't load your fee balance. Pull down to try again.</Text>
       ) : feeRows.length === 0 ? (
@@ -381,9 +418,9 @@ const Fee = () => {
       ) : (
         <>
           <View style={styles.amountRow}>
-            {amountTile('Total', totalFees)}
-            {amountTile('Paid', paidFees, c.good)}
-            {amountTile(balance < 0 ? 'Credit' : 'Balance', Math.abs(balance), balance > 0 ? c.danger : c.good)}
+            {amountTile(t('fee.billed'), totalFees)}
+            {amountTile(t('fee.paid'), paidFees, c.good)}
+            {amountTile(balance < 0 ? t('fee.credit') : t('fee.balance'), Math.abs(balance), balance > 0 ? c.danger : c.good)}
           </View>
           <View
             style={styles.track}
@@ -411,7 +448,7 @@ const Fee = () => {
             <View style={styles.arrearsBox} accessibilityRole="summary">
               <View style={styles.arrearsHeader}>
                 <Icon name="calendar-alert" size={20} color={c.danger} />
-                <Text style={styles.arrearsTitle}>Arrears from previous terms</Text>
+                <Text style={styles.arrearsTitle}>{t('fee.arrears')}</Text>
                 <Text style={styles.arrearsAmount}>{formatKsh(arrears)}</Text>
               </View>
               <Text style={styles.arrearsText}>
@@ -426,7 +463,7 @@ const Fee = () => {
           ) : null}
           {periods.length > 1 ? (
             <View style={styles.breakdown}>
-              <Text style={styles.breakdownHeading}>Statement by term</Text>
+              <Text style={styles.breakdownHeading}>{t('fee.statement')}</Text>
               {[...periods].reverse().map((p, i, list) => {
                 const showYear = p.year && (i === 0 || list[i - 1].year !== p.year);
                 return (
@@ -454,12 +491,22 @@ const Fee = () => {
           ) : null}
         </>
       )}
+      {data?.payOnline && feeRows.length > 0 ? (
+        <Pressable
+          onPress={() => setPayOpen(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.payButton, pressed && { opacity: 0.85 }]}
+        >
+          <Icon name="cellphone-message" size={20} color="#FFFFFF" />
+          <Text style={styles.payButtonText}>{t('pay.button')}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
   const optionsCard = (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>How to pay</Text>
+      <Text style={styles.cardTitle}>{t('fee.howToPay')}</Text>
       {options.error ? (
         <Text style={styles.muted}>Couldn't load payment options. Pull down to try again.</Text>
       ) : paymentOptions.length === 0 ? (
@@ -529,7 +576,7 @@ const Fee = () => {
                     style={({ pressed }) => [styles.secondaryButton, pressed && { opacity: 0.7 }]}
                   >
                     <Icon name="content-copy" size={16} color={c.accent} />
-                    <Text style={styles.secondaryButtonText}>Copy all details</Text>
+                    <Text style={styles.secondaryButtonText}>{t('fee.copyAll')}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -559,10 +606,17 @@ const Fee = () => {
   const historyBody = fees.error ? (
     <Text style={styles.muted}>Couldn't load payment history.</Text>
   ) : statements.length === 0 ? (
-    <Text style={styles.muted}>No payments recorded yet.</Text>
+    <Text style={styles.muted}>{t('fee.noPayments')}</Text>
   ) : (
     statements.map((s, i) => (
-      <View key={s.key} style={[styles.txn, i === statements.length - 1 && { borderBottomWidth: 0 }]}>
+      <Pressable
+        key={s.key}
+        disabled={!s.paymentId}
+        onPress={() => downloadReceipt(s.paymentId).catch((e) => Toast.show({ type: 'error', text1: "Couldn't open the receipt", text2: e.message }))}
+        accessibilityRole={s.paymentId ? 'button' : undefined}
+        accessibilityLabel={s.paymentId ? `Receipt ${s.reference}. Download` : undefined}
+        style={({ pressed }) => [styles.txn, i === statements.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}
+      >
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.txnTitle} numberOfLines={2}>
             {s.description || s.reference || 'Payment'}
@@ -578,7 +632,8 @@ const Fee = () => {
         {s.amount !== null ? (
           <Text style={styles.txnAmount} numberOfLines={1}>{formatKsh(s.amount)}</Text>
         ) : null}
-      </View>
+        {s.paymentId ? <Icon name="file-download-outline" size={20} color={c.accent} style={{ marginLeft: 8 }} /> : null}
+      </Pressable>
     ))
   );
 
@@ -601,7 +656,7 @@ const Fee = () => {
         >
           <Icon name="phone" size={18} color="#FFFFFF" />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.contactText}>Call finance office</Text>
+            <Text style={styles.contactText}>{t('fee.callOffice')}</Text>
             <Text style={styles.contactDetail}>{phone}</Text>
           </View>
         </Pressable>
@@ -615,7 +670,7 @@ const Fee = () => {
         >
           <Icon name="email" size={18} color="#FFFFFF" />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.contactText}>Email finance office</Text>
+            <Text style={styles.contactText}>{t('fee.emailOffice')}</Text>
             <Text style={styles.contactDetail}>{email}</Text>
           </View>
         </Pressable>
@@ -637,19 +692,33 @@ const Fee = () => {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
       >
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Fees</Text>
+          <Text style={styles.headerTitle}>{t('fee.title')}</Text>
           <Text style={styles.headerSub} numberOfLines={2}>
             {[student.name, student.class && `Class ${student.class}`, `ADM ${student.adm_no}`].filter(Boolean).join(' · ')}
           </Text>
         </View>
         <View style={styles.body}>
           {summaryCard}
+          <ParentDocuments
+            admNo={student.adm_no}
+            finance={data?.finance}
+            receipts={data?.receipts || []}
+            styles={styles}
+            c={c}
+          />
           {optionsCard}
-          {section('history', 'history', 'Payment history', historyBody)}
+          {section('history', 'history', t('fee.history'), historyBody)}
           {section('policy', 'file-document-outline', 'Fee policy & contacts', policyBody)}
         </View>
       </ScrollView>
       </LinearGradient>
+      <MpesaPayModal
+        visible={payOpen}
+        admNo={student.adm_no}
+        suggestedAmount={balance}
+        onClose={() => setPayOpen(false)}
+        onPaid={() => onRefresh()}
+      />
     </Screen>
   );
 };
@@ -734,6 +803,11 @@ const palette = (dark) => ({
 });
 
 const getStyles = (c) => StyleSheet.create({
+  payButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 16, minHeight: 48, borderRadius: 12, backgroundColor: '#2E7D32', paddingHorizontal: 16,
+  },
+  payButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   fill: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
   muted: { fontSize: 14, color: c.muted, lineHeight: 20 },

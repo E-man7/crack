@@ -27,6 +27,11 @@ const listeners = new Set();
 
 const emit = () => listeners.forEach((l) => l(queue.length));
 
+// Absence alerts are queued in the database when attendance is saved; nudge
+// the SMS sender so parents get them now rather than at the next daily run.
+// Best effort: no SMS provider / no permission just leaves them queued.
+const nudgeSms = () => { supabase.functions.invoke('sms-send', { body: {} }).catch(() => {}); };
+
 /** No connection (as opposed to the server refusing the request). */
 export function isNetworkError(error) {
   if (!onlineManager.isOnline()) return true;
@@ -139,6 +144,7 @@ export async function saveAttendance({ inserts, updates, label }) {
   if (!queue.length && onlineManager.isOnline()) {
     try {
       await send(step, { skipConflicts: false });
+      nudgeSms();
       return { queued: false };
     } catch (error) {
       if (!isNetworkError(error)) throw error;
@@ -183,6 +189,7 @@ export function flushAttendanceOutbox() {
       }
 
       if (uploaded) {
+        nudgeSms();
         Toast.show({
           type: 'success',
           text1: 'Attendance uploaded',

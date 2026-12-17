@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageSkeleton } from '../../../components/ui/kit';
 import { View, Text, FlatList, StyleSheet, RefreshControl, Alert, TouchableOpacity } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
@@ -253,14 +254,7 @@ export default function TermEventsView({ isDarkMode, selectedTerm }) {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <Icon
-          name="loading"
-          size={32}
-          color={isDarkMode ? '#0984e3' : '#037f8c'}
-        />
-        <Text style={styles.loadingText}>Loading term events...</Text>
-      </View>
+      <PageSkeleton />
     );
   }
 

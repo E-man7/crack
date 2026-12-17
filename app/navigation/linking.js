@@ -13,6 +13,22 @@
 //   director          app/(Tabs)/Director/Navigator.tsx
 // Renaming a screen there means renaming it here too.
 import * as Linking from 'expo-linking';
+import { SCHOOL_PATHS, SCHOOL_TITLES } from '../../components/school/paths';
+
+// Bursar's office (components/finance/screens.js), under /admin/finance/… and
+// /teacher/finance/… (Director).
+const FINANCE_PATHS = {
+  FinFeeDesk: 'fee-desk', FinLedger: 'transactions', FinCashbook: 'cashbook', FinBanking: 'banking',
+  FinOtherIncome: 'other-income', FinVerify: 'verify', FinBilling: 'billing', FinInvoices: 'invoices',
+  FinAdjustments: 'adjustments', FinSponsors: 'sponsors', FinDefaulters: 'collections', FinPlans: 'plans',
+  FinStatements: 'statements', FinReconcile: 'reconcile', FinExpenses: 'expenses', FinSuppliers: 'suppliers',
+  FinBudget: 'budget', FinApprovals: 'approvals', FinReports: 'reports', FinAudit: 'audit', FinSettings: 'settings',
+  FinPaymentDetails: 'payment-details',
+};
+const financeScreens = (home) => Object.fromEntries([
+  ['FinHome', home],
+  ...Object.entries(FINANCE_PATHS).map(([name, path]) => [name, `finance/${path}`]),
+]);
 
 const transportScreens = {
   Dashboard: '',
@@ -28,6 +44,23 @@ export const linking = {
       SignUp: 'sign-up',
       ForgotPassword: 'forgot-password',
       ResetPassword: 'reset-password',
+      DriverHome: 'driver',
+      RegisterSchool: 'register-school',
+      // Public: check a receipt / invoice / certificate QR code.
+      Verify: 'verify/:code?',
+      AdminHome: {
+        path: 'admin',
+        screens: {
+          Main: {
+            path: '',
+            screens: { Home: '', Import: 'import', Finance: 'finance', School: 'school-hub', Staff: 'staff' },
+          },
+          Calendar: 'term-dates',
+          PaymentsPage: 'how-parents-pay',
+          ...financeScreens('finance/home'),
+          ...SCHOOL_PATHS,
+        },
+      },
 
       // Students and parents
       Home: {
@@ -77,6 +110,8 @@ export const linking = {
           AdminReports: 'admin/reports',
           Transport: { path: 'transport', screens: transportScreens },
           DirectorDashboard: 'director/overview',
+          ...financeScreens('finance'),
+          ...SCHOOL_PATHS,
           Navigator: {
             path: 'director',
             screens: {
@@ -105,7 +140,14 @@ const TITLES = {
   ChatScreen: 'Assistant', MyTerm: 'My term', AdminPanel: 'Admin', eventsmngr: 'Events', academicpanel: 'Academic',
   CalendarManagement: 'Calendar management', TermEventsManagement: 'Term events', ScheduleManagement: 'Schedule',
   AnnouncementManagement: 'Announcements', ExamManagement: 'Exams', AdminReports: 'Reports',
-  DirectorDashboard: 'Director', GPS: 'Live GPS',
+  DirectorDashboard: 'Director', GPS: 'Live GPS', Verify: 'Check a document',
+  Finance: 'Finance', FinHome: 'Finance', FinFeeDesk: 'Fee desk', FinLedger: 'Transactions', FinCashbook: 'Cashbook',
+  FinBanking: 'Banking', FinOtherIncome: 'Other income', FinVerify: 'Verify', FinBilling: 'Billing', FinInvoices: 'Invoices',
+  FinAdjustments: 'Adjustments', FinSponsors: 'Sponsors', FinDefaulters: 'Collections', FinPlans: 'Payment plans',
+  FinStatements: 'Statements', FinReconcile: 'Reconcile', FinExpenses: 'Expenses', FinSuppliers: 'Suppliers',
+  FinBudget: 'Budget', FinApprovals: 'Approvals', FinReports: 'Finance reports', FinAudit: 'Audit trail',
+  FinSettings: 'Finance settings', FinPaymentDetails: 'Payment details',
+  ...SCHOOL_TITLES,
 };
 
 export const documentTitle = {

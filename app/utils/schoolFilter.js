@@ -12,8 +12,13 @@ import supabase from '../supabase';
  * @param {string} params.tsc_number - Teacher's TSC number
  * @returns {Promise<string|null>} - School ID or null if not found
  */
-export const getCurrentUserSchoolId = async ({ adm_no, tsc_number }) => {
+export const getCurrentUserSchoolId = async ({ adm_no, tsc_number } = {}) => {
   try {
+    // The database's own answer (teachers, office admins, parents): the same
+    // resolver row security uses, so screens and permissions always agree.
+    const { data: rpcSchool, error: rpcError } = await supabase.rpc('current_school_id');
+    if (!rpcError && rpcSchool) return rpcSchool;
+
     // Get current authenticated user
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     

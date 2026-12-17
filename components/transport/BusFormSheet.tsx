@@ -368,13 +368,16 @@ export default function BusFormSheet(props: Props) {
                 {touched && driverNameError && <Text style={tw`text-xs text-red-500 mb-1`}>{driverNameError}</Text>}
                 <TextInput
                   style={tw`border border-gray-300 rounded-lg px-3 py-2.5 bg-white text-gray-900 mt-1`}
-                  placeholder="Phone (optional), e.g. 0712 345678"
+                  placeholder="Phone, e.g. 0712 345678"
                   placeholderTextColor="#9ca3af"
                   value={newDriverPhone}
                   onChangeText={setNewDriverPhone}
                   keyboardType="phone-pad"
                 />
                 {driverPhoneHint && <Text style={tw`text-xs text-amber-600 mt-1`}>{driverPhoneHint}</Text>}
+                <Text style={tw`text-xs text-gray-500 mt-1`}>
+                  The driver signs up in the app as "Driver" with this number, and their phone then shares the bus location during trips.
+                </Text>
               </View>
             )}
 
