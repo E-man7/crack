@@ -13,6 +13,10 @@ import FormsHome, { FormDetail, FormEditor } from './Forms';
 import Campuses from './Campuses';
 import LibraryHome, { LibBorrower, LibCatalogue, LibClassSet } from './Library';
 import Stores from './Stores';
+import AdmissionsHome, { Applicant } from './Admissions';
+import PayrollHome, { MyPayslips, PayrollRun } from './Payroll';
+import ConductHome, { StudentConduct } from './Conduct';
+import HealthHome, { HealthProfile } from './Health';
 
 const SCREENS = [
   ['SchHub', 'School', SchoolHub],
@@ -43,6 +47,15 @@ const SCREENS = [
   ['SchLibClassSet', 'Class textbook sets', LibClassSet],
   ['SchLibBorrower', 'Borrower', LibBorrower],
   ['SchStores', 'Stores & inventory', Stores],
+  ['SchAdmissions', 'Admissions', AdmissionsHome],
+  ['SchApplicant', 'Applicant', Applicant],
+  ['SchPayroll', 'Payroll', PayrollHome],
+  ['SchPayrollRun', 'Payroll', PayrollRun],
+  ['SchMyPayslips', 'My payslips', MyPayslips],
+  ['SchConduct', 'Discipline & conduct', ConductHome],
+  ['SchStudentConduct', 'Conduct record', StudentConduct],
+  ['SchHealth', 'Health', HealthHome],
+  ['SchHealthProfile', 'Health record', HealthProfile],
 ];
 
 const PAGES = SCREENS.map(([name, title, Component]) => {

@@ -49,6 +49,8 @@ export const linking = {
       // Public: check a receipt / invoice / certificate QR code.
       Verify: 'verify/:code?',
       PublicForm: 'form/:token',
+      PublicApply: 'apply/:code',
+      ApplicationTrack: 'application/:token',
       AdminHome: {
         path: 'admin',
         screens: {
@@ -83,6 +85,8 @@ export const linking = {
           TripHistory: 'bus-history',
           ParentForms: 'forms',
           ParentLibrary: 'library',
+          ParentConduct: 'conduct',
+          ParentHealth: 'health',
           Profile: 'profile',
           CalendarViewer: 'calendar',
         },
@@ -145,7 +149,7 @@ const TITLES = {
   ChatScreen: 'Assistant', MyTerm: 'My term', AdminPanel: 'Admin', eventsmngr: 'Events', academicpanel: 'Academic',
   CalendarManagement: 'Calendar management', TermEventsManagement: 'Term events', ScheduleManagement: 'Schedule',
   AnnouncementManagement: 'Announcements', ExamManagement: 'Exams', AdminReports: 'Reports',
-  DirectorDashboard: 'Director', GPS: 'Live GPS', Verify: 'Check a document', PublicForm: 'Reply to the school', ParentForms: 'Forms & RSVPs', ParentLibrary: 'Library books',
+  DirectorDashboard: 'Director', GPS: 'Live GPS', Verify: 'Check a document', PublicForm: 'Reply to the school', PublicApply: 'Apply for admission', ApplicationTrack: 'Your application', ParentForms: 'Forms & RSVPs', ParentLibrary: 'Library books', ParentConduct: 'Conduct', ParentHealth: 'Health record',
   Finance: 'Finance', FinHome: 'Finance', FinFeeDesk: 'Fee desk', FinLedger: 'Transactions', FinCashbook: 'Cashbook',
   FinBanking: 'Banking', FinOtherIncome: 'Other income', FinVerify: 'Verify', FinBilling: 'Billing', FinInvoices: 'Invoices',
   FinAdjustments: 'Adjustments', FinSponsors: 'Sponsors', FinDefaulters: 'Collections', FinPlans: 'Payment plans',

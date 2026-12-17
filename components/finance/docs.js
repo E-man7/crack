@@ -313,3 +313,76 @@ export function libraryLabelsHtml(copies, school = {}) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Library labels</title><style>${CSS}${css}</style></head>
     <body><div class="lgrid">${copies.map(label).join('')}</div></body></html>`;
 }
+
+// ── Admissions: offer letter and a QR poster for the application link ─────────────────────────
+export function offerLetterHtml(a, school = {}) {
+  const o = a.offer || {};
+  const day = (v) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const fees = a.fees && (a.fees.items || []).length
+    ? `<h2>Fees for ${esc(a.fees.term)} ${esc(a.fees.year)}</h2><table><thead><tr><th>Item</th><th class="n">Amount</th></tr></thead><tbody>
+       ${a.fees.items.map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${esc(formatKes(x.amount))}</td></tr>`).join('')}
+       <tr class="total"><td>Total</td><td class="n">${esc(formatKes(a.fees.total))}</td></tr></tbody></table>` : '';
+  const para = (t) => esc(t).replace(/\n/g, '<br/>');
+  return wrap(`Offer letter ${a.ref_no}`, `<div class="doc">${a.status === 'declined' ? '<div class="stamp void">DECLINED</div>' : a.status === 'accepted' || a.status === 'enrolled' ? '<div class="stamp ok">ACCEPTED</div>' : ''}${header(school)}
+    <div class="title"><h1>Offer of admission</h1><div class="muted">Ref <b>${esc(a.ref_no)}</b><br/>${esc(day(a.offer_sent_at || new Date().toISOString()))}</div></div>
+    <p>Dear ${esc(a.parent_name || 'Parent / Guardian')},</p>
+    <p>We are pleased to offer <b>${esc(a.name)}</b> a place in <b>${esc(o.class || a.class_applied)}</b>${o.boarding ? ` as a <b>${o.boarding === 'boarder' ? 'boarder' : 'day scholar'}</b>` : ''}
+      starting <b>${esc(o.entry_term || a.entry_term || '')} ${esc(o.entry_year || a.entry_year || '')}</b>.${o.report_date ? ` Please report on <b>${esc(day(o.report_date))}</b>.` : ''}</p>
+    ${a.adm_no ? `<p>Admission number: <b>${esc(a.adm_no)}</b>. Use it when paying fees.</p>` : ''}
+    ${o.note ? `<p>${para(o.note)}</p>` : ''}
+    ${fees}
+    ${o.requirements ? `<h2>What to bring / requirements</h2><p>${para(o.requirements)}</p>` : ''}
+    ${a.offer_terms ? `<h2>Terms of admission</h2><p class="small">${para(a.offer_terms)}</p>` : ''}
+    <p>${a.offer_expires ? `Please accept this offer by <b>${esc(day(a.offer_expires))}</b>, ` : 'Please accept this offer '}using the link in the SMS or by contacting the school. The place may be given to another child if we do not hear from you.</p>
+    <div class="foot"><div><div class="sign">${esc(o.signed_by || 'For the Principal')}</div></div>
+      <div><div class="sign">Parent / guardian acceptance</div></div></div></div>`);
+}
+
+export function admissionPosterHtml(link, school = {}, { intro, closes } = {}) {
+  return wrap('Apply online', `<div class="doc" style="text-align:center">${header(school)}
+    <h1 style="font-size:30px;color:#037f8c;margin:18px 0 6px">Admissions are open</h1>
+    ${intro ? `<p style="font-size:14px">${esc(intro)}</p>` : ''}
+    <div style="margin:18px auto;width:240px;height:240px">${qrSvg(link, 6).replace('<svg', '<svg width="240" height="240"')}</div>
+    <p style="font-size:15px">Scan with your phone camera, or open<br/><b style="font-size:17px">${esc(link)}</b></p>
+    ${closes ? `<p class="muted">Applications close ${esc(closes)}</p>` : ''}</div>`);
+}
+
+// ── Payroll: payslips (one per page) and P9 tax deduction cards ─────────────────────────────────
+export function payslipsHtml(slips, school = {}, label = '') {
+  const kes = (n) => esc(formatKes(n));
+  const row = (name, amount, cls = '') => `<tr class="${cls}"><td>${esc(name)}</td><td class="n">${kes(amount)}</td></tr>`;
+  const page = (s) => `<div class="doc page">${header(school)}
+    <div class="title"><h1>Payslip</h1><div class="muted">${esc(s.label || label)}</div></div>
+    <div class="grid"><div><b>Name</b>${esc(s.name)}</div><div><b>Staff no.</b>${esc(s.staff_no || '—')}</div>
+      <div><b>Job</b>${esc(s.job_title || '—')}</div><div><b>KRA PIN</b>${esc(s.kra_pin || '—')}</div>
+      <div><b>NSSF no.</b>${esc(s.nssf_no || '—')}</div><div><b>SHA / SHIF no.</b>${esc(s.shif_no || '—')}</div>
+      <div><b>Paid by</b>${esc({ bank: 'Bank', mpesa: 'M-PESA', cash: 'Cash', cheque: 'Cheque' }[s.pay_method] || '—')} ${esc(s.bank_name || '')} ${esc(s.account || '')}</div>
+      <div><b>Paid on</b>${esc(s.paid_on || '—')}</div></div>
+    <table><thead><tr><th>Earnings</th><th class="n">KES</th></tr></thead><tbody>
+      ${row('Basic pay', s.basic)}${(s.allowances || []).map((a) => row(`${a.name}${a.taxable === false ? ' (non-taxable)' : ''}`, a.amount)).join('')}
+      ${row('Gross pay', s.gross, 'total')}</tbody></table>
+    <table><thead><tr><th>Deductions</th><th class="n">KES</th></tr></thead><tbody>
+      ${row('NSSF', s.nssf)}${row('SHIF (SHA)', s.shif)}${row('Affordable Housing Levy', s.housing)}
+      ${row(`PAYE (tax ${formatKes(s.paye_before_relief)} less relief ${formatKes(s.relief)})`, s.paye)}
+      ${(s.other_deductions || []).map((d) => row(d.name, d.amount)).join('')}
+      ${row('Total deductions', s.total_deductions, 'total')}</tbody></table>
+    <div class="foot"><div class="muted small">Taxable pay ${kes(s.taxable_pay)} · Employer NSSF ${kes(s.nssf_employer)} · Employer housing levy ${kes(s.housing_employer)}${s.employer_pin ? ` · Employer PIN ${esc(s.employer_pin)}` : ''}${s.note ? `<br/>${esc(s.note)}` : ''}</div>
+      <div style="text-align:right"><div class="muted">Net pay</div><div class="amount">${kes(s.net)}</div></div></div></div>`;
+  return wrap(`Payslips ${label}`, slips.map(page).join(''));
+}
+
+export function p9Html(data, school = {}) {
+  const kes = (n) => esc(formatKes(n));
+  const card = (c) => `<div class="doc page">${header(school)}
+    <div class="title"><h1>P9A tax deduction card ${esc(data.year)}</h1><div class="muted">Employer PIN ${esc(data.employer?.pin || '—')}</div></div>
+    <div class="grid"><div><b>Employee</b>${esc(c.name)}</div><div><b>Employee PIN</b>${esc(c.kra_pin || '—')}</div></div>
+    <table><thead><tr><th>Month</th><th class="n">Basic</th><th class="n">Benefits</th><th class="n">Gross</th><th class="n">NSSF</th>
+      <th class="n">SHIF</th><th class="n">Housing levy</th><th class="n">Chargeable pay</th><th class="n">Tax charged</th><th class="n">Relief</th><th class="n">PAYE</th></tr></thead><tbody>
+      ${c.months.map((m) => `<tr><td>${esc(m.label)}</td><td class="n">${kes(m.basic)}</td><td class="n">${kes(m.benefits)}</td><td class="n">${kes(m.gross)}</td>
+        <td class="n">${kes(m.nssf)}</td><td class="n">${kes(m.shif)}</td><td class="n">${kes(m.housing)}</td><td class="n">${kes(m.taxable)}</td>
+        <td class="n">${kes(m.tax)}</td><td class="n">${kes(m.relief)}</td><td class="n">${kes(m.paye)}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td colspan="2"></td><td class="n">${kes(c.total_gross)}</td><td colspan="3"></td><td class="n">${kes(c.total_taxable)}</td><td colspan="2"></td><td class="n">${kes(c.total_paye)}</td></tr>
+    </tbody></table>
+    <p class="muted small">Generated from School360 payroll. File the employee's return on iTax using these figures.</p></div>`;
+  return wrap(`P9 ${data.year}`, (data.cards || []).map(card).join(''));
+}

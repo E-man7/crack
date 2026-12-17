@@ -45,6 +45,17 @@ export default function SchoolHub({ navigation }) {
           onPress={() => go('SchWarnings')} />}
         {tools.can_use_ai && <HubTile icon="creation" label="AI teaching tools" tone="info"
           hint="Lesson plans and schemes of work (KICD), question papers with marking schemes, marking help" onPress={() => go('SchAi')} />}
+        <HubTile icon="gavel" label="Discipline & conduct" tone={tools.can_manage_discipline ? 'danger' : undefined}
+          hint={tools.can_manage_discipline ? 'Incidents, actions, suspensions, merits; students to watch' : 'Record an incident or a merit; your class’s record'}
+          onPress={() => go('SchConduct')} />
+        <HubTile icon="heart-pulse" label="Health" tone={tools.can_sickbay ? 'success' : undefined}
+          hint={tools.can_sickbay ? 'Health records, alerts, medicines, sick bay' : 'Allergies and conditions of the students you teach'}
+          onPress={() => go('SchHealth')} />
+        {tools.can_run_payroll && <HubTile icon="cash-multiple" label="Payroll" tone="warning" badge={tools.payroll_waiting || null}
+          hint={tools.payroll_waiting ? 'A payroll is waiting for your approval' : 'Salaries, PAYE, NSSF, SHIF, housing levy, payslips, P9'} onPress={() => go('SchPayroll')} />}
+        {tools.has_payslips && <HubTile icon="file-document-outline" label="My payslips" hint="Your payslips and P9" onPress={() => go('SchMyPayslips')} />}
+        {tools.can_manage_admissions && <HubTile icon="account-plus-outline" label="Admissions" tone="success" badge={tools.admissions_new || null}
+          hint="Online applications, interviews and entrance tests, offer letters, enrol new students" onPress={() => go('SchAdmissions')} />}
         <HubTile icon="bookshelf" label="Library" tone={tools.can_manage_library ? 'info' : undefined}
           hint={tools.can_manage_library ? 'Issue and return, catalogue, class textbook sets, overdue books, fines' : 'Search the catalogue, see what a student has out'}
           onPress={() => go('SchLibrary')} />

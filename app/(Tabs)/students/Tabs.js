@@ -19,6 +19,8 @@ import TripMonitorScreen from './TripMonitorScreen';
 import { TripHistory } from '../../../components/school/Bus';
 import { ParentForms } from '../../../components/school/Forms';
 import { ParentLibrary } from '../../../components/school/Library';
+import { ParentConduct } from '../../../components/school/Conduct';
+import { ParentHealth } from '../../../components/school/Health';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -115,6 +117,8 @@ const TabNavigator = ({ navigation }) => {
         { key: 'trip', label: 'Trip Monitor', icon: 'map-marker-path', onPress: () => navigation.navigate('TripMonitor') },
         { key: 'forms', label: 'Forms & RSVPs', icon: 'file-sign', onPress: () => navigation.navigate('ParentForms') },
         { key: 'library', label: 'Library books', icon: 'bookshelf', onPress: () => navigation.navigate('ParentLibrary') },
+        { key: 'conduct', label: 'Conduct', icon: 'star-check-outline', onPress: () => navigation.navigate('ParentConduct') },
+        { key: 'health', label: 'Health record', icon: 'heart-pulse', onPress: () => navigation.navigate('ParentHealth') },
         { key: 'triphistory', label: 'Bus trip history', icon: 'bus-clock', onPress: () => navigation.navigate('TripHistory') },
         { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
         {
@@ -404,6 +408,8 @@ const Tabs = ({ navigation }) => {
       />
       <Stack.Screen name="ParentForms" component={ParentForms} options={{ title: 'Forms & RSVPs', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentLibrary" component={ParentLibrary} options={{ title: 'Library books', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="ParentConduct" component={ParentConduct} options={{ title: 'Conduct', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="ParentHealth" component={ParentHealth} options={{ title: 'Health record', headerBackTitle: 'Back' }} />
       <Stack.Screen name="TripHistory" component={TripHistory} options={{ title: 'Bus trip history', headerBackTitle: 'Back' }} />
       <Stack.Screen
         name="Profile"

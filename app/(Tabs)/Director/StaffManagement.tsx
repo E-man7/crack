@@ -44,6 +44,10 @@ const ASSIGNABLE_ROLES = [
   // Library and stores
   'Librarian',
   'Storekeeper',
+  // Discipline, welfare and health
+  'Dean of Students',
+  'Guidance & Counselling',
+  'Nurse',
 ];
 
 const StaffManagement = () => {

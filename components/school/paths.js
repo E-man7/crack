@@ -10,6 +10,9 @@ export const SCHOOL_PATHS = {
   SchForms: 'school/forms', SchFormEdit: 'school/forms/edit/:formId?', SchForm: 'school/forms/:formId', SchCampuses: 'school/campuses',
   SchLibrary: 'school/library', SchLibCatalogue: 'school/library/catalogue', SchLibClassSet: 'school/library/class-sets',
   SchLibBorrower: 'school/library/borrower', SchStores: 'school/stores',
+  SchAdmissions: 'school/admissions', SchApplicant: 'school/admissions/:id',
+  SchPayroll: 'school/payroll', SchPayrollRun: 'school/payroll/:runId', SchMyPayslips: 'school/my-payslips',
+  SchConduct: 'school/conduct', SchStudentConduct: 'school/conduct/:adm', SchHealth: 'school/health', SchHealthProfile: 'school/health/:adm',
 };
 export const SCHOOL_TITLES = {
   SchHub: 'School', SchMessages: 'Messages', SchExams: 'Exams', SchExam: 'Exam', SchMarks: 'Enter marks',
@@ -19,4 +22,7 @@ export const SCHOOL_TITLES = {
   SchWarnings: 'Early warnings', SchBrief: 'Daily brief', SchAi: 'AI teaching tools',
   SchForms: 'Forms & RSVPs', SchFormEdit: 'Form', SchForm: 'Form replies', SchCampuses: 'Campuses',
   SchLibrary: 'Library', SchLibCatalogue: 'Library catalogue', SchLibClassSet: 'Class textbook sets', SchLibBorrower: 'Borrower', SchStores: 'Stores & inventory',
+  SchAdmissions: 'Admissions', SchApplicant: 'Applicant',
+  SchPayroll: 'Payroll', SchPayrollRun: 'Payroll', SchMyPayslips: 'My payslips', SchConduct: 'Discipline & conduct',
+  SchStudentConduct: 'Conduct record', SchHealth: 'Health', SchHealthProfile: 'Health record',
 };

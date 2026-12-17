@@ -7,7 +7,7 @@
 //
 // Missing Kiswahili text falls back to English, then to the key's fallback, so
 // screens can be translated a piece at a time. The choice is saved on the
-// phone; the first time, phones set to Kiswahili start in Kiswahili.
+// phone. Everyone starts in English until they pick Kiswahili.
 import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -349,16 +349,8 @@ const sw = {
 
 const DICTS = { en, sw };
 
-const deviceLang = () => {
-  try {
-    const loc = Intl.DateTimeFormat().resolvedOptions().locale || '';
-    return /^sw/i.test(loc) ? 'sw' : 'en';
-  } catch {
-    return 'en';
-  }
-};
-
-let lang = deviceLang();
+// English is the default; Kiswahili only when the user picks it.
+let lang = 'en';
 const listeners = new Set();
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const getLang = () => lang;
