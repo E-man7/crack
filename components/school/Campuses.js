@@ -135,6 +135,18 @@ export default function Campuses({ navigation }) {
             onPress={() => run('code', async () => { setMade(await rpc('campus_link_code')); setSheet('code'); })} />
         </Card>
       )}
+      {(tools?.group || tools?.can_add_campus) && (
+        <Card style={{ marginTop: space.md }} onPress={() => navigation.navigate('SchGroup')} accessibilityLabel="School group">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="office-building-marker-outline" size={24} color={c.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[type.bodyStrong, { color: c.text }]}>{tools?.group ? tools.group.name : 'Run your campuses as a group'}</Text>
+              <Muted>{tools?.group ? 'Group reports, approvals, setup for all branches, transfers, head-office staff.' : 'Head office, group reports and approvals, one paybill, shared fee setup, student transfers.'}</Muted>
+            </View>
+            <Icon name="chevron-right" size={20} color={c.muted} />
+          </View>
+        </Card>
+      )}
       <InfoBanner style={{ marginTop: space.md }} message="Each campus keeps its own students, staff, fees, M-PESA and bank details. Admission numbers must be different across campuses (use a prefix per campus, e.g. HC0001 and KS0001). Class-teaching screens stay on the school where you teach." />
 
       <Sheet visible={sheet === 'new'} title="New campus" subtitle="You become its School Director. Then open it and add its staff, classes and fees as usual." onClose={() => setSheet(null)}

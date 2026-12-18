@@ -195,7 +195,17 @@ export async function loadSchoolDoc(force = false) {
   };
   return schoolDocCache;
 }
-export const clearSchoolDocCache = () => { schoolDocCache = null; };
+export const clearSchoolDocCache = () => { schoolDocCache = null; docBrandCache = { at: 0, v: null }; };
+
+// Group name / logo for letterheads (null when the school is not in a group, or the group hides it).
+let docBrandCache = { at: 0, v: null };
+export async function loadDocBrand() {
+  if (Date.now() - docBrandCache.at < 60_000) return docBrandCache.v;
+  let v = null;
+  try { const { data, error } = await supabase.rpc('doc_branding'); if (!error) v = data || null; } catch { /* offline or not installed */ }
+  docBrandCache = { at: Date.now(), v };
+  return v;
+}
 
 // Report cells: counts and percentages are plain numbers, everything else numeric is money.
 export const isPlainNumberColumn = (label) => /receipts|students|vouchers|count|share|rate|%|days|lines/i.test(String(label));

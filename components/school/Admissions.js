@@ -716,7 +716,9 @@ function SettingsSheet({ visible, onClose, onSaved }) {
 // ── Public: application form ──────────────────────────────────────────────────────────────────
 export function PublicApply({ code, onSubmitted }) {
   const c = useColors();
-  const p = useLoad(() => rpc('admission_portal', { p_code: code }), [code]);
+  const [branch, setBranch] = useState(null);   // group link: the branch the family picked
+  const eff = branch?.code || code;
+  const p = useLoad(() => rpc('admission_portal', { p_code: eff }), [eff]);
   const [f, setF] = useState(EMPTY);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -730,14 +732,35 @@ export function PublicApply({ code, onSubmitted }) {
     const missing = (x.questions || []).find((q) => q.required && !String((f.answers || {})[q.id] || '').trim());
     if (missing) { setErr(`Please answer: ${missing.label}`); return; }
     setBusy(true); setErr('');
-    try { setDone(await rpc('submit_application', { p_code: code, p: { ...f, boarding: x.boarding_options === 'both' ? f.boarding : x.boarding_options } })); } catch (e) { setErr(e.message); }
+    try { setDone(await rpc('submit_application', { p_code: eff, p: { ...f, boarding: x.boarding_options === 'both' ? f.boarding : x.boarding_options } })); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
 
   return (
-    <FinPage title={x.school || 'Apply'} subtitle="Online admission application" loading={p.data === undefined} error={p.error} maxWidth={760}>
+    <FinPage title={x.school || 'Apply'} subtitle={x.group ? 'Choose the branch you are applying to' : x.group_name ? `Online admission application · ${x.group_name}` : 'Online admission application'}
+      loading={p.data === undefined} error={p.error} maxWidth={760}>
+      {branch && !done && <Button small tone="ghost" icon="arrow-left" label="Choose another branch" style={{ alignSelf: 'flex-start', marginTop: space.sm }}
+        onPress={() => { setBranch(null); setErr(''); }} />}
+      {x.found && x.group && (
+        <View style={{ marginTop: space.md }}>
+          {!!x.motto && <Muted style={{ marginBottom: space.sm }}>{x.motto}</Muted>}
+          {(x.branches || []).map((b) => (
+            <Card key={b.code} style={{ marginBottom: space.sm }} onPress={b.is_open ? () => setBranch(b) : undefined} accessibilityLabel={b.name}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icon name="domain" size={24} color={b.is_open ? c.primary : c.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.bodyStrong, { color: c.text }]}>{b.short_name || b.name}</Text>
+                  <Muted style={{ fontSize: 12 }}>{[b.short_name ? b.name : null, b.town, (b.classes || []).length ? `Classes: ${(b.classes || []).slice(0, 8).join(', ')}${b.classes.length > 8 ? '…' : ''}` : null].filter(Boolean).join(' · ')}</Muted>
+                </View>
+                <Badge label={b.is_open ? 'Apply' : 'Closed'} tone={b.is_open ? 'success' : 'neutral'} />
+              </View>
+            </Card>
+          ))}
+          {!(x.branches || []).length && <InfoBanner tone="warning" message="No branch is taking applications yet. Please call the school." />}
+        </View>
+      )}
       {p.data && !x.found && <InfoBanner tone="warning" message="This application link is not valid. Ask the school for the right one." style={{ marginTop: space.md }} />}
-      {x.found && done && (
+      {x.found && !x.group && done && (
         <Card style={{ marginTop: space.md }}>
           <Icon name="check-circle" size={40} color={c.success || c.primary} />
           <Text style={[type.heading, { color: c.text, marginTop: space.sm }]}>Application sent</Text>
@@ -748,7 +771,7 @@ export function PublicApply({ code, onSubmitted }) {
           <Muted style={{ marginTop: space.sm }}>Keep the SMS with the tracking link. You can follow the application and accept an offer there.</Muted>
         </Card>
       )}
-      {x.found && !done && (
+      {x.found && !x.group && !done && (
         <>
           <Card style={{ marginTop: space.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

@@ -11,6 +11,7 @@ import EarlyWarnings, { DirectorBrief } from './Insights';
 import AiTools from './AiTools';
 import FormsHome, { FormDetail, FormEditor } from './Forms';
 import Campuses from './Campuses';
+import Group from './Group';
 import LibraryHome, { LibBorrower, LibCatalogue, LibClassSet } from './Library';
 import Stores from './Stores';
 import AdmissionsHome, { Applicant } from './Admissions';
@@ -42,6 +43,7 @@ const SCREENS = [
   ['SchFormEdit', 'Form', FormEditor],
   ['SchForm', 'Form replies', FormDetail],
   ['SchCampuses', 'Campuses', Campuses],
+  ['SchGroup', 'School group', Group],
   ['SchLibrary', 'Library', LibraryHome],
   ['SchLibCatalogue', 'Library catalogue', LibCatalogue],
   ['SchLibClassSet', 'Class textbook sets', LibClassSet],

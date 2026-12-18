@@ -40,6 +40,7 @@ const CACHEABLE_RPCS = new Set([
   'fee_structure_summary', 'finance_report', 'invoice_details', 'petty_cash_summary', 'receipt_details', 'sponsors_overview',
   'student_statement', 'supplier_overview', 'statement_import_details',
   'student_fee_breakdown', 'student_family', 'my_children',
+  'fee_payment_options', 'doc_branding', 'my_group', 'group_report', 'group_transfers_list',
   // school operations
   'attendance_alert_summary', 'boarding_dashboard', 'my_boarding', 'rollcall_sheet', 'unassigned_boarders', 'director_brief',
   'early_warnings', 'exam_analysis', 'exam_entry_sheet', 'exam_progress', 'my_exam_results', 'cover_day', 'cover_plan',

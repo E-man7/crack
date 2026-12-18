@@ -25,6 +25,9 @@ export default function SchoolHub({ navigation }) {
     <FinPage title="School" subtitle="Messages, attendance, exams, insights, AI tools, transport and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
       <CampusBar navigation={navigation} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
+        {!!tools.group && <HubTile icon="office-building-marker-outline" label={tools.group.name || 'School group'} tone="info" badge={tools.group.waiting || null}
+          hint={tools.group.waiting ? `${tools.group.waiting} waiting for head office approval` : 'All branches: reports, approvals, setup, transfers, head-office staff'}
+          onPress={() => go('SchGroup', tools.group.waiting ? { tab: 'approvals' } : undefined)} />}
         {tools.can_finance && <HubTile icon="cash-register" label="Fees & finance" tone="success"
           hint="Fee desk, who owes, reminders, statements, fee structure, reports" onPress={() => go('FinHome')} />}
         {!tools.can_finance && tools.can_setup_fees && <HubTile icon="file-table-outline" label="Fee structure" tone="success"

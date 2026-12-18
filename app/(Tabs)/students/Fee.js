@@ -728,6 +728,9 @@ const Fee = () => {
 // ---------------------------------------------------------------------------
 
 async function loadPaymentOptions(schoolId) {
+  // Group-aware (a group may collect every branch's fees on one paybill). Falls back to the branch's own details.
+  const { data: viaRpc, error: rpcError } = await supabase.rpc('fee_payment_options', { p_school: schoolId });
+  if (!rpcError && viaRpc) return { banks: viaRpc.banks || [], mobile: viaRpc.mobile || [], paidTo: viaRpc.paid_to || null };
   const [banksRes, mobileRes] = await Promise.all([
     supabase.from('school_bank_accounts').select('*').eq('school_id', schoolId),
     supabase.from('school_mobile_payments').select('*').eq('school_id', schoolId),

@@ -152,14 +152,16 @@ export function PayrollRun({ runId }) {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {r.status === 'draft' && <Button small icon="send" label={r.can_approve ? 'Approve' : 'Send to the Director'} loading={busy === 'submit'} onPress={() => act('submit')} disabled={t.negative > 0} />}
               {r.status === 'draft' && <Button small tone="secondary" icon="refresh" label="Rebuild from staff pay" loading={busy === 'rebuild'} onPress={rebuild} />}
-              {r.status === 'submitted' && r.can_approve && <Button small icon="check-decagram" label="Approve" loading={busy === 'approve'} onPress={() => act('approve')} />}
+              {r.status === 'submitted' && r.can_approve && r.group_status !== 'waiting' && <Button small icon="check-decagram" label="Approve" loading={busy === 'approve'} onPress={() => act('approve')} />}
               {['submitted', 'approved'].includes(r.status) && r.can_approve && <Button small tone="secondary" icon="undo" label="Send back to draft" loading={busy === 'return'} onPress={() => act('return')} />}
               {r.status === 'approved' && <Button small tone="success" icon="cash-check" label="Mark paid" onPress={() => setSheet('pay')} />}
               <Button small tone="secondary" icon="printer" label="Payslips" onPress={async () => printHtml(payslipsHtml(slipsForPrint(), await school(), r.label), `payslips-${r.period}`)} />
               <Button small tone="secondary" icon="table" label="Summary" onPress={summary} />
               <Button small tone="secondary" icon="bank-transfer" label="Bank / M-PESA list" onPress={payList} />
             </View>
-            {r.status === 'submitted' && !r.can_approve && <Muted style={{ marginTop: space.sm }}>Waiting for the Director to approve.</Muted>}
+            {r.status === 'submitted' && r.group_status === 'waiting' && <Muted style={{ marginTop: space.sm }}>Approved here{r.branch_approved_by_name ? ` by ${r.branch_approved_by_name}` : ''}. Waiting for head office (Group Director) to approve.</Muted>}
+            {r.status === 'submitted' && r.group_status !== 'waiting' && !r.can_approve && <Muted style={{ marginTop: space.sm }}>Waiting for the Director to approve.</Muted>}
+            {r.status === 'draft' && r.group_status === 'rejected' && !!r.group_note && <InfoBanner tone="warning" message={`Head office sent this back: ${r.group_note}`} style={{ marginTop: space.sm }} />}
           </Card>
 
           <SectionTitle>Payslips</SectionTitle>

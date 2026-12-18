@@ -113,7 +113,8 @@ function ExpenseList() {
           { key: 'cat', label: 'Category', render: (r) => r.expense_categories?.name || '—' },
           { key: 'sup', label: 'Payee', render: (r) => r.suppliers?.name || '—' },
           { key: 'amount', label: 'Amount', align: 'right', render: (r) => <Text style={[type.bodyStrong, { color: c.text }]}>{formatKes(r.amount)}</Text> },
-          { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+          { key: 'status', label: 'Status', render: (r) => (r.group_status === 'waiting' && r.status === 'pending'
+            ? <StatusBadge status="pending" label="Head office" /> : <StatusBadge status={r.status} />) },
         ]} />
       )}
       <ExpenseForm visible={creating} onClose={() => setCreating(false)} cats={data?.cats || []} sups={data?.sups || []} schoolId={data?.sid}
@@ -182,7 +183,9 @@ function ExpenseSheet({ expense: e, onClose, perms, onChanged }) {
   return (
     <Sheet visible title={`${e.voucher_no} · ${formatKes(e.amount)}`} subtitle={e.description} onClose={onClose}
       footer={<Button label="Voucher PDF" icon="file-pdf-box" tone="secondary" onPress={voucher} />}>
-      <KV label="Status" value={<StatusBadge status={e.status} />} />
+      <KV label="Status" value={e.group_status === 'waiting' && e.status === 'pending' ? <StatusBadge status="pending" label="Waiting for head office" /> : <StatusBadge status={e.status} />} />
+      {e.branch_approved_by_name && <KV label="Approved at the branch by" value={e.branch_approved_by_name} />}
+      {e.group_decided_by_name && <KV label="Head office" value={`${e.group_status === 'rejected' ? 'Rejected' : 'Approved'} by ${e.group_decided_by_name} · ${fmtDateTime(e.group_decided_at)}`} />}
       <KV label="Category" value={e.expense_categories?.name || '—'} />
       <KV label="Payee" value={e.suppliers?.name || '—'} />
       <KV label="Date" value={fmtDate(e.spent_on)} />
@@ -193,9 +196,12 @@ function ExpenseSheet({ expense: e, onClose, perms, onChanged }) {
       {e.decision_note && <KV label="Note" value={e.decision_note} />}
       {e.paid_on && <KV label="Paid on" value={fmtDate(e.paid_on)} />}
       {e.attachment_path && <Button label="Open attached receipt" icon="paperclip" small tone="ghost" onPress={() => openAttachment(e.attachment_path).catch((x) => setErr(x.message))} style={{ alignSelf: 'flex-start' }} />}
+      {e.status === 'pending' && e.group_status === 'waiting' && (
+        <InfoBanner tone="warning" message="Above the group’s limit: head office (Group Director or Group Bursar) must approve it before it can be paid. They can still be asked to reject it here." style={{ marginTop: space.sm }} />
+      )}
       {e.status === 'pending' && perms.can_approve && (
         <Toolbar>
-          <Button label="Approve" icon="check" small loading={busy === 'a'} onPress={() => act('a', () => rpc('decide_expense', { p_id: e.id, p_approve: true, p_note: null }))} />
+          {e.group_status !== 'waiting' && <Button label="Approve" icon="check" small loading={busy === 'a'} onPress={() => act('a', () => rpc('decide_expense', { p_id: e.id, p_approve: true, p_note: null }))} />}
           <Button label="Reject" icon="close" small tone="secondary" onPress={() => setRejecting(true)} />
         </Toolbar>
       )}

@@ -4,7 +4,7 @@ import { Linking, Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import qrcode from 'qrcode-generator';
-import { amountInWords, fmtDate, formatKes } from './lib';
+import { amountInWords, fmtDate, formatKes, loadDocBrand } from './lib';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -57,14 +57,24 @@ const CSS = `
 
 function header(school = {}) {
   const contact = [school.address, school.phone, school.email].filter(Boolean).join(' · ') || school.contact_info || '';
-  return `<div class="head">${school.logo_url ? `<img src="${esc(school.logo_url)}"/>` : ''}
-    <div><div class="school">${esc(school.name || 'School')}</div>
+  return `<div class="head">${school.logo_url ? `<img src="${esc(school.logo_url)}"/>` : '<!--GROUP_LOGO-->'}
+    <div><div class="school">${esc(school.name || 'School')}</div><!--GROUP_LINE-->
     <div class="muted">${esc(contact)}</div>${school.kra_pin ? `<div class="muted small">KRA PIN ${esc(school.kra_pin)}</div>` : ''}</div></div>`;
 }
 
 const wrap = (title, body) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
 
-export async function printHtml(html, fileBase = 'document') {
+// Fill in the group line ("A member of …") and the group logo where the branch has none.
+async function withGroupBrand(html) {
+  if (!String(html).includes('<!--GROUP_')) return html;
+  const b = await loadDocBrand();
+  const line = b?.group_name ? `<div class="muted small">A member of ${esc(b.group_name)}${b.motto ? ` · ${esc(b.motto)}` : ''}</div>` : '';
+  const logo = b?.logo_url ? `<img src="${esc(b.logo_url)}"/>` : '';
+  return String(html).split('<!--GROUP_LINE-->').join(line).split('<!--GROUP_LOGO-->').join(logo);
+}
+
+export async function printHtml(rawHtml, fileBase = 'document') {
+  const html = await withGroupBrand(rawHtml);
   if (Platform.OS === 'web') { await Print.printAsync({ html }); return; }
   const { uri } = await Print.printToFileAsync({ html });
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
