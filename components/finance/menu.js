@@ -15,7 +15,7 @@ export const FINANCE_MENU = [
   {
     group: 'Billing',
     items: [
-      { name: 'FinBilling', title: 'Fee structure & billing', icon: 'file-table-outline', perm: 'can_manage', desc: 'Fee items, amounts per class, bill a term' },
+      { name: 'FinBilling', title: 'Fee structure & billing', icon: 'file-table-outline', perm: 'can_setup_fees', desc: 'Fee items, amounts per class, bill a term' },
       { name: 'FinInvoices', title: 'Invoices', icon: 'file-document-multiple-outline', perm: 'can_record', desc: 'Print and send term invoices' },
       { name: 'FinAdjustments', title: 'Discounts & adjustments', icon: 'tag-multiple-outline', perm: 'can_manage', desc: 'Discounts, waivers, credit/debit notes, refunds, transfers' },
       { name: 'FinSponsors', title: 'Sponsors & bursaries', icon: 'hand-heart-outline', perm: 'can_record', desc: 'CDF, county, NGO pledges and payments' },

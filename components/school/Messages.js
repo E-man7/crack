@@ -11,6 +11,7 @@ import { Badge, Button, Card, ErrorBanner, Field, InfoBanner, Muted, SectionTitl
 import { DataTable, FinPage, LabeledChips, Sheet, StatusBadge, StudentField } from '../finance/ui';
 import { formatKes, loadRoster, classesOf, useLoad } from '../finance/lib';
 import { MultiChips, Segments } from './ui';
+import { FieldChips } from '../finance/Defaulters';
 import { SMS_UNIT_COST, flushSms, fmtWhen, keToIso, rpc, smsParts, todayKE, useStaffTools } from './lib';
 
 const CATEGORIES = [
@@ -83,6 +84,17 @@ function Inbox({ tools }) {
 }
 
 // ── Compose ─────────────────────────────────────────────────────────────────────────────
+const STUDENT_FIELDS = [
+  { key: '{name}', help: "student's name" }, { key: '{first}', help: 'first name' }, { key: '{adm}', help: 'admission no.' },
+  { key: '{class}', help: 'class' }, { key: '{parent}', help: "parent's name" }, { key: '{dorm}', help: 'dormitory' },
+  { key: '{route}', help: 'bus route' }, { key: '{school}', help: 'school name' },
+];
+const FEE_MSG_FIELDS = [
+  { key: '{balance}', help: 'total fees owed' }, { key: '{term_balance}', help: 'owed this term' },
+  { key: '{arrears}', help: 'owed from earlier terms' }, { key: '{items}', help: 'owed per item' }, { key: '{paybill}', help: 'paybill' },
+];
+const STAFF_FIELDS = [{ key: '{name}', help: "staff member's name" }, { key: '{school}', help: 'school name' }];
+
 function Compose({ tools, draft, onSent }) {
   const c = useColors();
   const leader = !!tools.can_message;
@@ -140,7 +152,20 @@ function Compose({ tools, draft, onSent }) {
 
   useEffect(() => { setPreview(null); }, [audience]);
   const parts = smsParts(body);
-  const personal = /\{(name|first|adm|class)\}/.test(body);
+  const personal = /\{[a-z_]+\}/.test(body);
+  const fields = target === 'staff' ? STAFF_FIELDS : (tools.can_fee_fields ? [...STUDENT_FIELDS, ...FEE_MSG_FIELDS] : STUDENT_FIELDS);
+
+  // The exact text the first family (or staff member) will get, filled in by the server.
+  const [sample, setSample] = useState(null);
+  useEffect(() => {
+    if (!personal || body.trim().length < 5) { setSample(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      rpc('preview_message', { p_body: body, p_audience: audience })
+        .then((r) => live && setSample(r)).catch((e) => live && setSample({ error: e.message }));
+    }, 600);
+    return () => { live = false; clearTimeout(t); };
+  }, [body, audience, personal]);
   const smsCount = preview ? (target === 'staff' || !personal ? preview.phones : preview.with_phone) : 0;
   const cost = channel === 'app' ? 0 : smsCount * parts * SMS_UNIT_COST;
 
@@ -221,9 +246,16 @@ function Compose({ tools, draft, onSent }) {
         <Field label="Title" value={title} onChangeText={setTitle} maxLength={120} placeholder="e.g. Half-term break" />
         <Field label="Message" value={body} onChangeText={setBody} multiline style={{ marginBottom: 4 }}
           placeholder="Dear parent, school closes for half term on Friday at 12:00…" inputStyle={{ minHeight: 120 }} />
-        <Muted style={{ marginBottom: space.md }}>
-          {body.length} characters{channel !== 'app' ? ` · ${parts} SMS part${parts === 1 ? '' : 's'} each` : ''}. Personalise with {'{name}'}, {'{first}'}, {'{adm}'}, {'{class}'}, {'{school}'}.
+        <Muted style={{ marginBottom: 4 }}>
+          {body.length} characters{channel !== 'app' ? ` · ${parts} SMS part${parts === 1 ? '' : 's'} each` : ''}. Tap to add a personal field; each {target === 'staff' ? 'person' : 'family'} gets their own:
         </Muted>
+        <FieldChips fields={fields} onPick={(k) => setBody((m) => `${m}${m.endsWith(' ') || !m ? '' : ' '}${k}`)} />
+        {sample?.error ? <ErrorBanner message={sample.error} /> : sample?.text ? (
+          <Card style={{ marginBottom: space.md }}>
+            <Muted>{sample.name ? `Preview: what the family of ${sample.name} (${sample.adm_no}) will get` : 'Preview'}</Muted>
+            <Text style={[type.body, { color: c.text }]}>{sample.text}</Text>
+          </Card>
+        ) : null}
         {channel !== 'app' && preview && <InfoBanner icon="cash" message={`Estimated SMS cost: ${formatKes(cost)} (${smsCount} × ${parts} part(s) at about KES ${SMS_UNIT_COST}).`} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: space.md }}>
           <Switch value={later} onValueChange={setLater} />
@@ -343,7 +375,7 @@ function TemplateSheet({ value, onClose, onSave, onDelete }) {
       <Field label="Template name" value={t.name} onChangeText={(v) => setT({ ...t, name: v })} />
       <Field label="Title" value={t.title} onChangeText={(v) => setT({ ...t, title: v })} />
       <Field label="Text" value={t.body} onChangeText={(v) => setT({ ...t, body: v })} multiline inputStyle={{ minHeight: 110 }} />
-      <Muted>{smsParts(t.body)} SMS part(s). Use {'{name}'}, {'{first}'}, {'{adm}'}, {'{class}'}, {'{school}'}.</Muted>
+      <Muted>{smsParts(t.body)} SMS part(s). Personal fields such as {'{name}'}, {'{first}'}, {'{class}'}, {'{parent}'} are filled in for each family.</Muted>
       <ErrorBanner message={err} />
     </Sheet>
   );

@@ -1,6 +1,6 @@
 // Collections: who owes what, debt aging, and fee reminders (in-app + SMS)
 // with placeholders, filters and scheduling.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import supabase from '../../app/supabase';
 import { useColors, space } from '../../constants/theme';
@@ -14,21 +14,45 @@ import {
 import { printHtml, reportHtml } from './docs';
 
 const TEMPLATES = [
-  { label: 'Polite reminder', title: 'Fee balance reminder',
-    message: 'Dear parent, {name} ({adm}, {class}) has a fee balance of {balance}. Kindly pay via Paybill {paybill}, account {adm}. Thank you. {school}' },
-  { label: 'Opening day', title: 'Fees before opening day',
-    message: 'Dear parent, as we prepare for opening, {name} has a balance of {balance} of {billed} billed. Please clear it via Paybill {paybill}, account {adm}. {school}' },
-  { label: 'Final notice', title: 'Final fee notice',
-    message: 'Dear parent, this is a final reminder that {name} ({class}) owes {balance}. Please pay or contact the bursar to agree a payment plan. {school}' },
-  { label: 'Thank you', title: 'Thank you for paying',
-    message: 'Dear parent, thank you for the payments for {name}. Paid so far {paid}; balance {balance}. {school}' },
+  { label: 'Polite reminder', title: 'Fee balance reminder', only: 'any',
+    message: 'Dear {parent}, {name} ({adm}, {class}) has a fee balance of {balance}: {items}. Kindly pay via Paybill {paybill}, account {adm}. Thank you. {school}' },
+  { label: 'Opening day', title: 'Fees before opening day', only: 'any',
+    message: 'Dear {parent}, as we prepare for opening, {name} owes {term_balance} for this term and {arrears} from earlier terms. Please clear it via Paybill {paybill}, account {adm}. {school}' },
+  { label: 'Arrears only', title: 'Unpaid fees from earlier terms', only: 'arrears',
+    message: 'Dear {parent}, {name} ({class}) has unpaid fees of {arrears} from previous terms. Please clear them via Paybill {paybill}, account {adm}. {school}' },
+  { label: 'Final notice', title: 'Final fee notice', only: 'any',
+    message: 'Dear {parent}, this is a final reminder that {name} ({class}) owes {balance}. Please pay or contact the bursar to agree a payment plan. {school}' },
+  { label: 'Thanks + balance', title: 'Thank you for paying', only: 'any',
+    message: 'Dear {parent}, thank you for the payments for {name}. Paid so far {paid}; balance left {balance}. {school}' },
 ];
-const PLACEHOLDERS = ['{name}', '{adm}', '{class}', '{balance}', '{billed}', '{paid}', '{school}', '{paybill}'];
+// Filled in on the server for each family's own child when the reminder goes out.
+export const FEE_FIELDS = [
+  { key: '{name}', help: "student's full name" }, { key: '{first}', help: 'first name' }, { key: '{adm}', help: 'admission no.' },
+  { key: '{class}', help: 'class' }, { key: '{parent}', help: "parent's name" },
+  { key: '{balance}', help: 'total owed' }, { key: '{term_balance}', help: 'owed for this term' },
+  { key: '{arrears}', help: 'owed from earlier terms' }, { key: '{term_fees}', help: "this term's fees" },
+  { key: '{items}', help: 'owed per item, e.g. Tuition KES 12,000, Bus KES 3,000' },
+  { key: '{paid}', help: 'paid so far' }, { key: '{paybill}', help: 'school paybill' }, { key: '{school}', help: 'school name' },
+];
+const ONLY = [
+  { value: 'any', label: 'Everyone who owes' },
+  { value: 'arrears', label: 'Only those with arrears (earlier terms)' },
+  { value: 'current', label: 'Only those owing for this term' },
+];
 
-function fill(t, d, school) {
-  return t.replace(/\{name\}/g, d.name || '').replace(/\{adm\}/g, d.adm_no || '').replace(/\{class\}/g, d.class || '')
-    .replace(/\{balance\}/g, formatKes(d.balance)).replace(/\{billed\}/g, formatKes(d.billed)).replace(/\{paid\}/g, formatKes(d.paid))
-    .replace(/\{school\}/g, school?.name || '').replace(/\{paybill\}/g, school?.paybill || '');
+/** Tappable list of personal fields; tapping adds the field to the end of the message. */
+export function FieldChips({ fields, onPick }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: space.sm }}>
+      {fields.map((f) => (
+        <Text key={f.key} onPress={() => onPick(f.key)} accessibilityRole="button" accessibilityLabel={`Insert ${f.help}`}
+          style={[type.label, { color: c.primary, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }]}>
+          {f.key} <Text style={{ color: c.muted }}>{f.help}</Text>
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 export default function Defaulters({ navigation }) {
@@ -126,8 +150,7 @@ function OwingList({ perms, navigation }) {
         <DataTable columns={cols} rows={rows} keyField="adm_no" empty={{ title: 'Nobody owes with these filters' }}
           onRowPress={(r) => navigation?.navigate?.('FinStatements', { adm_no: r.adm_no })} />
       )}
-      <ReminderSheet visible={remind} onClose={() => setRemind(false)} filter={{ ...filter, adm_nos: q.trim() ? rows.map((r) => r.adm_no) : undefined }}
-        sample={rows[0]} count={rows.length} />
+      <ReminderSheet visible={remind} onClose={() => setRemind(false)} filter={{ ...filter, adm_nos: q.trim() ? rows.map((r) => r.adm_no) : undefined }} />
     </>
   );
 }
@@ -191,9 +214,10 @@ function Aging({ navigation }) {
 }
 
 // ── Reminder composer ─────────────────────────────────────────────────────────────────────
-function ReminderSheet({ visible, onClose, filter, sample, count, onSent }) {
+function ReminderSheet({ visible, onClose, filter, onSent }) {
   const [title, setTitle] = useState(TEMPLATES[0].title);
   const [message, setMessage] = useState(TEMPLATES[0].message);
+  const [only, setOnly] = useState('any');
   const [channel, setChannel] = useState('app');
   const [when, setWhen] = useState('now');
   const [date, setDate] = useState(todayISO());
@@ -201,13 +225,22 @@ function ReminderSheet({ visible, onClose, filter, sample, count, onSent }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
-  const { data: school } = useLoad(async () => {
-    const s = await loadSchoolDoc();
-    const { data } = await supabase.from('school_mobile_payments').select('paybill_number').eq('school_id', s.id).order('is_primary', { ascending: false }).limit(1);
-    return { ...s, paybill: data?.[0]?.paybill_number || '' };
-  }, []);
-  const preview = sample ? fill(message, sample, school) : '';
-  const smsParts = Math.ceil((preview.length || 1) / 160);
+  const [preview, setPreview] = useState(null);
+  const fullFilter = useMemo(() => ({ ...(filter || {}), only }), [filter, only]);
+
+  // Exactly what the first family would get, worked out by the server (debounced).
+  useEffect(() => {
+    if (!visible || done) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      rpc('reminder_preview', { p_message: message, p_filter: fullFilter })
+        .then((p) => live && setPreview(p)).catch((e) => live && setPreview({ error: e.message }));
+    }, 500);
+    return () => { live = false; clearTimeout(t); };
+  }, [visible, done, message, JSON.stringify(fullFilter)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sample = preview?.sample?.text || '';
+  const smsParts = Math.ceil((sample.length || 1) / 160);
 
   const send = async () => {
     setErr('');
@@ -215,30 +248,47 @@ function ReminderSheet({ visible, onClose, filter, sample, count, onSent }) {
     setBusy(true);
     try {
       const at = when === 'later' ? new Date(`${date}T${time}:00+03:00`).toISOString() : null;
-      const res = await rpc('send_fee_reminder', { p_title: title, p_message: message, p_channel: channel, p_filter: filter, p_scheduled_for: at });
+      const res = await rpc('send_fee_reminder', { p_title: title, p_message: message, p_channel: channel, p_filter: fullFilter, p_scheduled_for: at });
       if (res?.sms_queued) { try { await invokeFn('sms-send', {}); } catch { /* the daily job retries */ } }
       setDone(res);
       onSent?.();
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const close = () => { setDone(null); onClose(); };
+  const close = () => { setDone(null); setPreview(null); onClose(); };
   return (
-    <Sheet visible={visible} title="Send a fee reminder" subtitle={count != null ? `${count} students match the filters now` : undefined} onClose={close} maxWidth={640}
+    <Sheet visible={visible} title="Send a fee reminder"
+      subtitle={preview && !preview.error ? `${preview.count} families owe now${preview.no_phone ? ` · ${preview.no_phone} without a phone` : ''}` : undefined}
+      onClose={close} maxWidth={680}
       footer={done ? <Button label="Done" onPress={close} /> : <><Button label="Cancel" tone="secondary" onPress={close} style={{ marginRight: 8 }} />
-        <Button label={when === 'later' ? 'Schedule' : 'Send now'} icon="send" onPress={send} loading={busy} /></>}>
+        <Button label={when === 'later' ? 'Schedule' : 'Send now'} icon="send" onPress={send} loading={busy} disabled={preview?.count === 0} /></>}>
       {done ? (
-        <InfoBanner tone="success" message={done.status === 'scheduled' ? 'Reminder scheduled. It goes out at the chosen time to whoever still owes then.'
-          : `Sent to ${done.recipients} families${done.sms_queued ? `, ${done.sms_queued} SMS queued` : ''}.`} />
+        <>
+          <InfoBanner tone="success" message={done.status === 'scheduled' ? 'Reminder scheduled. It goes out at the chosen time to whoever still owes then, each with their own figures.'
+            : `Sent to ${done.recipients} families${done.sms_queued ? `, ${done.sms_queued} SMS queued` : ''}. Each got their own child's details.`} />
+          {!!done.example && <Card style={{ marginTop: space.sm }}><Muted>Example of what one family received</Muted><Text>{done.example}</Text></Card>}
+        </>
       ) : (
         <>
-          <LabeledChips label="Template" value={null} onChange={(i) => { setTitle(TEMPLATES[i].title); setMessage(TEMPLATES[i].message); }}
+          <InfoBanner message="Write the message once. When it goes out, the server fills in each family's own child: name, class and what they owe. Families who don't owe are skipped." />
+          <LabeledChips label="Template" value={null} onChange={(i) => { setTitle(TEMPLATES[i].title); setMessage(TEMPLATES[i].message); setOnly(TEMPLATES[i].only); }}
             options={TEMPLATES.map((t, i) => ({ value: i, label: t.label }))} />
+          <LabeledChips label="Who gets it" value={only} onChange={setOnly} options={ONLY} />
           <Field label="Title" value={title} onChangeText={setTitle} />
-          <Field label="Message" value={message} onChangeText={setMessage} multiline inputStyle={{ minHeight: 110, textAlignVertical: 'top' }}
-            hint={`Placeholders: ${PLACEHOLDERS.join(' ')}`} />
-          {!!preview && <Card style={{ marginBottom: space.md }}><Muted>Preview for {sample.name}</Muted><Text>{preview}</Text>
-            {channel !== 'app' && <Muted>{preview.length} characters · about {smsParts} SMS each</Muted>}</Card>}
+          <Field label="Message" value={message} onChangeText={setMessage} multiline inputStyle={{ minHeight: 110, textAlignVertical: 'top' }} />
+          <Muted style={{ marginBottom: 4 }}>Tap to add a personal field:</Muted>
+          <FieldChips fields={FEE_FIELDS} onPick={(k) => setMessage((m) => `${m}${m.endsWith(' ') || !m ? '' : ' '}${k}`)} />
+          {preview?.error ? <ErrorBanner message={preview.error} /> : (
+            <Card style={{ marginBottom: space.md }}>
+              {preview?.sample ? (
+                <>
+                  <Muted>Preview: what the family of {preview.sample.name} ({preview.sample.adm_no}) will get</Muted>
+                  <Text>{sample}</Text>
+                  {channel !== 'app' && <Muted>{sample.length} characters · about {smsParts} SMS each</Muted>}
+                </>
+              ) : <Muted>{preview ? 'Nobody matches: no family owes with these settings.' : 'Working out the preview…'}</Muted>}
+            </Card>
+          )}
           <LabeledChips label="Send by" value={channel} onChange={setChannel} options={[
             { value: 'app', label: 'App notice (free)' }, { value: 'sms', label: 'SMS' }, { value: 'both', label: 'Both' }]} />
           <LabeledChips label="When" value={when} onChange={setWhen} options={[{ value: 'now', label: 'Now' }, { value: 'later', label: 'Schedule' }]} />
@@ -274,10 +324,17 @@ function Reminders({ perms }) {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={[type.bodyStrong, { flex: 1 }]}>{r.title}</Text><StatusBadge status={r.status} />
           </View>
-          <Muted numberOfLines={3}>{r.message}</Muted>
+          {r.example ? (
+            <>
+              <Muted>Example of what one family received:</Muted>
+              <Text numberOfLines={4}>{r.example}</Text>
+            </>
+          ) : <Muted numberOfLines={3}>Template: {r.message}</Muted>}
           <Muted>{r.channel === 'both' ? 'App + SMS' : r.channel === 'sms' ? 'SMS' : 'App'} · by {r.created_by_name} · {fmtDateTime(r.created_at)}</Muted>
           {r.status === 'scheduled' && <Muted>Goes out {fmtDateTime(r.scheduled_for)}</Muted>}
-          {r.status === 'sent' && <Muted>{r.recipients} families · {r.sms_queued || 0} SMS · {fmtDateTime(r.sent_at)}</Muted>}
+          {r.status === 'sent' && <Muted>{r.recipients} families, each with their own child's details · {r.sms_queued || 0} SMS · {fmtDateTime(r.sent_at)}</Muted>}
+          {r.filter?.only === 'arrears' && <Muted>Only families with arrears</Muted>}
+          {r.filter?.only === 'current' && <Muted>Only families owing for this term</Muted>}
           {r.status === 'scheduled' && perms.can_manage && <Button label="Cancel" small tone="ghost" onPress={() => cancel(r)} style={{ alignSelf: 'flex-start' }} />}
         </Card>
       ))}

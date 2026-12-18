@@ -21,6 +21,7 @@ import { ParentForms } from '../../../components/school/Forms';
 import { ParentLibrary } from '../../../components/school/Library';
 import { ParentConduct } from '../../../components/school/Conduct';
 import { ParentHealth } from '../../../components/school/Health';
+import MyChildren from '../../../components/school/Family';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -114,6 +115,7 @@ const TabNavigator = ({ navigation }) => {
         onPress: () => navigation.navigate('Profile'),
       }}
       menu={[
+        { key: 'children', label: 'My children', icon: 'account-switch-outline', onPress: () => navigation.navigate('MyChildren') },
         { key: 'calendar', label: 'Calendar', icon: 'calendar-month', onPress: () => navigation.navigate('CalendarViewer') },
         { key: 'trip', label: 'Trip Monitor', icon: 'map-marker-path', onPress: () => navigation.navigate('TripMonitor') },
         { key: 'forms', label: 'Forms & RSVPs', icon: 'file-sign', onPress: () => navigation.navigate('ParentForms') },
@@ -411,6 +413,7 @@ const Tabs = ({ navigation }) => {
       <Stack.Screen name="ParentLibrary" component={ParentLibrary} options={{ title: 'Library books', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentConduct" component={ParentConduct} options={{ title: 'Conduct', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentHealth" component={ParentHealth} options={{ title: 'Health record', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="MyChildren" component={MyChildren} options={{ title: 'My children', headerBackTitle: 'Back' }} />
       <Stack.Screen name="TripHistory" component={TripHistory} options={{ title: 'Bus trip history', headerBackTitle: 'Back' }} />
       <Stack.Screen
         name="Profile"

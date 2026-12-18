@@ -25,6 +25,10 @@ export default function SchoolHub({ navigation }) {
     <FinPage title="School" subtitle="Messages, attendance, exams, insights, AI tools, transport and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
       <CampusBar navigation={navigation} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
+        {tools.can_finance && <HubTile icon="cash-register" label="Fees & finance" tone="success"
+          hint="Fee desk, who owes, reminders, statements, fee structure, reports" onPress={() => go('FinHome')} />}
+        {!tools.can_finance && tools.can_setup_fees && <HubTile icon="file-table-outline" label="Fee structure" tone="success"
+          hint="Fee items (Tuition, Bus, Uniform …) and what each class pays" onPress={() => go('FinBilling')} />}
         <HubTile icon="message-text-outline" label="Messages" onPress={() => go('SchMessages')}
           hint={tools.can_message ? 'Notices to parents or staff by app and SMS; templates; scheduling' : `Message parents of ${tools.class_teacher_of || 'your class'}; your inbox`} />
         <HubTile icon="bell-alert-outline" label="Attendance today" tone={absent ? 'danger' : 'success'} badge={absent || null}

@@ -8,7 +8,7 @@ import { useColors, space } from '../../constants/theme';
 import { type } from '../../constants/typography';
 import { Badge, Button, Card, Chips, ErrorBanner, Field, InfoBanner, Muted, SectionTitle } from '../ui/kit';
 import { DataTable, FinPage, LabeledChips, Sheet, StudentField } from './ui';
-import { addDays, classesOf, formatKes, loadRoster, loadTerms, num, rpc, todayISO, useLoad } from './lib';
+import { addDays, classesOf, formatKes, loadRoster, loadTerms, num, rpc, todayISO, useFinancePerms, useLoad } from './lib';
 
 const keyOf = (t) => `${t.academic_year}|${t.term_name}`;
 
@@ -340,6 +340,9 @@ function StudentOptions({ items, schoolId, roster }) {
 }
 
 export default function Billing({ navigation }) {
+  const perms = useFinancePerms() || {};
+  // Principals set fee items and amounts; billing and per-student options stay with finance staff.
+  const canBill = !!perms.can_manage;
   const [tab, setTab] = useState('structure');
   const { data, error, loading, refreshing, refresh, reload } = useLoad(async () => {
     const { schoolId, terms } = await loadTerms();
@@ -356,13 +359,16 @@ export default function Billing({ navigation }) {
       <Chips value={tab} onChange={setTab} style={{ marginTop: space.md, marginBottom: space.md }} options={[
         { value: 'items', label: 'Fee items', icon: 'format-list-bulleted' },
         { value: 'structure', label: 'Fee structure', icon: 'table' },
-        { value: 'bill', label: 'Bill a term', icon: 'file-send-outline' },
-        { value: 'students', label: 'Student options', icon: 'account-cog-outline' },
+        ...(canBill ? [
+          { value: 'bill', label: 'Bill a term', icon: 'file-send-outline' },
+          { value: 'students', label: 'Student options', icon: 'account-cog-outline' },
+        ] : []),
       ]} />
+      {!canBill && perms.can_setup_fees && <Muted style={{ marginBottom: space.sm }}>You can add fee items (Tuition, Bus, Uniform …) and set what each class pays. The Bursar bills the term.</Muted>}
       {data && tab === 'items' && <FeeItems items={data.items} reload={reload} schoolId={data.schoolId} />}
       {data && tab === 'structure' && <Structure items={data.items} terms={data.terms} schoolId={data.schoolId} roster={data.roster} />}
-      {data && tab === 'bill' && <BillTerm terms={data.terms} roster={data.roster} navigation={navigation} />}
-      {data && tab === 'students' && <StudentOptions items={data.items} schoolId={data.schoolId} roster={data.roster} />}
+      {data && canBill && tab === 'bill' && <BillTerm terms={data.terms} roster={data.roster} navigation={navigation} />}
+      {data && canBill && tab === 'students' && <StudentOptions items={data.items} schoolId={data.schoolId} roster={data.roster} />}
       {data && !data.items.length && tab !== 'items' && <Badge label="Start with Fee items" tone="warning" style={{ marginTop: space.md, alignSelf: 'flex-start' }} />}
     </FinPage>
   );

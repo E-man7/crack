@@ -7,18 +7,21 @@ import Toast from 'react-native-toast-message';
 import supabase from '../../app/supabase';
 import { fmtDate, formatKes, rpc, todayISO } from './lib';
 import { certificatesHtml, invoicesHtml, printHtml, receiptHtml, statementsHtml } from './docs';
+import { groupItems } from './FeeBreakdown';
 
 /** Load everything the parent screen needs (tables are family-readable under RLS). */
 export async function loadParentFinance(admNo) {
   const safe = (p) => p.then(({ data, error }) => (error ? [] : data || []), () => []);
-  const [invoices, plans, certs] = await Promise.all([
+  const [invoices, plans, certs, breakdown] = await Promise.all([
     safe(supabase.from('invoices').select('id, invoice_no, term, academic_year, issue_date, due_date, total, status')
       .eq('adm_no', admNo).eq('status', 'open').order('issue_date', { ascending: false }).limit(12)),
     safe(supabase.from('payment_plans').select('id, total, start_date, status, notes, term, academic_year, payment_plan_installments(due_date, amount)')
       .eq('adm_no', admNo).eq('status', 'active').limit(1)),
     safe(supabase.from('clearance_certificates').select('*').eq('adm_no', admNo).order('issued_at', { ascending: false }).limit(10)),
+    // What is owed item by item (Tuition, Bus …), this term and earlier terms.
+    rpc('student_fee_breakdown', { p_adm: admNo }).catch(() => null),
   ]);
-  return { invoices, plan: plans[0] || null, certs };
+  return { invoices, plan: plans[0] || null, certs, breakdown };
 }
 
 /** Receipt PDF for a payment (parents always get a COPY). */
@@ -44,7 +47,8 @@ export default function ParentDocuments({ admNo, finance, receipts = [], styles,
     setBusy('');
   };
   if (!finance) return null;
-  const { invoices = [], plan, certs = [] } = finance;
+  const { invoices = [], plan, certs = [], breakdown } = finance;
+  const groups = breakdown ? groupItems(breakdown.items, breakdown.term) : [];
 
   const button = (key, icon, label, onPress) => (
     <Pressable key={key} onPress={() => run(key, onPress)} disabled={!!busy} accessibilityRole="button"
@@ -58,6 +62,34 @@ export default function ParentDocuments({ admNo, finance, receipts = [], styles,
 
   return (
     <>
+      {breakdown && groups.length > 0 && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>What you owe, item by item</Text>
+          {breakdown.arrears > 0.5 && (
+            <Text style={[styles.muted, { color: c.danger, fontWeight: '700' }]}>{`${formatKes(breakdown.arrears)} from earlier terms`}</Text>
+          )}
+          {breakdown.current_due > 0.5 && (
+            <Text style={[styles.muted, { fontWeight: '700' }]}>{`${formatKes(breakdown.current_due)} for this term`}</Text>
+          )}
+          {groups.map((g) => (
+            <View key={g.key} style={{ marginTop: 10 }}>
+              <Text style={[styles.txnTitle, { marginBottom: 2 }]}>{`${g.label}${g.current ? ' · this term' : ' · earlier term'}`}</Text>
+              {g.rows.map((r, i) => (
+                <View key={`${g.key}-${i}`} style={styles.txn}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txnTitle}>{r.item}</Text>
+                    <Text style={styles.txnMeta}>{`Fee ${formatKes(r.billed)} · paid ${formatKes(r.paid)}`}</Text>
+                  </View>
+                  <Text style={[styles.txnAmount, { color: r.due > 0.5 ? c.danger : c.good }]}>
+                    {r.due > 0.5 ? formatKes(r.due) : 'Paid'}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
+
       {plan && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Payment plan</Text>

@@ -12,6 +12,7 @@ import {
 } from './lib';
 import { certificatesHtml, printHtml, shareVia, statementsHtml } from './docs';
 import { TermPicker } from './Billing';
+import { FamilyCard, FeeBreakdownCard } from './FeeBreakdown';
 
 export default function Statements({ route }) {
   const [tab, setTab] = useState('one');
@@ -80,6 +81,8 @@ function OneStatement({ initialAdm }) {
               ]} />
             </>
           )}
+          <FeeBreakdownCard adm={student.adm_no} />
+          <FamilyCard adm={student.adm_no} canLink />
           <SectionTitle>Transactions</SectionTitle>
           <DataTable keyField="key" rows={(data.entries || []).map((e, i) => ({ ...e, key: i }))} empty={{ title: 'No transactions yet' }} columns={[
             { key: 'date', label: 'Date', render: (e) => fmtDate(e.date) },
