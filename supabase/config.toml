@@ -301,3 +301,15 @@ verify_jwt = false
 
 [functions.pay-c2b]
 verify_jwt = false
+
+[functions.whatsapp]
+verify_jwt = false
+
+[functions.ussd]
+verify_jwt = false
+
+[functions.pay-platform]
+verify_jwt = false
+
+[functions.pay-donate]
+verify_jwt = false

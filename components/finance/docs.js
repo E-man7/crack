@@ -256,6 +256,41 @@ export function reportCardsHtml(a, students, { teachers = {} } = {}) {
   return wrap(`Report forms ${ex.name || ''}`, body);
 }
 
+// ── CBE report card (one page per learner) ───────────────────────────────────────────────────────
+const CBE_COMP = [['communication', 'Communication & collaboration'], ['critical_thinking', 'Critical thinking & problem solving'],
+  ['creativity', 'Creativity & imagination'], ['citizenship', 'Citizenship'], ['digital_literacy', 'Digital literacy'],
+  ['learning_to_learn', 'Learning to learn'], ['self_efficacy', 'Self-efficacy']];
+const CBE_VAL = [['love', 'Love'], ['responsibility', 'Responsibility'], ['respect', 'Respect'], ['unity', 'Unity'],
+  ['peace', 'Peace'], ['patriotism', 'Patriotism'], ['social_justice', 'Social justice'], ['integrity', 'Integrity']];
+const CBE4 = { 4: 'EE', 3: 'ME', 2: 'AE', 1: 'BE' };
+export function cbeReportCardsHtml(reports) {
+  const body = (reports || []).map((r) => {
+    const st = r.student || {};
+    const comp = r.competencies || {};
+    const key = r.scale === 8
+      ? 'EE1/EE2 exceeding · ME1/ME2 meeting · AE1/AE2 approaching · BE1/BE2 below expectations'
+      : 'EE exceeding · ME meeting · AE approaching · BE below expectations';
+    const areas = (r.areas || []).map((a) => `<tr class="total"><td colspan="2">${esc(a.learning_area)}</td><td><b>${esc(a.label?.code || '—')}</b></td><td>${esc(a.label?.name || '')}</td></tr>
+      ${(a.strands || []).map((x) => `<tr><td>${esc(x.strand)}</td><td>${esc(x.sub_strand || '')}</td><td>${esc(x.label?.code || '')}</td><td class="small">${esc(x.comment || '')}</td></tr>`).join('')}`).join('');
+    const cv = (list, bag) => list.filter(([k]) => bag?.[k]).map(([k, l]) => `<tr><td>${esc(l)}</td><td><b>${esc(CBE4[bag[k]] || '')}</b></td></tr>`).join('');
+    const att = r.attendance && r.attendance.days ? `Present ${esc(r.attendance.present)} of ${esc(r.attendance.days)} days` : '—';
+    return `<div class="doc page">${header(r.school || {})}
+      <div class="title"><h1>Learner's progress report</h1><div class="muted">${esc(r.term)} ${esc(r.academic_year)} · Competency-Based Education</div></div>
+      <div class="grid"><div><b>Name</b>${esc(st.name)}</div><div><b>Admission no.</b>${esc(st.adm_no)}</div>
+        <div><b>Grade / class</b>${esc(st.class)}</div><div><b>UPI</b>${esc(st.upi || '—')}</div>
+        <div><b>Assessment no.</b>${esc(st.assessment_no || '—')}</div><div><b>Attendance</b>${att}</div></div>
+      <table><thead><tr><th>Strand</th><th>Sub-strand</th><th>Level</th><th>Comment</th></tr></thead><tbody>${areas || '<tr><td colspan="4">No assessments recorded.</td></tr>'}</tbody></table>
+      ${cv(CBE_COMP, comp.ratings) || cv(CBE_VAL, comp.values) ? `<div style="display:flex;gap:16px"><div style="flex:1"><h2>Core competencies</h2><table><tbody>${cv(CBE_COMP, comp.ratings)}</tbody></table></div>
+        <div style="flex:1"><h2>Values</h2><table><tbody>${cv(CBE_VAL, comp.values)}</tbody></table></div></div>` : ''}
+      <h2>Class teacher's comment</h2><p>${esc(comp.teacher_comment || '')}&nbsp;</p>
+      <h2>Head teacher's comment</h2><p>${esc(comp.head_comment || '')}&nbsp;</p>
+      ${r.closing_date || r.next_opening ? `<p class="muted">${r.closing_date ? `Closed ${esc(fmtDate(r.closing_date))}. ` : ''}${r.next_opening ? `Next term opens ${esc(fmtDate(r.next_opening))}.` : ''}</p>` : ''}
+      <div class="foot"><div class="sign">Class teacher</div><div class="sign">Head teacher</div><div class="sign">Parent / guardian</div></div>
+      <p class="muted small">Key: ${key} · Generated ${esc(new Date().toLocaleDateString('en-KE'))}</p></div>`;
+  }).join('');
+  return wrap('CBE report cards', body);
+}
+
 export function meritListHtml(a, students, { title } = {}) {
   const ex = a.exam || {};
   const subjects = [...new Set(students.flatMap((s) => Object.keys(s.marks || {})))].sort();

@@ -51,6 +51,8 @@ export const linking = {
       PublicForm: 'form/:token',
       PublicApply: 'apply/:code',
       ApplicationTrack: 'application/:token',
+      PublicGive: 'give/:code',
+      PublicAlumni: 'alumni/:code',
       AdminHome: {
         path: 'admin',
         screens: {
@@ -84,6 +86,8 @@ export const linking = {
           TripMonitor: 'trip',
           TripHistory: 'bus-history',
           ParentForms: 'forms',
+          ParentReportCards: 'report-cards',
+          ParentMeetings: 'meetings',
           ParentLibrary: 'library',
           ParentConduct: 'conduct',
           ParentHealth: 'health',
@@ -150,7 +154,7 @@ const TITLES = {
   ChatScreen: 'Assistant', MyTerm: 'My term', AdminPanel: 'Admin', eventsmngr: 'Events', academicpanel: 'Academic',
   CalendarManagement: 'Calendar management', TermEventsManagement: 'Term events', ScheduleManagement: 'Schedule',
   AnnouncementManagement: 'Announcements', ExamManagement: 'Exams', AdminReports: 'Reports',
-  DirectorDashboard: 'Director', GPS: 'Live GPS', Verify: 'Check a document', PublicForm: 'Reply to the school', PublicApply: 'Apply for admission', ApplicationTrack: 'Your application', ParentForms: 'Forms & RSVPs', ParentLibrary: 'Library books', ParentConduct: 'Conduct', ParentHealth: 'Health record', MyChildren: 'My children',
+  DirectorDashboard: 'Director', GPS: 'Live GPS', Verify: 'Check a document', PublicForm: 'Reply to the school', PublicApply: 'Apply for admission', ApplicationTrack: 'Your application', PublicGive: 'Give', PublicAlumni: 'Alumni', ParentForms: 'Forms & RSVPs', ParentReportCards: 'Report cards', ParentMeetings: 'Meetings', ParentLibrary: 'Library books', ParentConduct: 'Conduct', ParentHealth: 'Health record', MyChildren: 'My children',
   Finance: 'Finance', FinHome: 'Finance', FinFeeDesk: 'Fee desk', FinLedger: 'Transactions', FinCashbook: 'Cashbook',
   FinBanking: 'Banking', FinOtherIncome: 'Other income', FinVerify: 'Verify', FinBilling: 'Billing', FinInvoices: 'Invoices',
   FinAdjustments: 'Adjustments', FinSponsors: 'Sponsors', FinDefaulters: 'Collections', FinPlans: 'Payment plans',

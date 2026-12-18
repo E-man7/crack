@@ -8,9 +8,14 @@
 //   AT_API_KEY    API key
 //   AT_SENDER_ID  optional registered sender ID (e.g. SCHOOL360)
 // Without them the queue just waits and the app says SMS isn't set up.
+//
+// WhatsApp: rows with channel = 'whatsapp' (schools that chose WhatsApp in Messages
+// settings) go out as the approved WA_TEMPLATE when WA_TOKEN / WA_PHONE_NUMBER_ID are
+// set; if that fails (or WhatsApp isn't set up) they go by SMS when sms_fallback is on.
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { CORS, json, serviceClient, userClientFor } from '../_shared/daraja.ts'
+import { waConfigured, waTemplate } from '../_shared/whatsapp.ts'
 
 const BATCH = 200
 
@@ -36,12 +41,38 @@ serve(async (req) => {
 
   const username = Deno.env.get('AT_USERNAME')
   const apiKey = Deno.env.get('AT_API_KEY')
-  let q = admin.from('sms_outbox').select('id, phone, message').eq('status', 'queued').order('created_at').limit(BATCH)
-  if (schoolId) q = q.eq('school_id', schoolId)
-  const { data: rows, error } = await q
+  const load = (cols: string) => {
+    let q = admin.from('sms_outbox').select(cols).eq('status', 'queued').order('created_at').limit(BATCH)
+    if (schoolId) q = q.eq('school_id', schoolId)
+    return q
+  }
+  // Before migration 0012 the channel columns don't exist: plain SMS as before.
+  let { data: rows, error } = await load('id, phone, message, channel, sms_fallback') as { data: any[] | null; error: any }
+  if (error && /channel|sms_fallback/.test(error.message)) ({ data: rows, error } = await load('id, phone, message') as { data: any[] | null; error: any })
   if (error) return json(500, { error: error.message })
+  const wa = waConfigured()
+  let waSent = 0
+  const smsRows: any[] = []
+  for (const row of rows ?? []) {
+    if (row.channel !== 'whatsapp') { smsRows.push(row); continue }
+    if (wa) {
+      const r = await waTemplate(row.phone, row.message).catch((e) => ({ ok: false as const, error: String(e) }))
+      if (r.ok) {
+        await admin.from('sms_outbox').update({ status: 'sent', sent_at: new Date().toISOString(), provider_ref: `wa:${r.id}`, error: null }).eq('id', row.id)
+        waSent++
+        continue
+      }
+      if (!row.sms_fallback) {
+        await admin.from('sms_outbox').update({ status: 'failed', error: `WhatsApp: ${r.error}` }).eq('id', row.id)
+        continue
+      }
+      await admin.from('sms_outbox').update({ channel: 'sms', error: `WhatsApp: ${r.error}` }).eq('id', row.id)
+    }
+    // WhatsApp not set up on the platform yet: send by SMS so nothing waits forever.
+    smsRows.push(row)
+  }
   if (!username || !apiKey) {
-    return json(200, { configured: false, queued: rows?.length ?? 0, message: 'SMS provider not set up yet. Messages stay queued.' })
+    return json(200, { configured: false, whatsapp_sent: waSent, queued: smsRows.length, message: 'SMS provider not set up yet. Messages stay queued.' })
   }
 
   const base = username === 'sandbox'
@@ -51,7 +82,7 @@ serve(async (req) => {
   let sent = 0
   let failed = 0
 
-  for (const row of rows ?? []) {
+  for (const row of smsRows) {
     const form = new URLSearchParams({ username, to: `+${row.phone}`, message: row.message })
     if (sender) form.set('from', sender)
     try {
@@ -72,5 +103,5 @@ serve(async (req) => {
       failed++
     }
   }
-  return json(200, { configured: true, sent, failed, remaining: Math.max(0, (rows?.length ?? 0) - sent - failed) })
+  return json(200, { configured: true, sent: sent + waSent, whatsapp_sent: waSent, failed, remaining: Math.max(0, smsRows.length - sent - failed) })
 })

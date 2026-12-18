@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { palette } from '../../../constants/theme';
-import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image } from 'react-native';
+import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTabBarStyle, renderTabLabel } from '../../../components/layout/tabBar';
 import AdaptiveTabBar, { useNavLayout } from '../../../components/layout/AdaptiveTabBar';
@@ -22,6 +22,8 @@ import { ParentLibrary } from '../../../components/school/Library';
 import { ParentConduct } from '../../../components/school/Conduct';
 import { ParentHealth } from '../../../components/school/Health';
 import MyChildren from '../../../components/school/Family';
+import { ParentReportCards } from '../../../components/school/Cbe';
+import { ParentMeetings } from '../../../components/school/Meetings';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -103,6 +105,18 @@ const TabNavigator = ({ navigation }) => {
     }
   };
 
+  // Family screens, listed in the wide-screen sidebar and in the phone menu.
+  const parentLinks = [
+    { key: 'children', label: 'My children', icon: 'account-switch-outline', screen: 'MyChildren' },
+    { key: 'reportcards', label: 'Report cards', icon: 'file-document-outline', screen: 'ParentReportCards' },
+    { key: 'meetings', label: 'Meetings', icon: 'calendar-account-outline', screen: 'ParentMeetings' },
+    { key: 'forms', label: 'Forms & RSVPs', icon: 'file-sign', screen: 'ParentForms' },
+    { key: 'library', label: 'Library books', icon: 'bookshelf', screen: 'ParentLibrary' },
+    { key: 'conduct', label: 'Conduct', icon: 'star-check-outline', screen: 'ParentConduct' },
+    { key: 'health', label: 'Health record', icon: 'heart-pulse', screen: 'ParentHealth' },
+    { key: 'triphistory', label: 'Bus trip history', icon: 'bus-clock', screen: 'TripHistory' },
+  ].map((l) => ({ ...l, onPress: () => navigation.navigate(l.screen) }));
+
   // Sidebar / rail on wide screens: the hamburger menu's items, always visible.
   const renderTabBar = (props) => (
     <AdaptiveTabBar
@@ -115,14 +129,9 @@ const TabNavigator = ({ navigation }) => {
         onPress: () => navigation.navigate('Profile'),
       }}
       menu={[
-        { key: 'children', label: 'My children', icon: 'account-switch-outline', onPress: () => navigation.navigate('MyChildren') },
         { key: 'calendar', label: 'Calendar', icon: 'calendar-month', onPress: () => navigation.navigate('CalendarViewer') },
         { key: 'trip', label: 'Trip Monitor', icon: 'map-marker-path', onPress: () => navigation.navigate('TripMonitor') },
-        { key: 'forms', label: 'Forms & RSVPs', icon: 'file-sign', onPress: () => navigation.navigate('ParentForms') },
-        { key: 'library', label: 'Library books', icon: 'bookshelf', onPress: () => navigation.navigate('ParentLibrary') },
-        { key: 'conduct', label: 'Conduct', icon: 'star-check-outline', onPress: () => navigation.navigate('ParentConduct') },
-        { key: 'health', label: 'Health record', icon: 'heart-pulse', onPress: () => navigation.navigate('ParentHealth') },
-        { key: 'triphistory', label: 'Bus trip history', icon: 'bus-clock', onPress: () => navigation.navigate('TripHistory') },
+        ...parentLinks,
         { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
         {
           key: 'signout', label: 'Sign Out', icon: 'logout', danger: true,
@@ -157,6 +166,7 @@ const TabNavigator = ({ navigation }) => {
     modalContent: {
       marginTop: insets.top + 12, // below the status bar / notch
       marginRight: 20,
+      maxHeight: '88%',
       backgroundColor: isDarkMode ? '#23262F' : '#fff',
       borderRadius: 15,
       padding: 0,
@@ -271,7 +281,7 @@ const TabNavigator = ({ navigation }) => {
                 <Text style={styles.userRole}>Student</Text>
               </View>
             </View>
-            <View style={styles.menuSection}>
+            <ScrollView style={{ alignSelf: 'stretch' }} contentContainerStyle={styles.menuSection}>
               <TouchableOpacity
                 style={styles.menuItem}
                 onPress={() => {
@@ -305,6 +315,12 @@ const TabNavigator = ({ navigation }) => {
                 <Icon name="map-marker-path" size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} style={styles.menuIcon} />
                 <Text style={styles.menuText}>Trip Monitor</Text>
               </TouchableOpacity>
+              {parentLinks.map((l) => (
+                <TouchableOpacity key={l.key} style={styles.menuItem} activeOpacity={0.7} onPress={() => { closeModal(); l.onPress(); }}>
+                  <Icon name={l.icon} size={20} color={isDarkMode ? "#0984e3" : "#037f8c"} style={styles.menuIcon} />
+                  <Text style={styles.menuText}>{l.label}</Text>
+                </TouchableOpacity>
+              ))}
               <View style={styles.divider} />
               <TouchableOpacity
                 style={styles.menuItem}
@@ -336,7 +352,7 @@ const TabNavigator = ({ navigation }) => {
                 <Icon name="logout" size={20} color="#ef4444" style={styles.menuIcon} />
                 <Text style={styles.menuText}>Sign Out</Text>
               </TouchableOpacity>
-            </View>
+            </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>
@@ -409,6 +425,8 @@ const Tabs = ({ navigation }) => {
           headerShown: false, // <-- Hide the stack header for TripMonitor
         }}
       />
+      <Stack.Screen name="ParentReportCards" component={ParentReportCards} options={{ title: 'Report cards', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="ParentMeetings" component={ParentMeetings} options={{ title: 'Meetings', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentForms" component={ParentForms} options={{ title: 'Forms & RSVPs', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentLibrary" component={ParentLibrary} options={{ title: 'Library books', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentConduct" component={ParentConduct} options={{ title: 'Conduct', headerBackTitle: 'Back' }} />

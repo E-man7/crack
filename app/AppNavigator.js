@@ -13,6 +13,7 @@ import RegisterSchool from './RegisterSchool';
 import PublicVerify from './PublicVerify';
 import PublicFormPage from './PublicFormPage';
 import { PublicApplyPage, ApplicationTrackPage } from './PublicAdmissionPage';
+import { PublicAlumniPage, PublicGivePage } from './PublicGivingPage';
 import { useUser } from './context/UserContext';
 import ForgotPassword from './ForgotPassword';
 import UpdatePassword from './UpdatePassword';
@@ -103,6 +104,8 @@ const AppNavigator = () => {
         <Stack.Screen name="PublicForm" component={PublicFormPage} />
         <Stack.Screen name="PublicApply" component={PublicApplyPage} />
         <Stack.Screen name="ApplicationTrack" component={ApplicationTrackPage} />
+        <Stack.Screen name="PublicGive" component={PublicGivePage} />
+        <Stack.Screen name="PublicAlumni" component={PublicAlumniPage} />
         <Stack.Screen name="TransportTabs" component={TransportScreen} />
       </Stack.Navigator>
     </NavigationContainer>

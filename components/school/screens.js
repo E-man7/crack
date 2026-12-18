@@ -12,6 +12,10 @@ import AiTools from './AiTools';
 import FormsHome, { FormDetail, FormEditor } from './Forms';
 import Campuses from './Campuses';
 import Group from './Group';
+import CbeHome from './Cbe';
+import MeetingsHome, { MeetingDetail } from './Meetings';
+import GivingHome from './Giving';
+import Billing, { PlatformConsole } from './Billing';
 import LibraryHome, { LibBorrower, LibCatalogue, LibClassSet } from './Library';
 import Stores from './Stores';
 import AdmissionsHome, { Applicant } from './Admissions';
@@ -44,6 +48,12 @@ const SCREENS = [
   ['SchForm', 'Form replies', FormDetail],
   ['SchCampuses', 'Campuses', Campuses],
   ['SchGroup', 'School group', Group],
+  ['SchCbe', 'CBE assessment', CbeHome],
+  ['SchMeetings', 'Parent–teacher meetings', MeetingsHome],
+  ['SchMeeting', 'Meeting', MeetingDetail],
+  ['SchGiving', 'Fundraising & alumni', GivingHome],
+  ['SchBilling', 'School360 plan', Billing],
+  ['SchPlatform', 'School360 console', PlatformConsole],
   ['SchLibrary', 'Library', LibraryHome],
   ['SchLibCatalogue', 'Library catalogue', LibCatalogue],
   ['SchLibClassSet', 'Class textbook sets', LibClassSet],

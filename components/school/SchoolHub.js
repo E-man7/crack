@@ -8,6 +8,7 @@ import { FinPage } from '../finance/ui';
 import { useLoad } from '../finance/lib';
 import { HubTile } from './ui';
 import { CampusBar } from './Campuses';
+import { SubscriptionBanner } from './Billing';
 import { rpc, todayKE, useStaffTools } from './lib';
 
 export default function SchoolHub({ navigation }) {
@@ -24,7 +25,15 @@ export default function SchoolHub({ navigation }) {
   return (
     <FinPage title="School" subtitle="Messages, attendance, exams, insights, AI tools, transport and boarding." refreshing={att.refreshing} onRefresh={() => { att.refresh(); board.refresh(); }}>
       <CampusBar navigation={navigation} />
+      <SubscriptionBanner sub={tools.subscription} onOpen={tools.is_director || tools.is_platform_admin ? () => go('SchBilling') : null} />
+      {tools.subscription?.state === 'locked' && !tools.is_platform_admin ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
+          <HubTile icon="card-account-details-star-outline" label="School360 plan" tone="danger" hint="See the invoice and pay by M-PESA" onPress={() => go('SchBilling')} />
+        </View>
+      ) : (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
+        {tools.is_platform_admin && <HubTile icon="shield-crown-outline" label="School360 console" tone="info"
+          hint="All schools, plans, trial, billing a term, payments" onPress={() => go('SchPlatform')} />}
         {!!tools.group && <HubTile icon="office-building-marker-outline" label={tools.group.name || 'School group'} tone="info" badge={tools.group.waiting || null}
           hint={tools.group.waiting ? `${tools.group.waiting} waiting for head office approval` : 'All branches: reports, approvals, setup, transfers, head-office staff'}
           onPress={() => go('SchGroup', tools.group.waiting ? { tab: 'approvals' } : undefined)} />}
@@ -39,6 +48,10 @@ export default function SchoolHub({ navigation }) {
           onPress={() => go('SchMessages', { tab: 'alerts' })} />
         {tools.can_enter_marks && <HubTile icon="clipboard-text-outline" label="Exams & results"
           hint={tools.can_manage_exams ? 'Set up exams, track marks entry, analyse, report forms, publish' : 'Enter marks, see analysis, write remarks'} onPress={() => go('SchExams')} />}
+        {tools.can_enter_marks && <HubTile icon="clipboard-check-multiple-outline" label="CBE assessment" tone="success"
+          hint="Rate learners strand by strand, competencies and values, report cards, KEMIS export" onPress={() => go('SchCbe')} />}
+        <HubTile icon="calendar-account-outline" label="Parent–teacher meetings" tone="info"
+          hint={tools.can_message ? 'Families book a time; teachers call the next family on the day' : 'Meetings you host and your queue on the day'} onPress={() => go('SchMeetings')} />
         <HubTile icon="timetable" label={tools.can_manage_timetable ? 'Timetable & cover' : 'Timetable & my cover'} tone="info"
           hint={tools.can_manage_timetable ? 'Generate, edit by hand, lock lessons, arrange substitutes' : 'School timetable and cover lessons you have been given'}
           onPress={() => go('ScheduleManagement')} />
@@ -77,7 +90,12 @@ export default function SchoolHub({ navigation }) {
           hint={b ? `${b.boarders} boarders · ${b.out_now} out · ${(b.in_sickbay || []).length} in sick bay` : 'Dorms, roll call, exeats, sick bay, pocket money'}
           onPress={() => go('SchBoarding')} />}
         {!tools.is_boarding_school && tools.can_manage_boarding && <InfoBanner message="Set up dormitories under Boarding to start using roll call and exeats." />}
+        {tools.can_giving && <HubTile icon="hand-heart-outline" label="Fundraising & alumni" tone="success"
+          hint="Appeals people give to by M-PESA, a share link, gifts at the office, the alumni register" onPress={() => go('SchGiving')} />}
+        {tools.is_director && tools.subscription && tools.subscription.state !== 'free' && <HubTile icon="card-account-details-star-outline" label="School360 plan"
+          hint="Your plan, invoices, pay by M-PESA" onPress={() => go('SchBilling')} />}
       </View>
+      )}
     </FinPage>
   );
 }

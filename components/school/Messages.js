@@ -39,6 +39,7 @@ export default function Messages({ tab: initialTab }) {
     { value: 'sent', label: 'Sent', icon: 'history' },
     ...(leader ? [{ value: 'templates', label: 'Templates', icon: 'text-box-multiple-outline' }] : []),
     { value: 'alerts', label: 'Attendance alerts', icon: 'bell-alert-outline' },
+    ...(leader ? [{ value: 'channels', label: 'WhatsApp & USSD', icon: 'whatsapp' }] : []),
   ];
   return (
     <FinPage title="Messages" subtitle={leader ? 'Reach parents and staff by app notification and SMS.' : `Message the parents of ${tools.class_teacher_of || 'your class'}.`}>
@@ -48,6 +49,7 @@ export default function Messages({ tab: initialTab }) {
       {tab === 'sent' && <Sent leader={leader} />}
       {tab === 'templates' && <Templates onUse={(t) => { setDraft({ ...t, at: Date.now() }); setTab('compose'); }} />}
       {tab === 'alerts' && <Alerts leader={leader} />}
+      {tab === 'channels' && <ParentChannels tools={tools} />}
     </FinPage>
   );
 }
@@ -383,7 +385,7 @@ function TemplateSheet({ value, onClose, onSave, onDelete }) {
 
 // ── Attendance alerts ─────────────────────────────────────────────────────────────────────
 const DEFAULTS = { attendance_alerts: true, alert_statuses: ['absent'], alert_channel: 'app', alert_correction: true,
-  chronic_threshold: 3, chronic_days: 14, results_channel: 'app', boarding_alert_parent: false, sms_signature: '',
+  chronic_threshold: 3, chronic_days: 14, results_channel: 'app', boarding_alert_parent: false, homework_sms: false, sms_signature: '',
   arrival_notice: false, arrival_channel: 'app', transport_notice: true, transport_channel: 'app', director_digest: true, digest_channel: 'both' };
 function Alerts({ leader }) {
   const c = useColors();
@@ -401,7 +403,8 @@ function Alerts({ leader }) {
     setBusy(true); setErr(''); setMsg('');
     try {
       const sid = await rpc('current_school_id');
-      const row = { ...s, school_id: sid, sms_signature: s.sms_signature.trim() || null, updated_at: new Date().toISOString(),
+      const { parent_channel, ...rest } = s;   // changed in WhatsApp & USSD (Director / Principal / School Admin only)
+      const row = { ...rest, school_id: sid, sms_signature: s.sms_signature.trim() || null, updated_at: new Date().toISOString(),
         chronic_threshold: Math.max(0, Math.min(30, Number(s.chronic_threshold) || 0)), chronic_days: Math.max(3, Math.min(90, Number(s.chronic_days) || 14)) };
       const { error } = await supabase.from('comm_settings').upsert(row);
       if (error) throw error;
@@ -468,6 +471,7 @@ function Alerts({ leader }) {
             onChange={(v) => setS({ ...s, director_digest: v })} disabled={!leader} c={c} />
           {s.director_digest && <LabeledChips label="Send the brief by" value={s.digest_channel} onChange={(v) => leader && setS({ ...s, digest_channel: v })} options={CHANNELS} />}
           <Row label="SMS parents when a boarder misses roll call" value={s.boarding_alert_parent} onChange={(v) => setS({ ...s, boarding_alert_parent: v })} disabled={!leader} c={c} />
+          <Row label="SMS parents when homework is set (the app always tells them)" value={s.homework_sms} onChange={(v) => setS({ ...s, homework_sms: v })} disabled={!leader} c={c} />
           <Field label="Sign-off added to alerts (optional)" value={s.sms_signature} onChangeText={(v) => setS({ ...s, sms_signature: v })} editable={leader}
             placeholder="e.g. - Hillcrest Sec. 0712 345 678" maxLength={60} />
           <ErrorBanner message={err} />
@@ -478,6 +482,55 @@ function Alerts({ leader }) {
     </View>
   );
 }
+// ── WhatsApp & USSD for parents ───────────────────────────────────────────────────────────
+const PARENT_CHANNELS = [
+  { value: 'sms', label: 'SMS' },
+  { value: 'whatsapp_sms', label: 'WhatsApp, SMS if it fails' },
+  { value: 'whatsapp', label: 'WhatsApp only' },
+];
+function ParentChannels({ tools }) {
+  const c = useColors();
+  const a = useLoad(() => rpc('parent_channel_activity'), []);
+  const [err, setErr] = useState('');
+  const d = a.data || {};
+  const change = async (v) => {
+    setErr('');
+    try { await rpc('set_parent_channel', { p_channel: v }); a.reload(); } catch (e) { setErr(e.message); }
+  };
+  const mayChange = tools.is_director || tools.can_charge_fees || tools.can_message;
+  return (
+    <View style={{ marginTop: space.md }}>
+      <ErrorBanner message={a.error || err} onRetry={a.reload} />
+      <Card>
+        <Text style={[type.bodyStrong, { color: c.text }]}>How parents get school messages</Text>
+        <Muted style={{ marginTop: 4 }}>Fee reminders, receipts, absence alerts, results and notices that would go by SMS. WhatsApp messages are cheaper than SMS and parents can reply to the bot.</Muted>
+        <LabeledChips label="Send by" value={d.channel || 'sms'} onChange={(v) => mayChange && change(v)} options={PARENT_CHANNELS} />
+        {d.channel === 'whatsapp' && <InfoBanner tone="warning" message="Parents without WhatsApp (or who replied STOP) still get an SMS." />}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
+          <StatTile label="WhatsApp sent (7 days)" value={String(d.whatsapp_sent_7d ?? '—')} icon="whatsapp" tone="success" />
+          <StatTile label="SMS sent (7 days)" value={String(d.sms_sent_7d ?? '—')} icon="message-text-outline" />
+          <StatTile label="Parent questions (7 days)" value={String(d.chats_7d ?? '—')} icon="robot-outline" tone="info" />
+        </View>
+      </Card>
+      <Card style={{ marginTop: space.sm }}>
+        <Text style={[type.bodyStrong, { color: c.text }]}>What parents can do without the app</Text>
+        <Muted style={{ marginTop: 4 }}>On WhatsApp, a parent sends one word to the School360 number, from the phone number on their child's record:</Muted>
+        {[['BALANCE', 'fees owed for each child'], ['PAY 5000', 'an M-PESA prompt to pay fees'], ['RESULTS', 'latest exam mean and report card'],
+          ['ATTENDANCE', 'last 7 days'], ['HOMEWORK', 'work due'], ['MEETING', 'booked parent–teacher meeting'], ['STOP / START', 'switch messages back to SMS or to WhatsApp']]
+          .map(([k, v]) => <Text key={k} style={[type.body, { color: c.text, marginTop: 2 }]}><Text style={type.bodyStrong}>{k}</Text> · {v}</Text>)}
+        <Muted style={{ marginTop: space.sm }}>Parents on any phone can dial the School360 USSD code for balance, paying fees, results, attendance and homework. Swahili words work too (SALIO, LIPA, MATOKEO).</Muted>
+      </Card>
+      <SectionTitle>Recent questions and replies</SectionTitle>
+      <DataTable rows={(d.recent || []).map((r, i) => ({ ...r, id: i }))} empty={{ title: 'Nothing yet', message: 'Questions parents send by WhatsApp or USSD appear here.' }} columns={[
+        { key: 'at', label: 'When', render: (r) => fmtWhen(r.at) },
+        { key: 'phone', label: 'Phone' },
+        { key: 'channel', label: 'Via', render: (r) => `${r.channel}${r.direction === 'out' ? ' · reply' : ''}` },
+        { key: 'body', label: 'Message', flex: 3, render: (r) => String(r.body || '').slice(0, 200) },
+      ]} />
+    </View>
+  );
+}
+
 function Row({ label, value, onChange, disabled, c }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: space.md }}>

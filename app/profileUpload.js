@@ -32,7 +32,7 @@ const LOOKUP = (() => {
   for (let i = 0; i < B64.length; i++) t[B64.charCodeAt(i)] = i;
   return t;
 })();
-const base64ToArrayBuffer = (b64) => {
+export const base64ToArrayBuffer = (b64) => {
   const clean = b64.replace(/[^A-Za-z0-9+/]/g, '');
   const len = Math.floor((clean.length * 3) / 4);
   const bytes = new Uint8Array(len);
