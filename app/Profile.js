@@ -28,6 +28,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from './ThemeContext';
 import supabase from './supabase';
+import { signOutOfApp } from './utils/signOut';
 import profileUpload from './profileUpload';
 import Screen from '../components/layout/Screen';
 import AppSettings from '../components/settings/AppSettings';
@@ -481,7 +482,7 @@ const Profile = ({ navigation }) => {
     const ok = await confirmAsync('Sign out', 'Are you sure you want to sign out?', 'Sign out', true);
     if (!ok) return;
     await unregisterPushNotifications();
-    await supabase.auth.signOut();
+    await signOutOfApp();
     if (Platform.OS === 'web') window.location.reload();
     else navigation.replace('SignIn');
   };

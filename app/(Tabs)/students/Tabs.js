@@ -24,6 +24,7 @@ import { ParentHealth } from '../../../components/school/Health';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import { useCachedQuery } from '../../utils/useCachedQuery';
 import CalendarViewer from '../teachers/CalendarViewer';
 
@@ -93,7 +94,7 @@ const TabNavigator = ({ navigation }) => {
 
   const signOut = async () => {
     await unregisterPushNotifications();
-    await supabase.auth.signOut();
+    await signOutOfApp();
     if (Platform.OS === 'web') {
       window.location.reload();
     } else {

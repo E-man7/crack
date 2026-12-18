@@ -203,11 +203,16 @@ export default function AttendanceModal({
 
       const updates = changedStudents.map(st => {
         const row = buildRow(st, user);
+        const prev = existing[st.adm_no];
         return {
           adm_no: st.adm_no,
           date: row.date,
           session,
           patch: { status: row.status, reason: row.reason, attendance: row.attendance, teacher_tsc_number: row.teacher_tsc_number, modified_at: row.modified_at },
+          // The server record this correction was made against. If it is queued
+          // offline and that record changes meanwhile, the upload keeps the newer one.
+          // (Corrections of rows still waiting on this phone have none: they follow in order.)
+          ...(prev && !prev.pending ? { expect: prev.modified_at ?? null } : {}),
         };
       });
       const { queued } = await saveAttendance({

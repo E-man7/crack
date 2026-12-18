@@ -33,6 +33,7 @@ import AdminReports from '../eventsmngr/AdminReports';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import { useTheme } from '../../ThemeContext';
 import Timetable from './Timetable';
 import { cancelLessonReminders } from '../../../utils/lessonReminders';
@@ -206,7 +207,7 @@ const MainTabs = ({ navigation }) => {
           style: 'destructive',
           onPress: async () => {
             await cancelLessonReminders().catch(() => {});
-            await supabase.auth.signOut();
+            await signOutOfApp();
             if (Platform.OS === 'web') {
               window.location.href = '/'; // Redirect to root instead of reload
             } else {

@@ -68,7 +68,7 @@ export const persistOptions = {
 export async function clearQueryCache() {
   queryClient.cancelQueries();
   queryClient.clear();
-  clearOfflineFetchCache();
+  await clearOfflineFetchCache();
   try {
     await persister.removeClient();
   } catch {

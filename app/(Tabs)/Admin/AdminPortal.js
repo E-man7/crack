@@ -17,6 +17,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import { useTheme } from '../../ThemeContext';
 import { useColors, space } from '../../../constants/theme';
 import { type, TOUCH } from '../../../constants/typography';
@@ -64,7 +65,7 @@ const ICONS = {
 
 const signOut = async () => {
   if (!(await confirmAsync('Sign out?', 'You will need your Admin ID and password to sign in again.', 'Sign out', true))) return;
-  await supabase.auth.signOut();
+  await signOutOfApp();
   if (Platform.OS === 'web') window.location.href = '/';
 };
 

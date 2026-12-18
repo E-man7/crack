@@ -18,6 +18,8 @@ const readStoredSession = async () => {
 
 // Last loaded profile, used when the app starts without a connection.
 const PROFILE_KEY = 'school360-profile';
+// Account that last used the app on this phone.
+const LAST_UID_KEY = 'school360-last-uid';
 
 const saveProfile = (profile) =>
   AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)).catch(() => {});
@@ -50,6 +52,12 @@ export const UserProvider = ({ children }) => {
       let profile = null;
       if (nextSession?.user) {
         const uid = nextSession.user.id;
+        // A different account on this phone than last time (e.g. the previous
+        // person never signed out): wipe everything saved for the old one first.
+        const lastUid = await AsyncStorage.getItem(LAST_UID_KEY).catch(() => null);
+        if (lastUid && lastUid !== uid) await clearQueryCache();
+        if (lastUid !== uid) AsyncStorage.setItem(LAST_UID_KEY, uid).catch(() => {});
+        if (request !== latest) return;
         const { data, error } = await supabase
           .from('users')
           .select('*')

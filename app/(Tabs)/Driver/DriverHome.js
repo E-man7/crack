@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import Screen from '../../../components/layout/Screen';
 import { useTheme } from '../../ThemeContext';
 import { confirmAsync, notify } from '../../../utils/classroom';
@@ -165,7 +166,7 @@ export default function DriverHome() {
     const ok = await confirmAsync(t('common.signOutConfirm'), t('driver.signOutBody'), t('common.signOut'), true);
     if (!ok) return;
     await stopDriverTracking();
-    await supabase.auth.signOut();
+    await signOutOfApp();
     if (Platform.OS === 'web') window.location.href = '/';
   };
 

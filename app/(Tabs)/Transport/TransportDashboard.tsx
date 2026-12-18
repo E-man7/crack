@@ -4,6 +4,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import tw from 'twrnc';
 import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import { localDateISO } from '../../../utils/transportTime';
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { IN_PROGRESS_TRIP_STATUSES, summarizeFleet } from '../../../utils/fleetStats';
@@ -271,7 +272,7 @@ export default function TransportDashboard() {
   const isOfficeAdmin = appUser?.role === 'admin';
   const signOut = async () => {
     if (!(await confirmAsync('Sign out?', 'You will need your Admin ID and password to sign in again.', 'Sign out', true))) return;
-    await supabase.auth.signOut();
+    await signOutOfApp();
     if (Platform.OS === 'web') window.location.href = '/';
   };
 

@@ -29,7 +29,8 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION"
       ],
-      "package": "com.yourcompany.LTrack"
+      "package": "com.yourcompany.LTrack",
+      "allowBackup": false
     },
     "ios": {
       "supportsTablet": true,

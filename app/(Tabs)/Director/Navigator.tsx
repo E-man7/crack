@@ -8,7 +8,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import { useTheme } from '../../ThemeContext';
-import supabase from '../../supabase';
+import { signOutOfApp } from '../../utils/signOut';
 import DashboardOverview from "./DirectorDashboard";
 import AcademicPerformanceAnalytics from "./AcademicPerformanceAnalytics";
 import StaffManagement from "./StaffManagement";
@@ -49,7 +49,7 @@ const DirectorTabs: React.FC = () => {
           text: 'Sign Out', 
           style: 'destructive',
           onPress: async () => {
-            await supabase.auth.signOut();
+            await signOutOfApp();
             if (Platform.OS === 'web') {
               window.location.href = '/';
             }

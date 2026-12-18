@@ -8,7 +8,12 @@
 //   the marking it corrects.
 // - If a student was marked for the same date/session from another device in
 //   the meantime, that record is kept and the queued one is skipped (the
-//   (adm_no, date, session) unique index rejects the duplicate).
+//   (adm_no, date, session) unique index rejects the duplicate). A queued
+//   correction is also skipped when the server's record changed after the
+//   teacher last saw it, or when the marking it corrects was skipped.
+// - Each account has its own queue. Uploads stop if a different account signs
+//   in, so one teacher's registers are never sent with another's login.
+// - A save that gets no answer in SEND_TIMEOUT_MS is treated as offline and queued.
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
@@ -19,13 +24,16 @@ import { fileStorage } from '../app/utils/fileStorage';
 const storage = Platform.OS === 'web' ? AsyncStorage : fileStorage;
 const keyFor = (uid) => `attendance-outbox:${uid}`;
 
+const SEND_TIMEOUT_MS = 15000;
+
 let cachedUid = null;
-let queue = [];          // entries for cachedUid
-let loadedFor = null;
+const queues = new Map(); // uid -> entries (loaded from storage on first use)
 let flushing = null;
 const listeners = new Set();
 
-const emit = () => listeners.forEach((l) => l(queue.length));
+const queueOf = (uid) => (uid && queues.get(uid)) || [];
+const emit = () => { const n = queueOf(cachedUid).length; listeners.forEach((l) => l(n)); };
+const rowKey = (adm, date, session) => `${adm}|${date}|${session}`;
 
 // Absence alerts are queued in the database when attendance is saved; nudge
 // the SMS sender so parents get them now rather than at the next daily run.
@@ -39,35 +47,41 @@ export function isNetworkError(error) {
   return /network|failed to fetch|fetch failed|timed? ?out|abort/i.test(`${error.message || ''} ${error.details || ''}`);
 }
 
+// The account signed in on this phone right now (read locally, works offline).
+async function sessionUid() {
+  const { data } = await supabase.auth.getSession();
+  return data?.session?.user?.id ?? null;
+}
+
 async function currentUid() {
   if (cachedUid) return cachedUid;
-  const { data } = await supabase.auth.getUser(); // works offline (see app/supabase.js)
-  cachedUid = data?.user?.id ?? null;
+  cachedUid = await sessionUid();
   return cachedUid;
 }
 
 async function loadQueue() {
   const uid = await currentUid();
-  if (!uid) { queue = []; loadedFor = null; emit(); return null; }
-  if (loadedFor !== uid) {
+  if (!uid) { emit(); return null; }
+  if (!queues.has(uid)) {
+    let saved = [];
     try {
-      queue = JSON.parse((await storage.getItem(keyFor(uid))) ?? '[]');
+      saved = JSON.parse((await storage.getItem(keyFor(uid))) ?? '[]');
     } catch {
-      queue = [];
+      saved = [];
     }
-    loadedFor = uid;
+    if (!queues.has(uid)) queues.set(uid, Array.isArray(saved) ? saved : []);
     emit();
   }
   return uid;
 }
 
 async function persist(uid) {
-  await storage.setItem(keyFor(uid), JSON.stringify(queue));
+  await storage.setItem(keyFor(uid), JSON.stringify(queueOf(uid)));
   emit();
 }
 
 /** Number of saves waiting to upload, and a listener for changes. */
-export const getPendingCount = () => queue.length;
+export const getPendingCount = () => queueOf(cachedUid).length;
 export function subscribePending(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -78,7 +92,7 @@ export function subscribePending(listener) {
  * on `date` (and `session`, if given). Returns adm_no+session -> row.
  */
 export async function pendingRows(admNos, date, session = null) {
-  await loadQueue();
+  const queue = queueOf(await loadQueue());
   const want = new Set(admNos);
   const out = {};
   const k = (adm, sess) => `${adm}|${sess}`;
@@ -98,17 +112,37 @@ export async function pendingRows(admNos, date, session = null) {
   return Object.values(out);
 }
 
-// Send inserts then updates. Returns { done, conflicts } or throws.
+// Runs one request with a time limit; no answer counts as a network error.
+async function timed(build) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), SEND_TIMEOUT_MS);
+  try {
+    const res = await build().abortSignal(ctl.signal);
+    if (res.error && ctl.signal.aborted) {
+      return { ...res, error: { message: 'Request timed out (abort)', details: '' } };
+    }
+    return res;
+  } catch (error) {
+    if (ctl.signal.aborted) return { error: { message: 'Request timed out (abort)', details: '' } };
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Send inserts then updates. Returns { conflicts } or throws.
 // `step.inserts` is emptied as soon as they're in, so a retry doesn't resend them.
-async function send(step, { skipConflicts }) {
+// queued = uploading saved-offline work: keep other devices' records instead of
+// overwriting them. `blocked` collects students whose record was kept.
+async function send(step, { queued, blocked = new Set() }) {
   let conflicts = 0;
   if (step.inserts.length) {
-    const { error } = await supabase.from('attendance').insert(step.inserts);
-    if (error?.code === '23505' && skipConflicts) {
+    const { error } = await timed(() => supabase.from('attendance').insert(step.inserts));
+    if (error?.code === '23505' && queued) {
       // Some were marked elsewhere meanwhile: insert one by one, keep theirs.
       for (const row of step.inserts) {
-        const { error: e } = await supabase.from('attendance').insert(row);
-        if (e?.code === '23505') conflicts++;
+        const { error: e } = await timed(() => supabase.from('attendance').insert(row));
+        if (e?.code === '23505') { conflicts++; blocked.add(rowKey(row.adm_no, row.date, row.session)); }
         else if (e) throw e;
       }
     } else if (error) {
@@ -118,13 +152,23 @@ async function send(step, { skipConflicts }) {
   }
   while (step.updates.length) {
     const u = step.updates[0];
-    const { error } = await supabase
-      .from('attendance')
-      .update(u.patch)
-      .eq('adm_no', u.adm_no)
-      .eq('date', u.date)
-      .eq('session', u.session);
+    const k = rowKey(u.adm_no, u.date, u.session);
+    if (queued && blocked.has(k)) {
+      // The marking this corrects was skipped; the other device's record stays.
+      conflicts++;
+      step.updates.shift();
+      continue;
+    }
+    const check = queued && u.expect !== undefined;
+    const { data, error } = await timed(() => {
+      let q = supabase.from('attendance').update(u.patch)
+        .eq('adm_no', u.adm_no).eq('date', u.date).eq('session', u.session);
+      // Only if the record is still the one the teacher corrected.
+      if (check) q = u.expect == null ? q.is('modified_at', null) : q.eq('modified_at', u.expect);
+      return check ? q.select('adm_no') : q;
+    });
     if (error) throw error;
+    if (check && !(data || []).length) { conflicts++; blocked.add(k); }
     step.updates.shift();
   }
   return { conflicts };
@@ -138,12 +182,13 @@ async function send(step, { skipConflicts }) {
 export async function saveAttendance({ inserts, updates, label }) {
   const uid = await loadQueue();
   if (!uid) throw new Error('You are signed out. Please sign in again.');
+  const queue = queueOf(uid);
   const step = { inserts: [...inserts], updates: [...updates] };
 
   // Earlier saves still waiting: queue behind them to keep the order.
   if (!queue.length && onlineManager.isOnline()) {
     try {
-      await send(step, { skipConflicts: false });
+      await send(step, { queued: false });
       nudgeSms();
       return { queued: false };
     } catch (error) {
@@ -161,17 +206,22 @@ export async function saveAttendance({ inserts, updates, label }) {
 /** Upload everything queued for the signed-in teacher. Safe to call any time. */
 export function flushAttendanceOutbox() {
   flushing ??= (async () => {
+    let uid = null;
     try {
-      const uid = await loadQueue();
+      uid = await loadQueue();
+      const queue = queueOf(uid);
       if (!uid || !queue.length || !onlineManager.isOnline()) return;
 
       let uploaded = 0;
       let conflicts = 0;
       const failed = [];
+      const blocked = new Set();
       while (queue.length) {
+        // Someone else signed in meanwhile: stop; this queue waits for its owner.
+        if ((await sessionUid()) !== uid) break;
         const entry = queue[0];
         try {
-          const res = await send(entry, { skipConflicts: true });
+          const res = await send(entry, { queued: true, blocked });
           conflicts += res.conflicts;
           uploaded++;
           queue.shift();
@@ -194,7 +244,7 @@ export function flushAttendanceOutbox() {
           type: 'success',
           text1: 'Attendance uploaded',
           text2: conflicts
-            ? `${uploaded} saved register(s) uploaded. ${conflicts} student(s) were already marked from another device; that record was kept.`
+            ? `${uploaded} saved register(s) uploaded. ${conflicts} student(s) were marked or changed from another device meanwhile; that record was kept.`
             : `${uploaded} register(s) saved offline are now uploaded.`,
         });
       }
@@ -211,6 +261,11 @@ export function flushAttendanceOutbox() {
     } finally {
       flushing = null;
     }
+    // A different account signed in while this ran: upload theirs now.
+    if (uid && (await sessionUid().catch(() => uid)) !== uid) {
+      cachedUid = null;
+      setTimeout(() => flushAttendanceOutbox(), 0);
+    }
   })();
   return flushing;
 }
@@ -222,9 +277,8 @@ export function startAttendanceSync() {
   started = true;
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+      // Queues stay in memory per account; only "who is signed in" changes.
       cachedUid = null;
-      loadedFor = null;
-      queue = [];
       emit();
     }
     if (event !== 'SIGNED_OUT') setTimeout(() => flushAttendanceOutbox(), 0);
