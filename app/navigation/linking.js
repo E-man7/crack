@@ -42,6 +42,7 @@ export const linking = {
     screens: {
       SignIn: 'sign-in',
       SignUp: 'sign-up',
+      PendingAccount: 'waiting',
       ForgotPassword: 'forgot-password',
       ResetPassword: 'reset-password',
       DriverHome: 'driver',
@@ -153,7 +154,7 @@ export const linking = {
 const TITLES = {
   // Shown briefly while a role section loads (before its tabs mount).
   TeacherTabs: 'Teacher', TransportTabs: 'Transport',
-  SignIn: 'Sign in', SignUp: 'Sign up', ForgotPassword: 'Forgot password', ResetPassword: 'Reset password',
+  SignIn: 'Sign in', SignUp: 'Sign up', PendingAccount: 'Waiting for the school', ForgotPassword: 'Forgot password', ResetPassword: 'Reset password',
   Fee: 'Fees', Others: 'More', TripMonitor: 'Trip monitor', TripHistory: 'Bus trip history', CalendarViewer: 'Calendar',
   ChatScreen: 'Assistant', MyTerm: 'My term', AdminPanel: 'Admin', eventsmngr: 'Events', academicpanel: 'Academic',
   CalendarManagement: 'Calendar management', TermEventsManagement: 'Term events', ScheduleManagement: 'Schedule',

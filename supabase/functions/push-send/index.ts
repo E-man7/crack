@@ -9,6 +9,7 @@ import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { json, serviceClient } from '../_shared/daraja.ts'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
+const EXPO_RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts'
 const BATCH = 100 // Expo's limit per request
 const MAX_RUN_MS = 50_000
 
@@ -52,36 +53,52 @@ async function drain(admin: any): Promise<number> {
     if (!rows.length) break
 
     const queue = rows.flatMap((r) => r.messages.map((m) => ({ id: r.id, m })))
-    const delivered = new Set<number>()
     const stale = new Set<string>()
-    const errors = new Map<number, string>()
+    // Per notice: how many phones took it, which to try again, and Expo's tickets.
+    const result = new Map(rows.map((r) => [r.id, { id: r.id, delivered: 0, retry: [] as string[], error: null as string | null, tickets: [] as string[][] }]))
     for (let i = 0; i < queue.length; i += BATCH) {
       const part = queue.slice(i, i + BATCH)
-      try {
-        const tickets = await postBatch(part.map((p) => p.m))
-        part.forEach((p, idx) => {
-          const t = tickets[idx]
-          if (t?.status === 'ok') { delivered.add(p.id); sent++ }
-          else if (t?.details?.error === 'DeviceNotRegistered') { stale.add(p.m.to); delivered.add(p.id) }
-          else errors.set(p.id, String(t?.details?.error ?? t?.message ?? 'No ticket'))
-        })
-      } catch (e) {
-        part.forEach((p) => errors.set(p.id, (e as Error).message))
-      }
+      let tickets: any[] = []
+      let failed = ''
+      try { tickets = await postBatch(part.map((p) => p.m)) } catch (e) { failed = (e as Error).message }
+      part.forEach((p, idx) => {
+        const r = result.get(p.id)!
+        const t = tickets[idx]
+        if (t?.status === 'ok') { r.delivered++; sent++; if (t.id) r.tickets.push([t.id, p.m.to]) }
+        else if (t?.details?.error === 'DeviceNotRegistered') stale.add(p.m.to)
+        else { r.retry.push(p.m.to); r.error = failed || String(t?.details?.error ?? t?.message ?? 'No ticket') }
+      })
     }
 
-    // A notice that reached at least one phone is not sent again, so nobody gets it twice.
-    const ok = rows.map((r) => r.id).filter((id) => delivered.has(id) || !errors.has(id))
-    const done = async (ids: number[], err: string | null) => {
-      const { error: e } = await admin.rpc('push_done', { p_ids: ids, p_error: err, p_stale: err ? null : [...stale] })
-      if (e) console.error('push_done:', e.message)
-    }
-    await done(ok, null)
-    const failed = rows.map((r) => r.id).filter((id) => !ok.includes(id))
-    for (const id of failed) await done([id], errors.get(id) ?? 'Failed')
-    if (failed.length) console.warn('Push failed for', failed.length, 'notices:', errors.get(failed[0]))
+    // Only the phones that failed are tried again, so nobody gets a notice twice.
+    const out = [...result.values()]
+    const { error: e } = await admin.rpc('push_done', { p_rows: out, p_stale: [...stale] })
+    if (e) throw new Error(`push_done: ${e.message}`)
+    const bad = out.filter((r) => r.retry.length)
+    if (bad.length) console.warn('Push failed for some phones on', bad.length, 'notices:', bad[0].error)
   }
   return sent
+}
+
+// Expo accepts a message before Google or Apple does. About 15 minutes later it can say what
+// really happened, and which phones no longer have the app.
+async function checkReceipts(admin: any) {
+  const { data, error } = await admin.rpc('push_receipts_due')
+  if (error) throw new Error(`push_receipts_due: ${error.message}`)
+  const ids = (data ?? []) as string[]
+  if (!ids.length) return
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' }
+  const token = Deno.env.get('EXPO_ACCESS_TOKEN')
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(EXPO_RECEIPTS_URL, { method: 'POST', headers, body: JSON.stringify({ ids }) })
+  if (!res.ok) throw new Error(`Expo receipts ${res.status}`)
+  const receipts = ((await res.json())?.data ?? {}) as Record<string, any>
+  // A ticket with no receipt yet is left for the next check.
+  const errors = Object.entries(receipts).filter(([, r]) => r?.status === 'error').map(([ticket, r]) => ({
+    ticket, error: String(r?.details?.error ?? r?.message ?? 'Failed'), gone: r?.details?.error === 'DeviceNotRegistered',
+  }))
+  const { error: e } = await admin.rpc('push_receipts_done', { p_checked: Object.keys(receipts), p_errors: errors })
+  if (e) throw new Error(`push_receipts_done: ${e.message}`)
 }
 
 serve(async (req) => {
@@ -95,6 +112,7 @@ serve(async (req) => {
 
   // Answer the database straight away and keep sending.
   const work = drain(admin).catch((e) => console.error('push-send:', e.message))
+    .then((n) => checkReceipts(admin).catch((e) => console.error('push-send receipts:', e.message)).then(() => n))
   const runtime = (globalThis as any).EdgeRuntime
   if (runtime?.waitUntil) { runtime.waitUntil(work); return json(202, { ok: true }) }
   return json(200, { ok: true, sent: await work })

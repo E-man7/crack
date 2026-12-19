@@ -507,9 +507,10 @@ function PushStatus() {
       <Muted style={{ marginTop: 4 }}>Free. Every notice also rings on the phones of families and staff who have the app.</Muted>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
         <StatTile label="Family phones reached" value={String(d.parent_phones ?? '—')} icon="cellphone" />
-        <StatTile label="Sent to phones (7 days)" value={String(d.sent_7d ?? '—')} icon="bell-ring-outline" tone="success" />
+        <StatTile label="Reached phones (7 days)" value={String(d.sent_7d ?? '—')} icon="bell-ring-outline" tone="success" />
         <StatTile label="Failed (7 days)" value={String(d.failed_7d ?? '—')} icon="bell-off-outline" tone={d.failed_7d ? 'danger' : 'primary'} />
       </View>
+      {!!d.last_error && d.failed_7d > 0 && <Muted style={{ fontSize: 12 }}>Last problem: {d.last_error}</Muted>}
       {d.waiting > 0 && <InfoBanner tone="warning" message={`${d.waiting} notice${d.waiting === 1 ? ' is' : 's are'} waiting to be sent for more than 2 minutes. The sending service may not be running.`} />}
       <Button small tone="secondary" icon="bell-check-outline" label="Send a test to my phone" loading={busy} onPress={test} style={{ alignSelf: 'flex-start', marginTop: 6 }} />
       {!!msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}

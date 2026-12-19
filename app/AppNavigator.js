@@ -4,6 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { ActivityIndicator, View } from 'react-native';
 import SignIn from './SignIn';
 import SignUp from './SignUp';
+import PendingAccount from './PendingAccount';
 import TeacherTabs from './(Tabs)/teachers/TeacherTabs';
 import StudentTabs from './(Tabs)/students/Tabs';
 import TransportTabs from './(Tabs)/Transport/TransportTabs';
@@ -48,16 +49,19 @@ const homeFor = (user) => {
 //   signed out          → Sign in
 //   wrong role          → that account's own home
 //   profile still loading (just signed in) → wait
+//   not let in by the school yet → the waiting page
 function guarded(Component, roles) {
   function Guarded(props) {
-    const { session, user } = useUser();
-    const pending = !!session && user?.id !== session.user.id;
+    const { session, user, waiting } = useUser();
+    const pending = !!session && !waiting && user?.id !== session.user.id;
     const allowed = !!session && !pending && roles.includes(user?.role);
 
     useEffect(() => {
       if (allowed || pending) return undefined;
       let cancelled = false;
-      if (session) {
+      if (waiting) {
+        props.navigation.replace('PendingAccount');
+      } else if (session) {
         props.navigation.replace(homeFor(user));
       } else {
         // Sign-in navigates here before the auth listener has caught up;
@@ -67,7 +71,7 @@ function guarded(Component, roles) {
         });
       }
       return () => { cancelled = true; };
-    }, [allowed, pending, session, user]);
+    }, [allowed, pending, session, user, waiting]);
 
     return allowed ? <Component {...props} /> : <Loading />;
   }
@@ -85,12 +89,12 @@ const TransportScreen = guarded(TransportTabs, ['teacher', 'admin']);
 const ClockScreen = guarded(ClockByCode, ['teacher', 'admin']);
 
 const AppNavigator = () => {
-  const { session, loading, user } = useUser();
+  const { session, loading, user, waiting } = useUser();
 
   if (loading) return <Loading />;
 
   // Initial screen when the address does not name one (e.g. "/").
-  const initialRoute = session && user ? homeFor(user) : 'SignIn';
+  const initialRoute = session && user ? homeFor(user) : waiting ? 'PendingAccount' : 'SignIn';
 
   return (
     <NavigationContainer ref={navigationRef} linking={linking} documentTitle={documentTitle} fallback={<Loading />}>
@@ -98,6 +102,7 @@ const AppNavigator = () => {
       <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="SignIn" component={SignIn} />
         <Stack.Screen name="SignUp" component={SignUp} />
+        <Stack.Screen name="PendingAccount" component={PendingAccount} />
         <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
         <Stack.Screen name="ResetPassword" component={UpdatePassword} />
         <Stack.Screen name="Home" component={StudentScreen} />

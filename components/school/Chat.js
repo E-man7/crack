@@ -35,7 +35,7 @@ function ThreadRow({ t, side, onPress }) {
         <View style={{ flex: 1 }}>
           <Text style={[type.bodyStrong, { color: c.text }]} numberOfLines={1}>{side === 'parent' ? t.teacher || 'Teacher' : `Parent of ${t.student || t.adm_no}`}</Text>
           <Muted style={{ fontSize: 12 }} numberOfLines={1}>{side === 'parent' ? `${t.student || t.adm_no}${t.subjects ? ` · ${t.subjects}` : ''}` : `${t.class || '—'} · ${t.adm_no}`}</Muted>
-          <Text style={[type.body, { color: t.unread ? c.text : c.muted }]} numberOfLines={1}>{t.last_body ? `${t.last_side === side ? 'You: ' : ''}${t.last_body}` : 'No messages yet'}</Text>
+          <Text style={[type.body, { color: t.unread ? c.text : c.muted }]} numberOfLines={1}>{t.last_body ? `${t.last_side !== side ? '' : side === 'parent' ? 'Sent: ' : 'You: '}${t.last_body}` : 'No messages yet'}</Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           {!!t.last_at && <Muted style={{ fontSize: 11 }}>{fmtWhen(t.last_at)}</Muted>}
@@ -124,9 +124,9 @@ function Conversation({ id, onBack }) {
         <Button small tone="ghost" icon="flag-outline" label="Report" onPress={() => setReport(true)} />
       </View>
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-        <Muted style={{ fontSize: 12, textAlign: 'center' }}>Private between the parent and this teacher. The school office can open it if there is a concern.</Muted>
+        <Muted style={{ fontSize: 12, textAlign: 'center' }}>Between this teacher and the child’s parents: every parent with an account for the child sees it. The school office can open it if there is a concern.</Muted>
         {more && (t?.messages || []).length >= 50 && <Button small tone="ghost" label="Earlier messages" loading={busy === 'older'} onPress={loadOlder} />}
-        {messages.map((m) => <Bubble key={m.id} m={m} mine={m.side === t?.side} />)}
+        {messages.map((m) => <Bubble key={m.id} m={m} mine={m.mine ?? m.side === t?.side} />)}
         {!!t && !messages.length && <Muted style={{ marginTop: space.lg, textAlign: 'center' }}>Say hello. For an emergency, call the school.</Muted>}
         {!!t?.other_read_at && messages.length > 0 && messages[messages.length - 1].side === t.side
           && new Date(t.other_read_at) >= new Date(messages[messages.length - 1].at) && <Muted style={{ fontSize: 11, textAlign: 'right' }}>Seen</Muted>}
@@ -144,7 +144,7 @@ function Conversation({ id, onBack }) {
           </View>
         )}
       </View>
-      <ReasonPrompt visible={report} title="Report to the office" message="The Principal, Deputy or School Admin will be told and can read this conversation." confirmLabel="Report" danger minLength={3}
+      <ReasonPrompt visible={report} title="Report to the office" message="The Principal, Deputy or School Admin will be told and can read this conversation. Anyone who is part of it can’t handle the report." confirmLabel="Report" danger minLength={3}
         placeholder="What is wrong?" onClose={() => setReport(false)} onSubmit={async (r) => { await rpc('chat_report', { p_id: id, p_reason: r }); setNote('Reported. The office will look at it.'); }} />
     </KeyboardAvoidingView>
   );
@@ -264,7 +264,7 @@ function OfficeReview() {
   const d = l.data || {};
   return (
     <View style={{ marginTop: space.md }}>
-      <InfoBanner message="Opening a conversation needs a reason. The reason and your name are kept below." />
+      <InfoBanner message="Opening a conversation needs a reason. The reason and your name are kept below. Conversations you are part of are not listed: someone else has to review them." />
       <Field placeholder="Search learner or teacher" value={q} onChangeText={setQ} autoCorrect={false} style={{ marginTop: space.sm }} />
       <ErrorBanner message={l.error} onRetry={l.reload} />
       {(d.threads || []).map((t) => (
@@ -294,19 +294,20 @@ function ReviewSheet({ view, onClose }) {
   const [t, setT] = useState(view);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  const act = async (action, message) => {
+  const [settle, setSettle] = useState(false);
+  const act = async (action, message, note) => {
     setBusy(action + (message || '')); setErr('');
     try {
-      await rpc('chat_office_action', { p_id: t.id, p_action: action, p_message: message || null });
+      await rpc('chat_office_action', { p_id: t.id, p_action: action, p_message: message || null, p_note: note || null });
       setT((x) => ({ ...x, closed: action === 'close' ? true : action === 'reopen' ? false : x.closed, reported_at: action === 'resolve' ? null : x.reported_at,
         messages: x.messages.map((m) => (m.id === message ? { ...m, removed: true } : m)) }));
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); setBusy(''); if (note) throw e; }
     setBusy('');
   };
   return (
     <Sheet visible title={`${t.student || t.adm_no} · ${t.teacher || 'Teacher'}`} subtitle={`Opened for: ${view.reason}`} onClose={onClose} maxWidth={720}
       footer={<>
-        {!!t.reported_at && <Button tone="secondary" icon="check" label="Report dealt with" loading={busy === 'resolve'} onPress={() => act('resolve')} style={{ marginRight: 8 }} />}
+        {!!t.reported_at && <Button tone="secondary" icon="check" label="Report dealt with" loading={busy === 'resolve'} onPress={() => setSettle(true)} style={{ marginRight: 8 }} />}
         {t.closed ? <Button icon="lock-open-outline" label="Reopen chat" loading={busy === 'reopen'} onPress={() => act('reopen')} />
           : <Button tone="danger" icon="lock-outline" label="Close chat" loading={busy === 'close'} onPress={() => act('close')} />}
       </>}>
@@ -319,6 +320,12 @@ function ReviewSheet({ view, onClose }) {
         </View>
       ))}
       {!(t.messages || []).length && <Muted>No messages.</Muted>}
+      {(t.reports || []).length > 0 && <SectionTitle>Reports</SectionTitle>}
+      {(t.reports || []).map((r) => (
+        <Muted key={r.at} style={{ marginTop: 4 }}>{fmtWhen(r.at)} · by the {r.by}: {r.reason}{r.resolved_at ? `. Dealt with by ${r.resolved_by}, ${fmtWhen(r.resolved_at)}: ${r.resolution}` : ''}</Muted>
+      ))}
+      <ReasonPrompt visible={settle} title="What was done?" message="Kept with the report, with your name." confirmLabel="Report dealt with" minLength={3} placeholder="e.g. Spoke to the teacher and called the parent"
+        onClose={() => setSettle(false)} onSubmit={(note) => act('resolve', null, note)} />
     </Sheet>
   );
 }

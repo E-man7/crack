@@ -152,6 +152,9 @@ export function PlatformConsole() {
 function PlatformSchools({ d, onChange }) {
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
+  const ok = useLoad(() => rpc('platform_confirmed'), []);
+  const sure = (id) => (ok.data || []).includes(id);
+  const confirm = async (s) => { setErr(''); try { await rpc('platform_confirm_school', { p_school: s.school_id, p_on: !sure(s.school_id) }); ok.reload(); } catch (e) { setErr(e.message); } };
   const save = async () => {
     setErr('');
     try {
@@ -167,10 +170,13 @@ function PlatformSchools({ d, onChange }) {
         { key: 'students', label: 'Learners' },
         { key: 'state', label: 'State', render: (s) => <Badge label={STATE[s.state?.state]?.[0] || s.status} tone={STATE[s.state?.state]?.[1]} /> },
         { key: 'until', label: 'Until', render: (s) => fmtDate(s.paid_until || s.trial_ends) },
+        { key: 'sure', label: 'Confirmed', render: (s) => (sure(s.school_id) ? 'Yes' : 'No') },
         { key: 'last_active', label: 'Last notice', render: (s) => fmtDate(s.last_active) },
       ]} />
       {edit && (
         <Sheet visible title={edit.name} onClose={() => setEdit(null)} footer={<Button label="Save" onPress={save} />}>
+          <Muted>{sure(edit.school_id) ? 'Confirmed: its certificates check as genuine.' : 'Not confirmed: people who scan its certificates see a warning. Confirm only after you have checked the school is real.'}</Muted>
+          <Button small tone="secondary" icon="shield-check-outline" label={sure(edit.school_id) ? 'Remove confirmation' : 'Confirm this school'} onPress={() => confirm(edit)} style={{ alignSelf: 'flex-start', marginVertical: 6 }} />
           <LabeledChips label="Status" value={edit.status} onChange={(v) => setEdit({ ...edit, status: v })}
             options={['trial', 'active', 'free', 'suspended'].map((x) => ({ value: x, label: x }))} />
           <LabeledChips label="Plan" value={edit.plan_code} onChange={(v) => setEdit({ ...edit, plan_code: v })}

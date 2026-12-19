@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L-Track school app</title>
+<meta name="claude:search" content="Website for L-Track, a school management app for Kenyan schools. An animated yellow school bus drives through a school day while messages pop up on a phone; visitors can steer or pause it, watch a sample live trip map, browse services as a colourful timetable and write an enquiry. Also known as a product landing page or school software site.">
+<meta name="description" content="L-Track brings buses, attendance, exams, fees, payroll and parent messages into one school app.">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1c31);--ink:light-dark(#0b2f55,#eaf3fc);--soft:light-dark(#43607e,#adc4da);--line:light-dark(#c9d9e8,#28445f);--blue:light-dark(#1565b3,#7fbdf0);--pale:light-dark(#dceefb,#102a46);--bus:#ffc21f;--navy:#0b2f55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Gabarito,Figtree,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.2vw,52px)}h2{font-size:clamp(32px,4.2vw,46px)}h3{font-size:21px}
+p{margin:0;max-width:60ch}a{color:inherit}
+.band{padding:clamp(52px,7vw,96px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.lead{margin-top:14px;font-size:18px;color:var(--soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border:0;border-radius:12px;background:var(--bus);color:var(--navy);font:700 17px Figtree,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.btn:hover{background:#ffd257}:focus-visible{outline:3px solid #1e78cc;outline-offset:3px}
+
+/* Hero: every colour of the scene follows the hour */
+.hero{position:relative;color:var(--hi,#0b2f55);background:linear-gradient(var(--s1,#8fc4ee),var(--s2,#ffdcae) 78%);overflow:hidden}
+nav{position:relative;z-index:5;display:flex;align-items:center;gap:8px 26px;max-width:1240px;margin:auto;padding:16px 0}
+nav a{text-decoration:none;font-weight:600;padding:10px 0}nav a:hover{text-decoration:underline}
+.logo{display:flex;align-items:center;gap:10px;margin-right:auto;font:800 23px Gabarito,sans-serif!important}
+.logo img{width:42px;height:42px;border-radius:11px;background:#fff}
+.top{padding:0 max(5vw,16px)}
+.duo{position:relative;z-index:2;max-width:1240px;margin:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:24px;padding-top:26px}
+.say{position:relative;z-index:4;padding-bottom:250px}.say p{margin:16px 0 24px;font-size:19px;max-width:42ch}
+.orb{position:absolute;z-index:0;width:92px;height:92px;border-radius:50%;background:var(--orb,#fff3c4);box-shadow:0 0 0 22px color-mix(in srgb,var(--orb,#fff3c4) 28%,transparent);transform:translate(-50%,-50%)}
+.phone{justify-self:center;width:min(310px,100%);height:530px;margin-bottom:-40px;padding:11px;border-radius:44px;background:#14202e;box-shadow:inset 0 0 0 2px #465a70,16px 18px 0 #0b2f5526}
+.glass{height:100%;border-radius:34px;padding:20px 13px;background:linear-gradient(165deg,#14538f,#0b2f55 70%);color:#fff;text-align:center}
+.glass::before{content:"";display:block;width:76px;height:20px;margin:-8px auto 16px;border-radius:20px;background:#0a121b}
+.clock{font:800 58px/1 Gabarito,sans-serif}.who{font-size:15px;margin:5px auto 16px;color:#cfe4f7}
+.note{padding:13px 14px;border-radius:18px;background:#fff;color:#0b2f55;text-align:left;font-size:15px;line-height:1.42}
+.note b{display:block;font-size:16px;line-height:1.25;margin-bottom:4px}.note small{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:7px;color:#43607e}.note img{width:20px;border-radius:5px}
+.land{position:absolute;z-index:3;left:0;right:0;bottom:138px;width:100%;height:230px;display:block;pointer-events:none}
+.road{position:relative;z-index:4;height:78px;margin-top:-30px;background:#3a4654;border-top:7px solid #d5dbe1;--w:clamp(132px,17vw,196px)}
+.road::before{content:"";position:absolute;inset:42px 0 auto;height:5px;background:repeating-linear-gradient(90deg,#fff 0 34px,transparent 34px 66px)}
+.bus{position:absolute;bottom:20px;left:calc(var(--p,0)*(100% - var(--w)));width:var(--w);pointer-events:none}
+.bus svg{display:block;width:100%;overflow:visible}
+#hour{position:absolute;inset:-60px 0 0;width:100%;height:131px;margin:0;opacity:0;cursor:grab}#hour:active{cursor:grabbing}
+#hour::-webkit-slider-thumb{width:var(--w);height:131px}#hour::-moz-range-thumb{width:var(--w);height:131px}
+#hour:focus-visible~.bus{outline:3px solid #fff;outline-offset:4px;border-radius:10px}
+.stops{position:relative;z-index:4;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#0b2f55}
+.stops button{min-height:60px;padding:6px 2px;border:0;background:none;color:#fff;font:700 17px/1.25 Figtree,sans-serif;cursor:pointer}
+.stops span{display:block;font-weight:500;font-size:14px;color:#cfe4f7}
+.stops button:hover{background:#174672}.stops [aria-pressed=true],.stops [aria-pressed=true] span{background:var(--bus);color:#0b2f55}
+.stops :focus-visible{outline-offset:-5px;outline-color:#fff}
+
+/* Doors */
+.doors{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:34px 22px;margin-top:44px}
+.door{position:relative;height:210px;border:8px solid light-dark(#f0e4cf,#8b7c63);border-bottom:0;background:linear-gradient(90deg,#0000 88%,#0002 88%),var(--c);box-shadow:0 9px 0 light-dark(#9fb3c6,#040e19);overflow:hidden}
+.door::before{content:"";position:absolute;left:24%;right:24%;top:60px;height:66px;border:5px solid #0003;background:linear-gradient(125deg,#e4f4ff 46%,#b7dcf7 46% 62%,#e4f4ff 62%)}
+.door::after{content:"";position:absolute;right:11%;top:142px;width:11px;height:22px;border-radius:6px;background:#ffe08a;box-shadow:2px 2px 0 #0004}
+.door b{position:absolute;inset:14px 8px auto;padding:4px;border-radius:4px;background:#fff;color:#0b2f55;text-align:center;font:800 17px/1.2 Gabarito,sans-serif}
+.doors p{margin-top:24px;font-size:16px;line-height:1.5}
+
+/* Timetable */
+.table{background:var(--pale)}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:14px 0;border-top:2px solid var(--line)}
+.rows{margin-top:38px}.row h3{padding-top:12px}.cells{display:flex;flex-wrap:wrap;gap:8px}
+.cell{flex:1 1 205px;padding:13px 15px 15px;border-radius:8px;background:var(--c);color:var(--t);font-size:15px;line-height:1.4}.cell b{display:block;font:800 18px/1.2 Gabarito,sans-serif;margin-bottom:4px}
+
+/* Fees */
+.fees{background:#14538f;color:#fff}.fees .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:clamp(32px,6vw,90px);align-items:center}
+.fees .lead{color:#d9ebfa}.fees ul{list-style:none;margin:28px 0 0;padding:0}.fees li{padding:14px 0;border-top:1px solid #ffffff4d}.fees li b{display:block;font:800 21px/1.2 Gabarito,sans-serif}
+.slip{padding:30px 26px 40px;background:#fff;color:#0b2f55;transform:rotate(2deg);clip-path:polygon(0 0,100% 0,100% 97%,95% 100%,90% 97%,85% 100%,80% 97%,75% 100%,70% 97%,65% 100%,60% 97%,55% 100%,50% 97%,45% 100%,40% 97%,35% 100%,30% 97%,25% 100%,20% 97%,15% 100%,10% 97%,5% 100%,0 97%)}
+.slip h3{font-size:25px}.slip dl{margin:16px 0;font-variant-numeric:tabular-nums}.slip div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed #a9bccd}.slip dd{margin:0;font-weight:600}
+.slip .paid{border:0;margin-top:8px;padding:10px 12px;background:#ffc21f;font-weight:700}.slip .chk{border:0;align-items:center;justify-content:flex-start;font-size:15px;line-height:1.4}.slip svg{flex:none;width:76px}
+
+.net{background:var(--bus);color:var(--navy)}.trio{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin-top:38px}.trio div{border-top:4px solid var(--navy);padding-top:14px}.trio p{margin-top:8px;font-size:16px}
+
+.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:40px}
+.start div{position:relative;padding:40px 26px 0 0;border-top:8px solid #3a4654}.start div::before{content:"";position:absolute;top:-21px;left:0;width:34px;height:34px;border-radius:50%;background:var(--bus);border:7px solid var(--navy)}
+.start p{margin-top:8px;color:var(--soft)}
+
+.ask{background:#0b2f55;color:#fff}.ask .in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,6vw,80px)}.ask .lead{color:#cfe4f7}
+.mail{display:inline-block;margin-top:22px;font-weight:700;font-size:18px;overflow-wrap:anywhere}
+form{display:grid;gap:16px}label{display:grid;gap:6px;font-weight:600}
+input:not([type=range]),select,textarea{width:100%;min-height:48px;padding:10px 13px;border:2px solid #7fa6c9;border-radius:10px;background:#fff;color:#0b2f55;font:16px/1.4 Figtree,sans-serif;color-scheme:light}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.acts{display:flex;flex-wrap:wrap;gap:12px}
+.ghost{background:none;color:#fff;box-shadow:inset 0 0 0 2px #7fa6c9}.ghost:hover{background:#174672}.ask :focus-visible{outline-color:#ffc21f}#said{min-height:26px}
+footer{background:#071f39;color:#cfe4f7;padding:26px max(5vw,16px);font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}footer b{margin-right:auto;color:#fff}
+
+@media(max-width:1000px){.doors{grid-template-columns:repeat(3,minmax(0,1fr))}.trio{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.fees .in,.ask .in{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr);gap:10px}.row h3{padding:0}.start{grid-template-columns:minmax(0,1fr);border-left:8px solid #3a4654;margin-left:14px}.start div{border:0;padding:0 0 30px 34px}.start div::before{top:-4px;left:-21px}.phone{width:270px}}
+@media(max-width:600px){nav a:not(.logo){display:none}.duo{grid-template-columns:minmax(0,1fr);gap:26px;padding-top:12px}.say{padding:0}.phone{height:500px;margin-bottom:10px}.land{height:170px}.doors{grid-template-columns:repeat(2,minmax(0,1fr))}.stops span{display:none}.stops button{min-height:48px;font-size:15px}.land{bottom:126px}.orb{width:64px;height:64px}}
+@media(max-width:420px){.two,.trio{grid-template-columns:minmax(0,1fr)}}
+
+/* Motion */
+.acts2{display:flex;flex-wrap:wrap;gap:12px}.say .acts2 .btn:last-child{background:#0b2f55;color:#fff}
+.stack{display:block}.item{display:grid;grid-template-rows:1fr;margin-bottom:8px}.item>div{overflow:hidden;border-radius:18px}
+.item.new{animation:room .45s ease-out}.item.new .note{animation:pop .55s cubic-bezier(.2,1.5,.4,1)}
+@keyframes room{from{grid-template-rows:0fr;margin-bottom:0}}@keyframes pop{from{transform:scale(.7) translateY(-30px)}}
+.buzz{animation:buzz .4s}@keyframes buzz{20%,60%{transform:translateX(-4px) rotate(-.8deg)}40%,80%{transform:translateX(4px) rotate(.8deg)}}
+.fly{position:absolute;z-index:6;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#1565b3;font-size:25px;box-shadow:0 4px 0 #0b2f5540;pointer-events:none}.fly.coin{background:#ffc21f;color:#0b2f55}
+.sky{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.cloud{position:absolute;left:-220px;width:200px;opacity:calc(.9 - var(--night,0)*.75);animation:drift 60s linear infinite}@keyframes drift{to{transform:translateX(calc(100vw + 460px))}}
+.star{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;animation:twinkle 2.4s ease-in-out infinite alternate}.stars{opacity:var(--night,0)}@keyframes twinkle{to{opacity:.2}}
+.birds{position:absolute;top:55%;left:-90px;width:80px;opacity:calc(1 - var(--night,0));animation:drift 26s linear infinite 3s}.birds path{animation:flap .5s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes flap{to{transform:scaleY(.35)}}
+.flag{transform-box:fill-box;transform-origin:left center;animation:wave 1.4s ease-in-out infinite alternate}@keyframes wave{from{transform:skewY(-5deg)}to{transform:skewY(6deg) scaleX(.94)}}
+.tree{animation:sway 3.4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:bottom center}@keyframes sway{from{transform:rotate(-1.4deg)}to{transform:rotate(1.4deg)}}
+.kid{animation:hop .34s ease-in-out infinite alternate}@keyframes hop{to{transform:translateY(-4px)}}
+.bus{transform:translateX(calc(var(--x,0)*100%))}.wheel{transform-box:fill-box;transform-origin:center;transform:rotate(var(--r,0deg))}
+.moving .body{animation:bob .28s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-2.5px)}}
+.puff{opacity:0;transform-box:fill-box;transform-origin:center}.moving .puff{animation:puff .9s linear infinite}@keyframes puff{from{opacity:.75;transform:scale(.5)}to{opacity:0;transform:translate(-34px,-16px) scale(1.7)}}
+.beam{opacity:var(--night,0)}
+.chip{position:absolute;bottom:calc(100% + 12px);left:calc(var(--p,0)*100%);transform:translateX(calc(var(--p,0)*-100%));white-space:nowrap;padding:7px 13px;border-radius:12px;background:#fff;color:#0b2f55;font-weight:700;font-size:15px}.chip.new{animation:chip .5s cubic-bezier(.2,1.6,.4,1)}@keyframes chip{from{bottom:40%;opacity:0}}
+.net .mdi,.cell .mdi{display:block}
+.frame{perspective:900px;cursor:pointer;width:100%;padding:0;border:0;background:none;display:block;color:inherit;font:inherit}.frame>b{display:block;margin-bottom:8px;padding:6px;border-radius:6px;background:var(--c);color:#fff;text-align:center;font:800 18px/1.2 Gabarito,sans-serif}
+.door{background:linear-gradient(#fff3cf 72%,#d9b27a 72%);overflow:visible}.door::before,.door::after{display:none}
+.leaf{position:absolute;inset:0;background:linear-gradient(90deg,#0000 88%,#0002 88%),var(--c);transform-origin:left;transition:transform 1s cubic-bezier(.3,1.3,.5,1);z-index:2}.open .leaf{transform:rotateY(-74deg)}
+.leaf::before{content:"";position:absolute;left:24%;right:24%;top:34px;height:70px;border:5px solid #0003;background:linear-gradient(125deg,#e4f4ff 46%,#b7dcf7 46% 62%,#e4f4ff 62%)}.leaf::after{content:"";position:absolute;right:9%;top:118px;width:11px;height:22px;border-radius:6px;background:#ffe08a}
+.door .mdi{position:absolute;left:50%;top:46%;font-size:88px;line-height:1;margin:-44px 0 0 -38px;color:var(--c)}.door .mdi.b{font-size:34px;margin:0;left:66%;top:14%}
+.open .jump{animation:jump 1s ease-in-out infinite alternate}@keyframes jump{to{transform:translateY(-12px)}}.open .turn{animation:turn 2.4s ease-in-out infinite alternate}@keyframes turn{from{transform:rotate(-40deg)}to{transform:rotate(40deg)}}.open .beat{animation:beat .8s ease-in-out infinite alternate}@keyframes beat{to{transform:scale(1.14)}}
+.trip{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;margin-top:36px}
+.map{position:relative;border-radius:22px;overflow:hidden;background:#cfe6c4}.map svg{display:block;width:100%}
+.pin{position:absolute;width:54px;height:54px;margin:-27px;border-radius:50%;display:grid;place-items:center;background:#ffc21f;border:4px solid #fff;color:#0b2f55;font-size:29px;box-shadow:0 4px 0 #0b2f5540;left:8%;top:80%}.pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:4px solid #0b2f55;animation:ping 1.6s ease-out infinite}@keyframes ping{to{transform:scale(2);opacity:0}}
+.eta{position:absolute;right:14px;top:14px;padding:10px 16px;border-radius:14px;background:#0b2f55;color:#fff;font-weight:700}
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:10px}.feed li{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;background:var(--pale);transition:background .3s,color .3s;line-height:1.3}.feed .mdi{font-size:27px;line-height:1}.feed b{display:block}.feed small{font-size:14px}.feed .on{background:var(--bus);color:#0b2f55;animation:beatin .5s cubic-bezier(.2,1.6,.4,1)}@keyframes beatin{from{transform:scale(.9)}}
+.cell .mdi{font-size:30px;line-height:1;margin-bottom:8px;transition:transform .25s}.cell{transition:transform .25s}.cell:hover{transform:translateY(-5px) rotate(-.6deg)}.cell:hover .mdi{transform:scale(1.25) rotate(-8deg)}
+.seen .cell{animation:flip .55s cubic-bezier(.2,1.3,.4,1) backwards;animation-delay:calc(var(--i)*70ms)}@keyframes flip{from{transform:translateY(34px) scale(.86);opacity:.15}}
+.print{padding:0 14px 8px;overflow:hidden}.print::before{content:"";position:relative;z-index:2;display:block;height:26px;margin:0 -14px -12px;border-radius:13px;background:#071f39;box-shadow:inset 0 -7px 0 #2c4a69}.print .slip{transform:none}
+.seen .slip{animation:print 2.6s steps(16) both}@keyframes print{from{transform:translateY(-100%)}}.seen .paid{animation:stamp .5s cubic-bezier(.2,1.6,.4,1) 2.7s backwards}@keyframes stamp{from{transform:scale(1.35) rotate(-4deg);opacity:0}}
+.trio .mdi{font-size:62px;line-height:1;margin-bottom:10px;width:max-content}.trio div:nth-child(1) .mdi{animation:beat .9s infinite alternate}.trio div:nth-child(2) .mdi{animation:jump .9s infinite alternate}.trio div:nth-child(3) .mdi{animation:turnlet 1.2s ease-in-out infinite alternate}.trio div:nth-child(4) .mdi{animation:buzz 1.5s infinite}@keyframes turnlet{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+.start{position:relative}.mini{position:absolute!important;padding:0!important;border:0!important;width:130px;bottom:calc(100% - 4px);left:calc(100% - 130px)}.mini::before{display:none}.seen .mini{animation:ride 6s ease-in-out}@keyframes ride{from{left:0}}
+.seen .mini .wheel{animation:roll .7s linear 8}@keyframes roll{to{transform:rotate(360deg)}}#start h2{margin-bottom:100px}
+.ask .btn:not(.ghost),.say .btn:first-child{animation:nudge 3.5s ease-in-out infinite}@keyframes nudge{0%,84%,100%{transform:none}90%{transform:scale(1.06) rotate(-1.5deg)}95%{transform:scale(1.04) rotate(1.5deg)}}
+.calm :is(.cloud,.birds,.birds path,.star,.flag,.tree,.kid,.door .mdi,.trio .mdi,.btn,.pin){animation-play-state:paused!important}.calm .pin::after{animation-play-state:paused}
+@media(max-width:760px){.trip{grid-template-columns:minmax(0,1fr)}.mini{display:none}#start h2{margin-bottom:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero" id="hero">
+  <div class="sky" id="sky" aria-hidden="true"></div>
+  <div class="orb" id="orb"></div>
+  <div class="top">
+    <nav aria-label="Main"><a class="logo" href="#hero"><img src="logo.png" alt="">L-Track</a><a href="#services">Services</a><a href="#fees">Fees</a><a href="#start">Getting started</a><a href="#contact">Contact</a></nav>
+    <div class="duo">
+      <div class="say">
+        <h1>Follow the whole school day from one app</h1>
+        <p>L-Track connects parents, teachers, drivers and the school office. Ride along, or drag the bus, to see what happens at each hour.</p>
+        <div class="acts2"><a class="btn" href="#contact">Ask for a demo</a><button class="btn" type="button" id="play">Pause the day</button></div>
+      </div>
+      <div class="phone" id="phone"><div class="glass" id="glass">
+        <div class="clock" id="clock">6:20</div><div class="who" id="who">On a parent’s phone</div>
+        <div id="stack"></div>
+      </div></div>
+    </div>
+  </div>
+  <svg class="land" viewBox="0 0 1200 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M0 150Q140 96 260 112T450 62L486 30l18 12 16-22 34 38Q660 120 800 100T1200 118V230H0Z" fill="var(--far,#9db7cf)"/>
+    <path d="M450 62 486 30l18 12 16-22 34 38-22-4-12 12-18-14-14 14Z" fill="#fff" opacity=".8"/>
+    <path d="M0 168Q170 112 360 152T740 138T1200 150V230H0Z" fill="var(--mid,#6fa27c)"/>
+    <path d="M0 196Q260 160 520 186T1200 178V230H0Z" fill="var(--near,#3f8058)"/>
+    <g id="trees"></g>
+    <g><path d="M470 128H730V216H470Z" fill="#f4dfb8"/><path d="M640 128h90v88h-90Z" fill="#dfc08d"/><path d="M458 130 482 98H718l24 32Z" fill="#b5472f"/><path d="M640 98h78l24 32h-90Z" fill="#953720"/>
+      <path d="M566 130V96l34-26 34 26v34Z" fill="#f4dfb8"/><path d="M558 98 600 64l42 34-8 6-34-27-34 27Z" fill="#b5472f"/><circle cx="600" cy="102" r="11" fill="#fff" stroke="#0b2f55" stroke-width="3"/><path id="mh" d="M600 102v-8" stroke="#0b2f55" stroke-width="2"/><path id="hh" d="M600 102v-5" stroke="#0b2f55" stroke-width="3"/>
+      <path d="M584 216v-48q16-16 32 0v48Z" fill="#14538f"/><g id="win" fill="var(--win,#8fc4ee)" stroke="#fff" stroke-width="3"></g>
+      <path d="M782 216V84" stroke="#e6edf3" stroke-width="5"/><path class="flag" d="M784 86q20-9 38 0t34 0v28q-18 9-36 0t-36 0Z" fill="#1e78cc"/></g>
+    <g id="kids"></g>
+    <path d="M0 214H1200V230H0Z" fill="var(--near,#3f8058)"/>
+  </svg>
+  <div class="road" id="road">
+    <input type="range" id="hour" min="0" max="5" step="0.01" value="0" aria-label="Time of the school day">
+    <div class="bus"><div class="chip" id="chip"></div><div id="busart"></div></div>
+  </div>
+  <div class="stops" id="stops"></div>
+</header>
+
+<main>
+<section class="band"><div class="in"><h2>Everyone opens their own door</h2><p class="lead">One school account, with a different view for each person. People see what their role needs.</p><div class="doors" id="doors"></div></div></section>
+
+<section class="band" id="trip" style="padding-top:0"><div class="in"><h2>Watch the bus come to your stop</h2><p class="lead">While the driver’s trip is open, parents see the bus move and hear when it is near. This is a sample trip.</p>
+<div class="trip"><div class="map"><svg viewBox="0 0 640 420" aria-hidden="true"><path d="M0 60Q160 110 250 40T470 0H640V90Q500 60 400 130T0 150Z" fill="#8fcbee"/><g fill="#b4d6a5"><circle cx="90" cy="250" r="46"/><circle cx="560" cy="330" r="60"/><circle cx="330" cy="215" r="34"/></g><g fill="#f2e3c4"><path d="M130 190h60v44h-60ZM215 345h74v46h-74ZM410 190h52v40h-52ZM455 260h44v36h-44Z"/></g><g fill="#c9583f"><path d="M122 192l38-26 38 26ZM207 347l45-28 45 28ZM402 192l34-24 34 24ZM448 262l29-20 29 20Z"/></g><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M50 336H170Q200 336 200 306V290Q200 265 230 265H330Q360 265 360 295V320Q360 350 390 350H440Q520 350 520 270V200Q520 165 550 165H590" stroke="#fff" stroke-width="30"/><path id="way" d="M50 336H170Q200 336 200 306V290Q200 265 230 265H330Q360 265 360 295V320Q360 350 390 350H440Q520 350 520 270V200Q520 165 550 165H590" stroke="#b9c6d2" stroke-width="8"/><path id="done" d="M50 336H170Q200 336 200 306V290Q200 265 230 265H330Q360 265 360 295V320Q360 350 390 350H440Q520 350 520 270V200Q520 165 550 165H590" stroke="#1565b3" stroke-width="8"/></g><g id="dots"></g></svg><div class="pin mdi mdi-bus-school" id="pin"></div><div class="eta" id="eta">Trip started</div></div><ul class="feed" id="feed"></ul></div></div></section>
+
+<section class="band table" id="services"><div class="in"><h2>Our services, set out like a timetable</h2><p class="lead">Start with the parts your school needs now and add the rest when you are ready.</p><div class="rows" id="rows"></div></div></section>
+
+<section class="band fees" id="fees"><div class="in">
+  <div><h2>Every shilling has a receipt</h2><p class="lead">Parents see what each fee is for. The bursar sees what came in, what is owed and what still needs checking.</p>
+    <ul><li><b>Pay by M-PESA from the app</b>Payments go to the school’s own paybill and are matched to the learner.</li><li><b>Arrears kept apart from this term</b>Reminders can state each family’s own balance, learner and class.</li><li><b>Controls the director can trust</b>Expense approvals, an audit trail, and payment details only the director can change.</li></ul></div>
+  <div class="print"><div class="slip"><h3>Fee receipt</h3><p>Sample learner, Term 1</p><dl><div><dt>Tuition</dt><dd>KES 18,000</dd></div><div><dt>Bus</dt><dd>KES 6,500</dd></div><div><dt>Uniform</dt><dd>KES 2,000</dd></div><div><dt>Total billed</dt><dd>KES 26,500</dd></div><div class="paid"><dt>Paid by M-PESA</dt><dd>KES 12,500</dd></div><div><dt>Balance</dt><dd>KES 14,000</dd></div></dl><div class="chk"><svg id="qr" viewBox="0 0 21 21" aria-hidden="true"></svg><span>A QR code on each receipt lets anyone check that it is real.</span></div></div></div>
+</div></section>
+
+<section class="band net"><div class="in"><h2>Made for the phones families already have</h2><div class="trio">
+  <div><i class="mdi mdi-wifi-strength-1-alert" aria-hidden="true"></i><h3>Weak network</h3><p>The phone app shows saved data when the connection drops. Teachers can mark attendance offline and it uploads later.</p></div>
+  <div><i class="mdi mdi-download-circle-outline" aria-hidden="true"></i><h3>Small bundles</h3><p>A data saver mode cuts how much the app downloads.</p></div>
+  <div><i class="mdi mdi-translate" aria-hidden="true"></i><h3>Kiswahili</h3><p>The main parent and driver screens can be read in Kiswahili or English.</p></div>
+  <div><i class="mdi mdi-cellphone-basic" aria-hidden="true"></i><h3>No smartphone</h3><p>Schools can set up SMS, WhatsApp and USSD so more parents are reached.</p></div>
+</div></div></section>
+
+<section class="band" id="start"><div class="in"><h2>Three stops to get your school on board</h2><div class="start" id="steps"><div class="mini" id="mini" aria-hidden="true"></div>
+  <div><h3>Register the school</h3><p>Create the school account. You become its first administrator.</p></div>
+  <div><h3>Bring in your lists</h3><p>Import students, staff and fees, then follow the setup checklist.</p></div>
+  <div><h3>Invite everyone</h3><p>Parents, teachers and drivers sign in and find their own view ready.</p></div>
+</div></div></section>
+
+<section class="band ask" id="contact"><div class="in">
+  <div><h2>Tell us about your school</h2><p class="lead">Say what you want to fix first. Your answers become an email you can check before sending.</p><a class="mail" href="mailto:learningtracksystem@gmail.com">learningtracksystem@gmail.com</a></div>
+  <form id="f"><div class="two"><label>Your name<input id="person" autocomplete="name" required></label><label>School<input id="school" autocomplete="organization" required></label></div>
+    <div class="two"><label>Number of learners<input id="learners" inputmode="numeric"></label><label>Start with<select id="need"><option>Fees and finance</option><option>Bus tracking</option><option>Attendance and messages</option><option>Exams and CBE reports</option><option>A group of schools</option><option>The full system</option></select></label></div>
+    <label>Anything else<textarea id="more" rows="3"></textarea></label>
+    <div class="acts"><button class="btn">Open as email</button><button class="btn ghost" type="button" id="copy">Copy message</button></div><div id="said" role="status"></div></form>
+</div></section>
+</main>
+<footer><div class="in"><b>L-Track</b><a href="#services">Services</a><a href="#fees">Fees</a><a href="#start">Getting started</a><a href="#contact">Contact</a></div></footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const day=[
+ {t:380,l:'Bus',w:'On a parent’s phone',c:'Arriving soon',n:[['bus-clock','This morning’s trip has started','Follow the bus on the map.'],['map-marker-radius','The bus is almost at your stop','Time to walk out with Amani.']],s:['#8fc4ee','#ffdcae','#9db7cf','#6fa27c','#3f8058','#fff3c4']},
+ {t:485,l:'Register',w:'On a parent’s phone',c:'At school',n:[['message-text','Message from the class teacher','Please send the reading book tomorrow.'],['account-alert','Baraka was marked absent today','If this is a surprise, contact the class teacher.']],s:['#83c5f5','#e2f3ff','#9cbfdc','#6cae7b','#3b8a59','#fff0a8']},
+ {t:640,l:'Lessons',w:'On a teacher’s phone',c:'Parked',n:[['file-check','New homework handed in','Open it to mark and return.'],['calendar-clock','You have a cover lesson','Mathematics, Grade 8 East, at 11:00.']],s:['#6bbcf6','#d3edff','#93bbdc','#66b076','#358a54','#ffe77a']},
+ {t:795,l:'Fees',w:'On a parent’s phone',c:'Parked',n:[['cash-check','KES 12,500 received','Paid by M-PESA. Balance KES 14,000.',1],['receipt-text','Your receipt is ready','Open, save or share it.']],s:['#74c0f6','#dcf1ff','#93bbdc','#66b076','#358a54','#ffe77a']},
+ {t:990,l:'Home',w:'On a parent’s phone',c:'On the way home',n:[['bus-clock','The trip home has started','Follow the bus on the map.'],['account-check','Amani is off the bus','Collected at the stop by Grandmother.']],s:['#8ec3ea','#ffd08a','#b0a9b8','#7f9b63','#4f7a48','#ffc65c']},
+ {t:1110,l:'Brief',w:'On the director’s phone',c:'Trip ended',n:[['clipboard-check','An expense needs approval','Kitchen supplies, KES 8,400.'],['chart-bar','Today at your school','Money in, attendance and transport in one summary.']],s:['#0a2444','#35598a','#1b3557','#1d3f4c','#12303a','#f3f0dc']}];
+const ic=(n,c='')=>`<i class="mdi mdi-${n} ${c}" aria-hidden="true"></i>`;
+const busArt=`<svg viewBox="0 0 200 96" aria-hidden="true"><path class="beam" d="M192 62 330 40V92L192 72Z" fill="#fff3b055"/><ellipse cx="102" cy="90" rx="96" ry="6" fill="#0004"/><g fill="#dfe6ec"><circle class="puff" cx="0" cy="78" r="7"/><circle class="puff" cx="0" cy="78" r="6" style="animation-delay:.45s"/></g><g class="body"><path d="M12 8H146q12 0 15 12l6 24 22 6q8 3 8 12v20H4V18Q4 8 12 8Z" fill="#ffc21f"/><path d="M4 62H197V82H4Z" fill="#eda50e"/><path d="M4 56H197v5H4Z" fill="#0b2f55"/><path d="M12 8H146q6 0 10 5H6Q8 8 12 8Z" fill="#ffe08a"/><g fill="#d9efff" stroke="#0b2f55" stroke-width="3"><path d="M14 20H36V44H14ZM42 20H64V44H42ZM70 20H92V44H70ZM98 20h22V44H98ZM130 20h18l8 24h-26Z"/></g><g fill="#7b4a2d"><circle cx="25" cy="35" r="6"/><circle cx="53" cy="35" r="6"/><circle cx="109" cy="35" r="6"/><circle cx="139" cy="35" r="6"/></g><path d="M16 44q9-8 18 0ZM44 44q9-8 18 0ZM100 44q9-8 18 0Z" fill="#1e78cc"/><text x="64" y="76" font-family="Gabarito,sans-serif" font-weight="800" font-size="12.5" fill="#0b2f55">SCHOOL BUS</text><circle cx="192" cy="66" r="5" fill="#fff6cf"/></g>${[44,162].map(x=>`<g class="wheel"><circle cx="${x}" cy="80" r="14" fill="#1a2430"/><circle cx="${x}" cy="80" r="8" fill="#cfd8e0"/><path d="M${x-8} 80h16M${x} 72v16" stroke="#1a2430" stroke-width="2.5"/></g>`).join('')}</svg>`;
+$('busart').innerHTML=busArt;$('mini').innerHTML=busArt;
+const cloud='<path d="M28 62Q4 62 6 44T34 30Q44 4 74 10T108 26Q134 16 146 36T172 46Q176 62 152 62Z" fill="#fff"/>';
+$('sky').innerHTML=`<div class="stars">${[[6,22],[13,9],[24,14],[33,5],[41,16],[48,34],[53,6],[60,30],[92,12],[95,34],[4,44],[30,52],[88,48],[70,5]].map(([x,y],i)=>`<i class="star" style="left:${x}%;top:${y}%;animation-delay:-${i*.5}s"></i>`).join('')}</div>`+[[11,0,1],[30,-22,.7],[4,-41,.8]].map(([t,d,k])=>`<svg class="cloud" viewBox="0 0 180 70" style="top:${t}%;width:${200*k}px;animation-delay:${d-6}s">${cloud}</svg>`).join('')+'<svg class="birds" viewBox="0 0 80 40"><g fill="none" stroke="#0b2f55" stroke-width="3" stroke-linecap="round"><path d="M4 20q7-10 12 0 5-10 12 0"/><path d="M34 10q6-8 10 0 4-8 10 0"/><path d="M46 30q6-8 10 0 4-8 10 0"/></g></svg>';
+$('kids').innerHTML=[['#1e78cc','#7b4a2d'],['#d8432f','#5d3520'],['#1e78cc','#8a5634']].map(([c,k],i)=>`<g transform="translate(${i*24} 0)"><g class="kid" style="animation-delay:-${i*.13}s"><path d="M-3 206v10M3 206v10" stroke="${k}" stroke-width="3.5"/><path d="M-7 208 -5 190H5L7 208Z" fill="${c}"/><path d="M4 191h7v12H4Z" fill="#ffc21f"/><circle cy="183" r="7" fill="${k}"/></g></g>`).join('');
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,k)=>{const x=rgb(a),y=rgb(b);return`rgb(${x.map((v,i)=>Math.round(v+(y[i]-v)*k))})`};
+const hero=$('hero'),hour=$('hour'),road=$('road'),set=(n,v)=>hero.style.setProperty(n,v),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let shown=-1,press=-1,raf=0,run=0,batch=0,seeHero=true,xo=0;
+$('stops').innerHTML=day.map((d,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${fmt(d.t)}<span>${d.l}</span></button>`).join('');
+function fmt(m){m=Math.round(m);return((Math.floor(m/60)+11)%12+1)+':'+String(m%60).padStart(2,'0')}
+function paint(a,b,k,night){['--s1','--s2','--far','--mid','--near','--orb'].forEach((n,j)=>set(n,mix(a[j],b[j],k)));set('--night',night);set('--hi',night>.5?'#fff':'#0b2f55');set('--win',night>.5?'#ffd75e':'#8fc4ee')}
+function card([icon,h,b],fresh){const e=document.createElement('div');e.className='item'+(fresh?' new':'');e.innerHTML=`<div><div class="note"><small><img src="logo.png" alt="">L-Track, sample message</small><b>${ic(icon)} ${h}</b><span>${b}</span></div></div>`;$('stack').prepend(e)}
+async function fly(icon,coin){
+  const H=hero.getBoundingClientRect(),c=e=>{const r=e.getBoundingClientRect();return[r.left+r.width/2-H.left,r.top+r.height/2-H.top]};
+  const A=c($('mh')),g=$('glass').getBoundingClientRect(),B=[g.left+g.width/2-H.left,g.top-H.top+190],[a,b]=coin?[B,A]:[A,B];
+  const e=document.createElement('div');e.className='fly'+(coin?' coin':'');e.innerHTML=ic(icon);hero.append(e);
+  const at=(p,s,r)=>`translate(${p[0]}px,${p[1]}px) scale(${s}) rotate(${r}deg)`;
+  try{await e.animate([{transform:at(a,.2,0)},{transform:at([(a[0]+b[0])/2,Math.min(a[1],b[1])-50],1.25,coin?180:-14)},{transform:at(b,.6,coin?360:0)}],{duration:850,easing:'ease-in-out'}).finished}catch{}
+  e.remove()}
+async function arrive(n){
+  const my=++batch,d=day[n],chip=$('chip');
+  chip.textContent=d.c;chip.classList.remove('new');void chip.offsetWidth;chip.classList.add('new');
+  if(still||!$('stack').children.length){$('who').textContent=d.w;$('stack').innerHTML='';if(still){d.n.forEach(x=>card(x));return}card(d.n[0])}
+  for(let i=$('stack').children.length&&n==0&&!run0?1:0;i<d.n.length;i++){
+    await fly(d.n[i][0],d.n[i][3]);if(my!==batch)return;
+    if(i==0){$('stack').innerHTML='';$('who').textContent=d.w}
+    card(d.n[i],true);const p=$('phone');p.classList.remove('buzz');void p.offsetWidth;p.classList.add('buzz');
+    await sleep(900);if(my!==batch)return}
+  run0=1}
+let run0=0;
+function place(){const w=road.querySelector('.bus').offsetWidth,v=+hour.value;set('--p',v/5);set('--x',xo);set('--r',((v/5*(road.offsetWidth-w)+xo*w)/(w*.07)*57.3).toFixed(1)+'deg')}
+function orb(v,night){const o=$('orb'),q=night?.5:Math.min(1,v/4.5);o.style.left=(night?56:54+q*40)+'%';o.style.top=(night?17:58-Math.sin(q*Math.PI)*44)+'%';if(innerWidth<=600){o.style.left=64+q*24+'%';o.style.top=41-Math.sin(q*Math.PI)*3+'%'}}
+function draw(){
+  const v=+hour.value,i=Math.min(4,Math.floor(v)),f=v-i,k=i==4?Math.min(1,Math.max(0,(f-.4)*5)):f,a=day[i],b=day[i+1],m=a.t+(b.t-a.t)*f;
+  paint(a.s,b.s,k,i==4?k:0);orb(v,i==4&&k>.5);$('orb').style.opacity=i==4?Math.abs(2*k-1):1;place();
+  $('clock').textContent=fmt(m);$('mh').setAttribute('transform',`rotate(${m*6} 600 102)`);$('hh').setAttribute('transform',`rotate(${m/2} 600 102)`);
+  const go1=(v-.45)/.6,go2=(v-3.5)/.6,g=go1>0&&go1<1?go1:go2>0&&go2<1?1-go2:-1;
+  $('kids').setAttribute('transform',`translate(${850-Math.max(0,g)*262} 0)`);$('kids').setAttribute('opacity',g<0?0:Math.min(1,(1-g)*7,g*7));
+  const n=Math.round(v);if(n!==press){press=n;document.querySelectorAll('#stops button').forEach((e,j)=>e.setAttribute('aria-pressed',j===n))}
+  if(n!==shown&&Math.abs(v-n)<.1){shown=n;arrive(n)}
+  hour.setAttribute('aria-valuetext',fmt(m)+', '+day[n].l+': '+day[n].n[1][1]);
+}
+const tween=(ms,fn)=>new Promise(done=>{cancelAnimationFrame(raf);const t0=performance.now(),step=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(k*k*(3-2*k));if(k<1)raf=requestAnimationFrame(step);else done()};raf=requestAnimationFrame(step)});
+async function go(to,ms=1100){const from=+hour.value;if(still){hour.value=to;return draw()}road.classList.add('moving');await tween(ms,e=>{hour.value=from+(to-from)*e;draw()});road.classList.remove('moving')}
+async function wrap(my){ // off the right edge at night, back in from the left at dawn
+  road.classList.add('moving');await tween(1500,e=>{xo=e*1.4;place()});if(my!==run)return;
+  hour.value=0;await tween(2200,e=>{xo=-1.4*(1-e);draw();const d=Math.min(1,Math.max(0,(e-.4)*5));paint(day[5].s,day[0].s,d,1-d);orb(0,e<.5);$('orb').style.opacity=Math.abs(2*e-1)});road.classList.remove('moving')}
+function stop(){run++;cancelAnimationFrame(raf);road.classList.remove('moving');if(xo){xo=0;draw()}$('play').textContent='Play the day'}
+async function play(){const my=++run;$('play').textContent='Pause the day';
+  while(my===run){await sleep(4300);while(my===run&&(!seeHero||document.hidden))await sleep(300);if(my!==run)return;if(+hour.value>=5)await wrap(my);else await go(Math.floor(+hour.value+.001)+1,2800)}}
+let playing=!still;
+const halt=()=>{if(playing){playing=false}stop()};
+$('play').addEventListener('click',()=>{playing=!playing;document.body.classList.toggle('calm',!playing);if(playing)play();else stop()});
+hour.addEventListener('input',()=>{halt();road.classList.add('moving');draw()});
+hour.addEventListener('change',()=>go(Math.round(+hour.value),400));
+addEventListener('resize',draw);
+hour.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();halt();go(Math.max(0,Math.min(5,Math.round(+hour.value)+d)))}});
+$('stops').addEventListener('click',e=>{const b=e.target.closest('button');if(b){halt();go(+b.dataset.i)}});
+$('win').innerHTML=[484,526,650,692].map(x=>`<path d="M${x} 150h26v30h-26Z"/>`).join('');
+$('trees').innerHTML=[[120,1],[300,.7],[400,.8],[850,.75],[960,1.05],[1120,.8]].map(([x,s])=>`<g transform="translate(${x} 216) scale(${s})"><g class="tree" style="animation-delay:-${x%7}s"><path d="M-4 0 0-52-22-74M0-52 24-78" stroke="#5b4030" stroke-width="7" fill="none"/><path d="M-62-74Q-40-104 4-102T66-76Q0-62-62-74Z" fill="#2c6a48"/><path d="M-50-82Q-30-102 4-102T54-84Q0-90-50-82Z" fill="#4d9361"/></g></g>`).join('');
+$('doors').innerHTML=[['Parents','#d8432f','human-male-child jump','bell-ring beat b','See the bus, fees, results and homework. Switch between children in one account.'],['Teachers','#1e78cc','human-male-board beat','check-bold jump b','Mark the register, enter marks, set assignments and chat with families.'],['Bursar','#1c8a5a','cash-register beat','cash jump b','Bill, receipt, remind and reconcile, with statements ready to print.'],['Director','#6b4aa8','chart-line beat','thumb-up jump b','Read the day’s brief, approve spending and see who is falling behind.'],['Drivers','#b86200','steering turn','map-marker jump b','Start a trip on a phone and parents can follow the bus while the app is open.'],['Office','#037f8c','file-certificate jump','account-plus beat b','Run admissions, staff records, timetables, forms and certificates.']].map(([n,c,a,b,p])=>`<div><button type="button" class="frame" style="--c:${c}" aria-label="${n}: open or close the door"><b>${n}</b><div class="door">${ic(a)}${ic(b)}<div class="leaf"></div></div></button><p>${p}</p></div>`).join('');
+$('rows').innerHTML=[
+['Learning','#1565b3','#fff',[['Exams and results','clipboard-text','Marks entry, analysis and report forms'],['CBE assessment','clipboard-check-multiple','Strands, competencies and KEMIS export'],['Timetable and cover','timetable','Generate it, adjust it, arrange substitutes'],['AI teaching tools','creation','Draft lesson plans, schemes and question papers'],['Homework','book-edit','Set, submit, mark and remind'],['Library','bookshelf','Catalogue, class sets and overdue books']]],
+['Money','#ffc21f','#0b2f55',[['Fees and M-PESA','cellphone-check','Itemised bills, payments and receipts'],['Collections','hand-coin','Balances, reminders and payment plans'],['Budget and expenses','calculator-variant','Approvals, suppliers and petty cash'],['Payroll','cash-multiple','PAYE, NSSF, SHIF, housing levy and P9'],['Fundraising','hand-heart','Appeals, gifts and an alumni register']]],
+['Safety','#b93422','#fff',[['Live bus map','map-marker-path','Arrival notices from the driver’s phone'],['Bus register','bus-school','Who got on, who got off, who collected'],['Attendance alerts','bell-alert','Parents hear when a child is absent'],['Health','heart-pulse','Allergies, medicines and sick bay'],['Boarding','bunk-bed','Dorms, roll call, exeats and pocket money'],['Conduct','scale-balance','Incidents, actions and merits']]],
+['Families','#17764c','#fff',[['Messages','message-text','Personal notices to parents and staff'],['Parent chat','forum','Private, with quiet hours'],['Meetings','calendar-account','Book a time with a teacher'],['Forms and RSVPs','file-sign','Consent slips signed in the app'],['Clubs and sports','soccer','Sign-ups, teams, fixtures and results']]],
+['Office','#59409a','#fff',[['Admissions','account-plus','Online applications through to enrolment'],['Staff','account-clock','Clock-in, leave and records'],['Stores','warehouse','Stock, requests and school assets'],['Certificates','certificate','Leaving certificates with a QR check'],['Early warnings','chart-line-variant','Learners slipping in marks or attendance'],['School groups','office-building-marker','Branches under one head office']]]
+].map(([n,c,t,x])=>`<div class="row" style="--c:${c};--t:${t}"><h3>${n}</h3><div class="cells">${x.map(([h,k,p],i)=>`<div class="cell" style="--i:${i}">${ic(k)}<b>${h}</b>${p}</div>`).join('')}</div></div>`).join('');
+let q='';const eye=(x,y)=>`M${x} ${y}h7v7h-7ZM${x+1} ${y+1}v5h5v-5ZM${x+2} ${y+2}h3v3h-3Z`;
+for(let y=0;y<21;y++)for(let x=0;x<21;x++)if(!((x<8&&(y<8||y>12))||(x>12&&y<8))&&(x*7+y*11+x*y*3)%5<2)q+=`M${x} ${y}h1v1h-1Z`;
+$('qr').innerHTML=`<path fill="#0b2f55" fill-rule="evenodd" d="${eye(0,0)+eye(14,0)+eye(0,14)+q}"/>`;
+const msg=()=>`Hello L-Track,\n\nMy name is ${$('person').value.trim()} from ${$('school').value.trim()}.\n${$('learners').value.trim()?`We have ${$('learners').value.trim()} learners.\n`:''}We would like to start with: ${$('need').value}.\n${$('more').value.trim()?'\n'+$('more').value.trim()+'\n':''}\nPlease contact me about a demo.`;
+$('f').addEventListener('submit',e=>{e.preventDefault();$('said').textContent='If no email opens, copy the message and send it to the address on this page.';location.href=`mailto:learningtracksystem@gmail.com?subject=${encodeURIComponent('L-Track demo for '+$('school').value.trim())}&body=${encodeURIComponent(msg())}`});
+$('copy').addEventListener('click',async()=>{if(!$('f').reportValidity())return;try{await navigator.clipboard.writeText(msg());$('said').textContent='Copied. Paste it into an email to learningtracksystem@gmail.com.'}catch{$('said').textContent='Copying was blocked. Please use Open as email.'}});
+$('doors').addEventListener('click',e=>e.target.closest('.frame')?.classList.toggle('open'));
+// Sample trip: the marker, the line behind it and the list share one clock
+const way=$('way'),len=way.getTotalLength(),legs=[[0,'bus-clock','Trip started','Driver is on the way'],[.24,'account-multiple-plus','Market stop','Learners marked on board'],[.44,'bell-ring','Near your stop','Parents get a notice'],[.62,'account-check','Your stop','Amani is on the bus'],[1,'school','At school','Everyone marked off']],etas=['Trip started','Two stops away','Almost at your stop','Amani is on board','Arrived at school'];
+$('dots').innerHTML=[0,.24,.62,1].map((f,i)=>{const p=way.getPointAtLength(len*f);return`<circle cx="${p.x}" cy="${p.y}" r="13" fill="${i==2?'#d8432f':'#0b2f55'}" stroke="#fff" stroke-width="5"/><text x="${Math.min(p.x,585)}" y="${p.y+(i==1?-26:40)}" text-anchor="middle" font-family="Gabarito,sans-serif" font-weight="800" font-size="20" fill="#0b2f55">${['Start','Market','Your stop','School'][i]}</text>`}).join('');
+$('feed').innerHTML=legs.map(l=>`<li>${ic(l[1])}<span><b>${l[2]}</b><small>${l[3]}</small></span></li>`).join('');
+$('done').style.strokeDasharray=len;let leg=-1,tr=0,seeTrip=false,last=0;
+function ride(f){const p=way.getPointAtLength(len*f);$('pin').style.left=p.x/6.4+'%';$('pin').style.top=p.y/4.2+'%';$('done').style.strokeDashoffset=len*(1-f);let n=0;legs.forEach((l,i)=>{if(f>=l[0]-.005)n=i});if(n!==leg){leg=n;$('eta').textContent=etas[n];[...$('feed').children].forEach((e,i)=>e.classList.toggle('on',i===n))}}
+function tick(t){if(!seeTrip)return;if(!document.body.classList.contains('calm'))tr+=Math.min(60,t-last);last=t;let c=tr%15500,f=0;for(let i=1;i<legs.length;i++){const a=legs[i-1][0],b=legs[i][0];c-=1100;if(c<0){f=a;break}if(c<2300){f=a+(b-a)*(c/2300);break}c-=2300;f=b}ride(f);requestAnimationFrame(tick)}
+ride(still?.44:0);
+if(still)document.querySelectorAll('.frame').forEach(e=>e.classList.add('open'));
+else{
+  const seen=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('seen');seen.unobserve(e.target)}}),{threshold:.25});
+  document.querySelectorAll('.row,.print,#steps').forEach(e=>seen.observe(e));
+  const doors=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){doors.unobserve(e.target);setTimeout(()=>e.target.classList.add('open'),350+[...document.querySelectorAll('.frame')].indexOf(e.target)%6*220)}}),{threshold:.5});
+  document.querySelectorAll('.frame').forEach(e=>doors.observe(e));
+  const trips=new IntersectionObserver(([e])=>{const was=seeTrip;seeTrip=e.isIntersecting;if(seeTrip&&!was){last=performance.now();requestAnimationFrame(tick)}});trips.observe($('trip'));
+  const top=new IntersectionObserver(([e])=>{seeHero=e.isIntersecting});top.observe(road);
+}
+draw();if(playing)play();else $('play').textContent='Play the day';
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -33,7 +33,8 @@ export default function VerifyDocument({ route, code: initial }) {
   };
   useEffect(() => { if (initial || route?.params?.code) check(initial || route.params.code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const good = res?.found && res.status === 'valid';
+  const unsure = res?.found && res.status === 'valid' && res.school_confirmed === false;
+  const good = res?.found && res.status === 'valid' && !unsure;
   const tone = !res ? null : good ? c.success : res.found ? c.warning : c.danger;
   return (
     <FinPage title="Check a document" subtitle="Receipts, invoices, clearance and leaving certificates, transcripts and exeat gate passes carry a code and QR. Enter the code to confirm it is genuine." maxWidth={620}>
@@ -46,11 +47,12 @@ export default function VerifyDocument({ route, code: initial }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space.sm }}>
             <Icon name={good ? 'check-decagram' : res.found ? 'alert-decagram' : 'close-octagon'} size={36} color={tone} />
             <Text style={[type.heading, { color: tone, flex: 1 }]}>
-              {!res.found ? 'Not found — this document may be fake' : good ? 'Genuine' : res.status === 'void' ? 'Cancelled (void)' : res.status === 'expired' ? 'Genuine but expired' : `Status: ${res.status}`}
+              {!res.found ? 'Not found — this document may be fake' : good ? 'Genuine' : unsure ? 'On record, but the school is not confirmed' : res.status === 'void' ? 'Cancelled (void)' : res.status === 'expired' ? 'Genuine but expired' : `Status: ${res.status}`}
             </Text>
           </View>
           {res.found && (
             <>
+              {unsure && <Text style={[type.body, { color: c.text, marginBottom: space.sm }]}>School360 has not confirmed that this school is real. Call the school on a number you find yourself before you accept this document.</Text>}
               <KV label="Document" value={`${res.type} ${res.number}`} strong />
               <KV label="School" value={res.school} />
               {res.student && <KV label="Student / payer" value={res.student} />}

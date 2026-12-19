@@ -206,6 +206,16 @@ export function reportHtml({ title, subtitle, school, columns, rows, totals, kpi
     <p class="muted small">Generated ${esc(new Date().toLocaleString('en-KE'))} · School360</p></div>`);
 }
 
+// ── Invite codes: slips to cut and hand out ──────────────────────────────────────────────
+export function inviteSlipsHtml(rows, { role, school = {} }) {
+  const slip = (r) => `<div style="border:1px dashed #888;border-radius:8px;padding:12px;break-inside:avoid;page-break-inside:avoid">
+    <div class="muted small">${esc(school.name || 'School')}</div>
+    <b>${role === 'parent' ? `Parent of ${esc(r.name)}` : esc(r.name || '')}</b>${r.detail ? ` <span class="muted small">${esc(r.detail)}</span>` : ''}
+    <div style="font-size:24px;font-weight:800;letter-spacing:4px;margin:8px 0">${esc(r.code)}</div>
+    <div class="small">Open the School360 app, tap <b>Sign Up</b> and enter this code. Use it by ${esc(fmtDate(r.expires_at))}. ${role === 'parent' ? 'Both parents can use it.' : 'It works once.'} Do not share it.</div></div>`;
+  return wrap('Invite codes', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px">${rows.map(slip).join('')}</div>`);
+}
+
 // ── Sharing ─────────────────────────────────────────────────────────────────────────────────
 const waPhone = (p) => String(p || '').replace(/\D/g, '').replace(/^0/, '254');
 export async function shareVia(channel, { phone, email, subject, text }) {

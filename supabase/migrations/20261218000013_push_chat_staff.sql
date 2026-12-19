@@ -673,7 +673,8 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
-create or replace function public.can_manage_staff()
+-- Leave and attendance only. Not can_manage_staff(), which also guards who may hand out school roles.
+create or replace function public.can_manage_leave()
 returns boolean language sql stable security definer set search_path = public
 as $$ select public._has_role(array['School Director', 'School Admin', 'Principal', 'Deputy Principal']) $$;
 
@@ -862,7 +863,7 @@ declare v_school uuid; v_key text; v_name text; v_user uuid; t public.leave_type
 begin
   if v_for_other then
     v_school := public._staff_school(); v_key := p ->> 'person_key';
-    if v_school is null or not public.can_manage_staff() then raise exception 'Only the Director, Principal, Deputy or School Admin can record leave for others' using errcode = '42501'; end if;
+    if v_school is null or not public.can_manage_leave() then raise exception 'Only the Director, Principal, Deputy or School Admin can record leave for others' using errcode = '42501'; end if;
     select q.name into v_name from public._staff_people(v_school) q where q.person_key = v_key;
     if v_name is null then raise exception 'Choose the staff member'; end if;
     if v_key = public._my_person_key() and not public._is_director() then raise exception 'Someone else has to approve your own leave' using errcode = '42501'; end if;
@@ -911,7 +912,7 @@ as $$
 declare q public.leave_requests; v_tid bigint; v_lessons int := 0; v_pay text;
 begin
   select * into q from public.leave_requests where id = p_id and school_id = public._staff_school() for update;
-  if q.id is null or not public.can_manage_staff() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if q.id is null or not public.can_manage_leave() then raise exception 'Not allowed' using errcode = '42501'; end if;
   if p_status not in ('approved', 'rejected') then raise exception 'Unknown decision'; end if;
   if q.status <> 'pending' then raise exception 'This request is already %', q.status; end if;
   if q.person_key = public._my_person_key() and not public._is_director() then raise exception 'Someone else has to approve your own leave' using errcode = '42501'; end if;
@@ -944,7 +945,7 @@ as $$
 declare q public.leave_requests; v_tid bigint; v_mgr boolean; c record;
 begin
   select * into q from public.leave_requests where id = p_id for update;
-  v_mgr := coalesce(q.school_id = public._staff_school() and public.can_manage_staff(), false);
+  v_mgr := coalesce(q.school_id = public._staff_school() and public.can_manage_leave(), false);
   if q.id is null or (v_mgr or (q.person_key = public._my_person_key() and q.school_id = public._home_school())) is not true then raise exception 'Not allowed' using errcode = '42501'; end if;
   if q.status not in ('pending', 'approved') then raise exception 'This request is already %', q.status; end if;
   if q.status = 'approved' and not v_mgr and q.starts_on <= public._today() then raise exception 'This leave has started. Ask the office to change it.'; end if;
@@ -967,7 +968,7 @@ returns jsonb language plpgsql stable security definer set search_path = public
 as $$
 declare v_school uuid := public._staff_school();
 begin
-  if v_school is null or not (public.can_manage_timetable() or public.can_manage_staff()) then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if v_school is null or not (public.can_manage_timetable() or public.can_manage_leave()) then raise exception 'Not allowed' using errcode = '42501'; end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('date', g.d, 'teacher_id', sp.teacher_id, 'name', sp.name, 'half_day', q.half_day,
              'lessons', (select count(*) from public.timetable x where x.school_id = v_school and x.teacher_id = sp.teacher_id and x.day = public._weekday(g.d)),
@@ -1005,15 +1006,15 @@ begin
   if v_school is null or not public.can_message() then raise exception 'Not allowed' using errcode = '42501'; end if;
   s := public._att_settings(v_school); perform public._leave_types(v_school);
   d := coalesce(p_day, (now() at time zone public._school_tz(v_school))::date);
-  return jsonb_build_object('day', d, 'can_manage', public.can_manage_staff(), 'working_day', extract(isodow from d)::int = any (s.work_days),
+  return jsonb_build_object('day', d, 'can_manage', public.can_manage_leave(), 'working_day', extract(isodow from d)::int = any (s.work_days),
     'settings', to_jsonb(s) - 'secret',
-    'types', case when public.can_manage_staff() then (select jsonb_agg(to_jsonb(t) order by t.sort, t.name) from public.leave_types t where t.school_id = v_school) end,
+    'types', case when public.can_manage_leave() then (select jsonb_agg(to_jsonb(t) order by t.sort, t.name) from public.leave_types t where t.school_id = v_school) end,
     'people', coalesce((select jsonb_agg(jsonb_build_object('person_key', p.person_key, 'name', p.name, 'job', p.job,
                  'in_at', a.in_at, 'out_at', a.out_at, 'late_min', a.late_min, 'method', a.in_method, 'distance', a.in_distance, 'note', a.note, 'edited_by', a.edited_by_name,
                  'status', case when a.in_at is not null or a.marked = 'present' then 'in' when a.marked = 'absent' then 'absent'
                                 when public._on_leave(v_school, p.person_key, d) then 'leave' else 'out' end) order by p.name)
                  from public._staff_people(v_school) p left join public.staff_attendance a on a.school_id = v_school and a.person_key = p.person_key and a.day = d), '[]'::jsonb),
-    'leave', case when public.can_manage_staff() then coalesce((select jsonb_agg(to_jsonb(q) - 'user_id' order by (q.status = 'pending') desc, q.starts_on desc)
+    'leave', case when public.can_manage_leave() then coalesce((select jsonb_agg(to_jsonb(q) - 'user_id' order by (q.status = 'pending') desc, q.starts_on desc)
                  from (select * from public.leave_requests where school_id = v_school and (status = 'pending' or ends_on > d - 90) order by (status = 'pending') desc, starts_on desc limit 200) q), '[]'::jsonb) end);
 end $$;
 
@@ -1072,7 +1073,7 @@ returns void language plpgsql security definer set search_path = public
 as $$
 declare v_school uuid := public._staff_school(); t jsonb;
 begin
-  if v_school is null or not public.can_manage_staff() then raise exception 'Only the Director, Principal, Deputy or School Admin can change this' using errcode = '42501'; end if;
+  if v_school is null or not public.can_manage_leave() then raise exception 'Only the Director, Principal, Deputy or School Admin can change this' using errcode = '42501'; end if;
   perform public._att_settings(v_school); perform public._leave_types(v_school);
   update public.staff_att_settings set
     lat = case when p ? 'lat' then nullif(p ->> 'lat', '')::double precision else lat end, lng = case when p ? 'lng' then nullif(p ->> 'lng', '')::double precision else lng end,
@@ -1174,7 +1175,7 @@ do $$ declare f text; begin
   end loop;
   for f in select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'public'::regnamespace
             and p.proname in ('push_status', 'push_test', 'can_review_chat', 'chat_unread', 'chat_home', 'chat_students', 'chat_open', 'chat_thread', 'chat_send', 'chat_report', 'chat_office_list',
-                              'chat_review', 'chat_office_action', 'chat_save_settings', 'can_manage_staff', 'staff_clock_code', 'staff_clock', 'my_staff_home', 'leave_ask', 'leave_decide', 'leave_cancel',
+                              'chat_review', 'chat_office_action', 'chat_save_settings', 'can_manage_leave', 'staff_clock_code', 'staff_clock', 'my_staff_home', 'leave_ask', 'leave_decide', 'leave_cancel',
                               'leave_cover', 'auto_cover', 'staff_register', 'staff_mark', 'staff_att_report', 'staff_save_settings') loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

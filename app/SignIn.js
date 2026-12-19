@@ -146,14 +146,23 @@ const SignIn = () => {
     setErrorMsg('');
 
     try {
-      // The database resolves school + ID to the account email; the users
-      // table itself is not readable before signing in.
-      const { data: email, error: lookupError } = await supabase.rpc('login_email', {
-        p_school_id: school.id,
-        p_role: selectedRole,
-        p_identifier: identifier,
-      });
-      if (lookupError) throw lookupError;
+      // The database turns school + ID into the account's email, and only for the
+      // right password, so nobody can look up another person's email.
+      let email = identifier.includes('@') ? identifier.toLowerCase() : null;
+      if (!email) {
+        const { data: found, error: lookupError } = await supabase.rpc('sign_in_email', {
+          p_school_id: school.id,
+          p_role: selectedRole,
+          p_identifier: identifier,
+          p_password: password,
+        });
+        if (lookupError) throw lookupError;
+        if (found?.wait) {
+          setErrorMsg('Too many wrong tries. Wait 15 minutes, or use Forgot Password.');
+          return;
+        }
+        email = found?.email;
+      }
       if (!email) {
         setErrorMsg(INVALID_CREDENTIALS);
         return;

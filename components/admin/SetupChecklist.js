@@ -16,9 +16,9 @@ const STEPS = [
   { key: 'terms', title: 'Add the term dates', icon: 'calendar-range', done: (s) => s.terms > 0,
     detail: 'Term 1–3 opening, half-term and closing dates. Fees, reports and the attendance register follow them.', action: 'calendar' },
   { key: 'teachers', title: 'Import teachers', icon: 'human-male-board', done: (s) => s.teachers > 0,
-    detail: 'TSC number, name and subjects. Teachers then sign up with their TSC number.', action: 'import:teachers' },
+    detail: 'TSC number, name and subjects. Then send them invite codes: School → Accounts & invites.', action: 'import:teachers' },
   { key: 'students', title: 'Import students', icon: 'account-school', done: (s) => s.students > 0,
-    detail: 'Admission number, name, class and a parent phone. Parents then sign up with the admission number.', action: 'import:students' },
+    detail: 'Admission number, name, class and a parent phone. Then send parents invite codes: School → Accounts & invites.', action: 'import:students' },
   { key: 'fees', title: "Import this term's fees", icon: 'cash-multiple', done: (s) => s.fees > 0,
     detail: 'What each learner owes this term and what they have paid so far.', action: 'import:fees' },
   { key: 'payment_methods', title: 'Add how parents pay', icon: 'cellphone-nfc', done: (s) => s.payment_methods > 0,
@@ -26,7 +26,7 @@ const STEPS = [
   { key: 'admins', title: 'Add office staff', icon: 'badge-account-horizontal-outline', done: (s) => s.admins > 1,
     detail: 'Bursar, secretary or transport manager accounts, each with their own Admin ID.', action: 'staff', optional: true },
   { key: 'transport', title: 'Set up transport', icon: 'bus-school', done: (s) => s.buses > 0 && s.drivers > 0,
-    detail: 'Buses, drivers (with phone numbers) and routes. Drivers sign up with their phone and share the bus location.', action: 'transport', optional: true },
+    detail: 'Buses, drivers (with phone numbers) and routes. Invite drivers with a code from School → Accounts & invites.', action: 'transport', optional: true },
 ];
 
 export default function SetupChecklist({ schoolName, onAction }) {

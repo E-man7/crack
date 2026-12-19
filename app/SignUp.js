@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Image, StyleSheet, Platform, ScrollView } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import supabase from './supabase';
 import tw from 'twrnc';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -24,6 +24,11 @@ const SignUp = () => {
   const [schools, setSchools] = useState([]);
   const [availableRoles, setAvailableRoles] = useState([]);
   const [admid, setAdmid] = useState('');
+  const route = useRoute();
+  const [inviteCode, setInviteCode] = useState(String(route.params?.code || ''));
+  const [invite, setInvite] = useState(null); // what the code is for, once checked
+  const [fullName, setFullName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
   // Inline messages: Alert.alert is a no-op on web.
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -38,7 +43,24 @@ const SignUp = () => {
   // Any edit dismisses the previous error.
   useEffect(() => {
     if (errorMsg) setErrorMsg('');
-  }, [selectedSchool, selectedRole, adm_no, tsc_number, phone, admid, email, password]);
+  }, [selectedSchool, selectedRole, adm_no, tsc_number, phone, admid, email, password, inviteCode, fullName, contactPhone]);
+
+  // An invite code fills in the school, role and ID.
+  useEffect(() => {
+    const clean = inviteCode.replace(/[^A-Za-z0-9]/g, '');
+    setInvite(null);
+    if (clean.length !== 8) return undefined;
+    let on = true;
+    supabase.rpc('invite_lookup', { p_code: clean }).then(({ data, error }) => {
+      if (!on || error) return;
+      setInvite(data);
+      if (!data?.found) return;
+      setSelectedSchool(data.school);
+      setSelectedRole(data.role);
+      ({ parent: setAdmNo, teacher: setTscNumber, driver: setPhone, admin: setAdmid })[data.role]?.(data.identifier || '');
+    });
+    return () => { on = false; };
+  }, [inviteCode]);
 
   // Calculate password strength
   useEffect(() => {
@@ -112,7 +134,7 @@ const SignUp = () => {
     },
     parent: {
       not_found: 'That admission number is not registered at the selected school.',
-      taken: 'An account already exists for this admission number. Sign in, or use Forgot Password.',
+      taken: 'This learner already has the most parent accounts allowed. Sign in, use Forgot Password, or ask the school office.',
     },
   };
 
@@ -153,6 +175,20 @@ const SignUp = () => {
       return;
     }
 
+    const code = inviteCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (code && (code.length !== 8 || invite?.found === false)) {
+      setErrorMsg('That invite code is wrong, already used or expired. Check it, or clear it to ask the school for approval.');
+      return;
+    }
+    if (!code && fullName.trim().length < 3) {
+      setErrorMsg('Enter your full name so the school knows who is asking');
+      return;
+    }
+    if (!code && selectedRole !== 'driver' && contactPhone.replace(/\D/g, '').length < 9) {
+      setErrorMsg('Enter your phone number so the school can check with you');
+      return;
+    }
+
     const schoolObj = schools.find(s => s.school_name === selectedSchool);
     if (!schoolObj) {
       setErrorMsg('Selected school not found.');
@@ -187,6 +223,9 @@ const SignUp = () => {
             tsc_number: selectedRole === 'teacher' ? identifier : null,
             phone: selectedRole === 'driver' ? identifier : null,
             admid: selectedRole === 'admin' ? identifier : null,
+            invite_code: code || null,
+            full_name: fullName.trim() || null,
+            contact_phone: (selectedRole === 'driver' ? identifier : contactPhone.trim()) || null,
           },
         },
       });
@@ -196,7 +235,7 @@ const SignUp = () => {
         // the same ID a moment ago). GoTrue hides the reason.
         setErrorMsg(
           /database error/i.test(error.message)
-            ? 'Those details could not be verified. Check them and try again.'
+            ? (code ? 'Those details do not match the invite code. Check them and try again.' : 'Those details could not be verified. Check them and try again.')
             : error.message
         );
         return;
@@ -208,11 +247,13 @@ const SignUp = () => {
 
       if (!data.session) {
         // Email confirmation is switched on: no session until they confirm.
-        setInfoMsg('Account created. Check your email to confirm it, then sign in.');
+        setInfoMsg(code ? 'Account created. Check your email to confirm it, then sign in.' : 'Account created. Check your email to confirm it. The school also has to approve you before you can see anything.');
         return;
       }
 
-      if (selectedRole === 'teacher') {
+      if (!code) {
+        navigation.replace('PendingAccount');
+      } else if (selectedRole === 'teacher') {
         navigation.replace('TeacherTabs');
       } else if (selectedRole === 'driver') {
         navigation.replace('DriverHome');
@@ -308,6 +349,36 @@ const SignUp = () => {
             : [tw`w-full bg-white p-6 mb-4`]
         ]}
       >
+        {/* Invite code */}
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
+          ]}
+        >
+          Invite code from the school
+        </Text>
+        <TextInput
+          data-cy="invite-code-input"
+          testID="invite-code-input"
+          style={[
+            tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+            Platform.OS === 'web' && { maxWidth: 320, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.85)' }
+          ]}
+          placeholder="e.g. K7PM3XQA"
+          value={inviteCode}
+          onChangeText={setInviteCode}
+          autoCorrect={false}
+          placeholderTextColor="#9ca3af"
+          returnKeyType="next"
+          autoCapitalize="characters"
+        />
+        <Text style={[tw`text-gray-500 self-start mb-5 ml-1 text-sm`, Platform.OS === 'web' && { marginLeft: 0, maxWidth: 320, color: '#d1d5db', marginBottom: 16 }]}>
+          {invite?.found ? `Code accepted: ${invite.school}${invite.role === 'parent' && invite.name ? `, parent of ${invite.name}` : ''}.`
+            : invite ? 'That code is wrong, already used or expired.'
+            : 'No code? Leave it empty. The school office will check and approve you.'}
+        </Text>
+
         {/* School Picker */}
         <Text
           style={[
@@ -419,6 +490,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="admid-input"
+              testID="admid-input"
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -452,6 +524,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="phone-input"
+              testID="phone-input"
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
                 Platform.OS === 'web' && {
@@ -487,6 +560,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="tsc-number-input"
+              testID="tsc-number-input"
               ref={tscRef}
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
@@ -522,6 +596,7 @@ const SignUp = () => {
             </Text>
             <TextInput
               data-cy="adm-no-input"
+              testID="adm-no-input"
               ref={admRef}
               style={[
                 tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
@@ -544,6 +619,56 @@ const SignUp = () => {
           </>
         )}
 
+        {/* Who is asking */}
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
+          ]}
+        >
+          Your full name
+        </Text>
+        <TextInput
+          data-cy="full-name-input"
+          testID="full-name-input"
+          style={[
+            tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+            Platform.OS === 'web' && { maxWidth: 320, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.85)' }
+          ]}
+          placeholder="Name and surname"
+          value={fullName}
+          onChangeText={setFullName}
+          autoCorrect={false}
+          placeholderTextColor="#9ca3af"
+          returnKeyType="next"
+          autoCapitalize="words"
+        />
+        {selectedRole !== 'driver' && (<>
+        <Text
+          style={[
+            tw`text-gray-700 self-start mb-2 ml-1 text-base`,
+            Platform.OS === 'web' && { marginLeft: 0, color: '#d1d5db' }
+          ]}
+        >
+          Your phone number
+        </Text>
+        <TextInput
+          data-cy="contact-phone-input"
+          testID="contact-phone-input"
+          style={[
+            tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
+            Platform.OS === 'web' && { maxWidth: 320, marginBottom: 16, backgroundColor: 'rgba(255,255,255,0.85)' }
+          ]}
+          placeholder="0712 345678"
+          value={contactPhone}
+          onChangeText={setContactPhone}
+          autoCorrect={false}
+          placeholderTextColor="#9ca3af"
+          returnKeyType="next"
+          keyboardType="phone-pad"
+        />
+        </>)}
+
         {/* Email Input */}
         <Text
           style={[
@@ -555,6 +680,7 @@ const SignUp = () => {
         </Text>
         <TextInput
           data-cy="email-input"
+          testID="email-input"
           ref={emailRef}
           style={[
             tw`w-full border border-gray-300 rounded-full px-5 py-4 text-base text-gray-900 mb-5 bg-white`,
@@ -599,6 +725,7 @@ const SignUp = () => {
         >
           <TextInput
             data-cy="password-input"
+            testID="password-input"
             ref={passwordRef}
             style={[
               tw`flex-1 px-5 py-4 text-base text-gray-900`,
@@ -658,6 +785,7 @@ const SignUp = () => {
         {/* Sign Up Button */}
         <TouchableOpacity
           data-cy="sign-up-btn"
+          testID="sign-up-btn"
           style={[
             Platform.OS === 'web'
               ? [styles.glassButton, isSubmitting && styles.glassButtonDisabled, { maxWidth: 320, marginBottom: 0 }]

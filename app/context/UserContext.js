@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import supabase from '../supabase'; // Ensure Supabase client is imported
 import { clearQueryCache } from '../queryClient';
@@ -37,6 +37,9 @@ export const UserProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Signed in, but the school has not let this account in yet (no profile row).
+  const [missingFor, setMissingFor] = useState(null);
+  const loadRef = useRef(null);
 
   useEffect(() => {
     let mounted = true;
@@ -50,6 +53,7 @@ export const UserProvider = ({ children }) => {
       setSession(nextSession);
 
       let profile = null;
+      let missing = null;
       if (nextSession?.user) {
         const uid = nextSession.user.id;
         // A different account on this phone than last time (e.g. the previous
@@ -70,14 +74,16 @@ export const UserProvider = ({ children }) => {
           profile = await readSavedProfile(uid);
         } else {
           profile = data ?? null;
-          if (profile) saveProfile(profile);
+          if (profile) saveProfile(profile); else missing = uid;
         }
       }
 
       if (!mounted || request !== latest) return;
       setUser(profile);
+      setMissingFor(missing);
       setLoading(false);
     };
+    loadRef.current = loadProfile;
 
     // supabase-js v2 emits INITIAL_SESSION on subscribe, so this one listener
     // covers app start as well as later sign-ins/outs. The fetch is deferred
@@ -113,8 +119,16 @@ export const UserProvider = ({ children }) => {
     };
   }, []);
 
+  /** Read the profile again (the school may have approved the account). */
+  const refreshProfile = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session) await loadRef.current?.(data.session);
+  }, []);
+
   const value = {
     user,
+    waiting: !!session && missingFor === session.user.id,
+    refreshProfile,
     setUser,
     session,
     loading,

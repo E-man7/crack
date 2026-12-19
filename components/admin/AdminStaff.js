@@ -62,7 +62,9 @@ export default function AdminStaff({ canManage }) {
     const { data, error: err } = await supabase.rpc('add_school_admin', { p_name: name.trim(), p_role: role, p_phone: phone.trim() || null });
     setSaving(false);
     if (err) { setError(err.message); return; }
-    setCreated({ name: name.trim(), role, admid: data });
+    // Their code; without it they would wait for approval.
+    const { data: codes } = await supabase.rpc('signup_invite', { p_role: 'admin', p_keys: [data] });
+    setCreated({ name: name.trim(), role, admid: data, code: codes?.[0]?.code });
     setName(''); setPhone('');
     load();
   };
@@ -85,7 +87,7 @@ export default function AdminStaff({ canManage }) {
           <Card style={{ marginTop: space.md }}>
             <Text style={[type.heading, { color: c.text }]}>Add office staff</Text>
             <Muted style={{ marginTop: 4 }}>
-              They sign up in the app as "Admin" with your school and the Admin ID shown after you add them.
+              They sign up in the app with the invite code shown after you add them.
             </Muted>
             <View style={{ marginTop: space.md }}>
               <Field label="Full name" value={name} onChangeText={setName} autoCapitalize="words" />
@@ -97,7 +99,7 @@ export default function AdminStaff({ canManage }) {
             </View>
             {created && (
               <InfoBanner tone="success" icon="key-outline" style={{ marginTop: space.md }}
-                message={`${created.name} (${created.role}) — Admin ID ${created.admid}. Share this ID with them to sign up.`} />
+                message={`${created.name} (${created.role}) — Admin ID ${created.admid}${created.code ? `, invite code ${created.code}. Give them the code to sign up; they sign in with the Admin ID.` : '. They sign up with this ID, then you approve them under School → Accounts & invites.'}`} />
             )}
           </Card>
         )}

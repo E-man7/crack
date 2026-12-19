@@ -41,6 +41,9 @@ export default function SchoolHub({ navigation }) {
           hint="Fee desk, who owes, reminders, statements, fee structure, reports" onPress={() => go('FinHome')} />}
         {!tools.can_finance && tools.can_setup_fees && <HubTile icon="file-table-outline" label="Fee structure" tone="success"
           hint="Fee items (Tuition, Bus, Uniform …) and what each class pays" onPress={() => go('FinBilling')} />}
+        {tools.can_approve_accounts && <HubTile icon="account-key-outline" label="Accounts & invites" tone={tools.accounts_waiting ? 'danger' : 'info'} badge={tools.accounts_waiting || null}
+          hint={tools.accounts_waiting ? 'People are waiting for you to check who they are' : 'Invite parents, teachers and drivers with a code; approve people who ask'}
+          onPress={() => go('SchAccounts', tools.accounts_waiting ? undefined : { tab: 'invite' })} />}
         <HubTile icon="message-text-outline" label="Messages" onPress={() => go('SchMessages')}
           hint={tools.can_message ? 'Notices to parents or staff by app and SMS; templates; scheduling' : `Message parents of ${tools.class_teacher_of || 'your class'}; your inbox`} />
         {(!!tools.tsc || tools.can_review_chat) && <HubTile icon="forum-outline" label="Chat with parents" tone="info" badge={tools.chat_unread || null}

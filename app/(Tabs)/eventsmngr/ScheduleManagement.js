@@ -676,7 +676,7 @@ function CoverTab({ data, tools, canEdit }) {
           <SectionTitle style={{ marginTop: 0 }}>Arrange cover</SectionTitle>
           {away.map((t) => (
             <View key={t.teacher_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-              <Text style={[type.body, { color: c.text, flex: 1 }]}>{t.name} is on leave{t.half_day ? ' (half day)' : ''} · {t.uncovered ? `${t.uncovered} of ${t.lessons} lessons to cover` : t.lessons ? 'all covered' : 'no lessons'}</Text>
+              <Text style={[type.body, { color: c.text, flex: 1 }]}>{t.name} is on leave{t.half_day ? ` (${t.half_part || 'half day'})` : ''} · {t.uncovered ? `${t.uncovered} of ${t.lessons} lessons to cover` : t.lessons ? 'all covered' : 'no lessons'}</Text>
               <Button small tone="ghost" label="Choose" onPress={() => setAbsent(String(t.teacher_id))} />
               {t.uncovered > 0 && <Button small icon="auto-fix" label="Cover all" loading={auto === String(t.teacher_id)} disabled={!!auto} onPress={() => autoCover(t)} />}
             </View>

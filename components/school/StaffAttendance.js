@@ -21,6 +21,7 @@ const isTime = (v) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(v || '');
 const days = (n) => `${Number(n)} day${Number(n) === 1 ? '' : 's'}`;
 const LEAVE_TONE = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'neutral' };
 const STATUS = { in: ['In', 'success'], out: ['Not in', 'warning'], absent: ['Absent', 'danger'], leave: ['On leave', 'info'] };
+const halfText = (q) => (q.half_day ? ` (${q.half_part || 'half day'})` : '');
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']].map(([value, label]) => ({ value, label }));
 
 function Toggle({ label, value, onChange }) {
@@ -34,16 +35,30 @@ function Toggle({ label, value, onChange }) {
 }
 
 /** This phone's position, or an error a person can act on. */
-async function whereAmI() {
+async function whereAmI(forCode) {
   if (Platform.OS !== 'web' && !(await Location.hasServicesEnabledAsync())) throw new Error('Turn on location (GPS) and try again.');
   const { status } = await Location.requestForegroundPermissionsAsync();
-  if (status !== 'granted') throw new Error('Allow location for this app to clock in, or use the code on the office screen.');
+  if (status !== 'granted') throw new Error(forCode ? 'Allow location for this app. The school checks that you are there when you use the code.' : 'Allow location for this app to clock in, or use the code on the office screen.');
   const got = await Promise.race([
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+    Location.getCurrentPositionAsync({ accuracy: forCode ? Location.Accuracy.Balanced : Location.Accuracy.High }),
     new Promise((_, no) => { setTimeout(() => no(new Error('Could not find your location. Step outside and try again.')), 20000); }),
   ]);
   return { lat: got.coords.latitude, lng: got.coords.longitude, accuracy: got.coords.accuracy, mocked: !!got.mocked };
 }
+
+// The office code changes every 30 seconds, so start finding the phone before the button is tapped.
+function useWarmLocation() {
+  const at = useRef(null);
+  const warm = () => {
+    if (at.current && Date.now() - at.current.t < 60000) return at.current.p;
+    const p = whereAmI(true);
+    at.current = { t: Date.now(), p };
+    p.catch(() => { at.current = null; }); // ask again next time
+    return p;
+  };
+  return warm;
+}
+const locArgs = (p) => ({ p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_accuracy: p?.accuracy ?? null, p_mocked: p?.mocked ?? false });
 
 export default function StaffAttendance({ tab: initialTab }) {
   const tools = useStaffTools();
@@ -52,9 +67,9 @@ export default function StaffAttendance({ tab: initialTab }) {
   const office = !!tools.can_message;
   const tabs = [{ value: 'me', label: 'Me', icon: 'account-clock-outline' },
     ...(office ? [{ value: 'register', label: 'Register', icon: 'clipboard-account-outline' }] : []),
-    ...(tools.can_manage_staff ? [{ value: 'leave', label: tools.leave_waiting ? `Leave (${tools.leave_waiting})` : 'Leave', icon: 'beach' }] : []),
+    ...(tools.can_manage_leave ? [{ value: 'leave', label: tools.leave_waiting ? `Leave (${tools.leave_waiting})` : 'Leave', icon: 'beach' }] : []),
     ...(office ? [{ value: 'report', label: 'Report', icon: 'chart-bar' }, { value: 'code', label: 'Clock-in screen', icon: 'qrcode' }] : []),
-    ...(tools.can_manage_staff ? [{ value: 'settings', label: 'Settings', icon: 'cog-outline' }] : [])];
+    ...(tools.can_manage_leave ? [{ value: 'settings', label: 'Settings', icon: 'cog-outline' }] : [])];
   return (
     <FinPage title="Staff attendance & leave" subtitle="Clock in at school and ask for leave.">
       {tabs.length > 1 && <Segments value={tab} onChange={setTab} options={tabs} />}
@@ -77,6 +92,7 @@ function Me() {
   const [msg, setMsg] = useState('');
   const [code, setCode] = useState('');
   const [ask, setAsk] = useState(false);
+  const warm = useWarmLocation();
   const d = h.data || {};
   if (h.loading) return <Muted style={{ marginTop: space.md }}>Loading…</Muted>;
   if (!d.staff) return <View style={{ marginTop: space.md }}><ErrorBanner message={h.error} onRetry={h.reload} /><InfoBanner message="Your account is not linked to a staff record at this school." /></View>;
@@ -85,8 +101,8 @@ function Me() {
   const clock = async (method) => {
     setBusy(method); setErr(''); setMsg('');
     try {
-      const p = method === 'location' ? await whereAmI() : null;
-      const r = await rpc('staff_clock', { p_action: action, p_method: method, p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_accuracy: p?.accuracy ?? null, p_mocked: p?.mocked ?? false, p_code: method === 'code' ? code : null });
+      const p = method === 'location' ? await whereAmI() : d.settings?.code_needs_location ? await warm() : null;
+      const r = await rpc('staff_clock', { p_action: action, p_method: method, ...locArgs(p), p_code: method === 'code' ? code : null });
       if (!r.ok) setErr(r.error);
       else {
         setCode('');
@@ -106,10 +122,11 @@ function Me() {
         {s.by_location && <Button icon="map-marker-check-outline" label={action === 'in' ? 'Clock in here' : today.out_at ? 'Clock out again' : 'Clock out here'} loading={busy === 'location'} disabled={!!busy} onPress={() => clock('location')} style={{ marginTop: space.md }} />}
         {s.by_code && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: space.md }}>
-            <Field label={s.by_location ? 'Or the 6-digit code on the office screen' : 'The 6-digit code on the office screen'} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder="000000" style={{ flex: 1, marginBottom: 0 }} />
+            <Field label={s.by_location ? 'Or the 6-digit code on the office screen' : 'The 6-digit code on the office screen'} value={code} onChangeText={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); if (v && s.code_needs_location) warm().catch(() => {}); }} keyboardType="number-pad" placeholder="000000" style={{ flex: 1, marginBottom: 0 }} />
             <Button tone="secondary" label={action === 'in' ? 'Clock in' : 'Clock out'} loading={busy === 'code'} disabled={!!busy || code.length !== 6} onPress={() => clock('code')} />
           </View>
         )}
+        {!!d.day_off && <InfoBanner message={`Today is a day off: ${d.day_off}.`} style={{ marginTop: space.sm }} />}
         {!s.by_location && !s.by_code && <InfoBanner message="The office has not set up clocking in yet. They can mark you present." />}
         <ErrorBanner message={err || h.error} />
         {!!msg && <InfoBanner tone="success" icon="check-circle-outline" message={msg} style={{ marginTop: space.sm }} />}
@@ -127,7 +144,7 @@ function Me() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.bodyStrong, { color: c.text }]}>{q.type_name} · {days(q.days)}</Text>
-              <Muted>{fmtDate(q.starts_on)}{q.ends_on !== q.starts_on ? ` – ${fmtDate(q.ends_on)}` : ''}{q.half_day ? ' (half day)' : ''}</Muted>
+              <Muted>{fmtDate(q.starts_on)}{q.ends_on !== q.starts_on ? ` – ${fmtDate(q.ends_on)}` : ''}{halfText(q)}</Muted>
               {!!q.decision_note && <Muted>{q.decided_by_name}: {q.decision_note}</Muted>}
             </View>
             <Badge label={q.status} tone={LEAVE_TONE[q.status]} />
@@ -147,7 +164,7 @@ function Me() {
 }
 
 function LeaveForm({ types, people, onClose, onSaved }) {
-  const [f, setF] = useState({ type_id: types[0]?.id || '', starts_on: '', ends_on: '', half_day: false, reason: '', person_key: '' });
+  const [f, setF] = useState({ type_id: types[0]?.id || '', starts_on: '', ends_on: '', half_day: false, half_part: '', reason: '', person_key: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -155,21 +172,23 @@ function LeaveForm({ types, people, onClose, onSaved }) {
   const save = async () => {
     if (people && !f.person_key) { setErr('Choose the staff member.'); return; }
     if (!isISODate(f.starts_on) || (f.ends_on && !isISODate(f.ends_on))) { setErr('Enter dates as YYYY-MM-DD.'); return; }
+    if (f.half_day && !f.half_part) { setErr('Choose morning or afternoon.'); return; }
     setBusy(true); setErr('');
     try { onSaved(await rpc('leave_ask', { p: f })); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   return (
-    <Sheet visible title={people ? 'Record leave' : 'Ask for leave'} subtitle={people ? 'Recorded as approved.' : 'The Director, Principal, Deputy or School Admin decides.'} onClose={onClose}
+    <Sheet visible title={people ? 'Record leave' : 'Ask for leave'} subtitle={people ? 'Recorded as approved. They are told.' : 'The Director, Principal, Deputy or School Admin decides.'} onClose={onClose}
       footer={<><Button tone="secondary" label="Close" onPress={onClose} style={{ marginRight: 8 }} /><Button icon="send" label={people ? 'Record' : 'Send request'} loading={busy} onPress={save} /></>}>
       {people && <LabeledChips label="Staff member" options={people.map((p) => ({ value: p.person_key, label: p.name }))} value={f.person_key} onChange={set('person_key')} />}
       <LabeledChips label="Type of leave" options={types.map((t) => ({ value: t.id, label: t.paid ? t.name : `${t.name} (no pay)` }))} value={f.type_id} onChange={set('type_id')} />
-      {type1?.days_per_year != null && type1.used != null && <Muted style={{ marginBottom: space.sm }}>{Math.max(Number(type1.days_per_year) - Number(type1.used), 0)} days left this year.{type1.calendar_days ? ' Weekends count.' : ' Only working days count.'}</Muted>}
+      {type1?.days_per_year != null && type1.used != null && <Muted style={{ marginBottom: space.sm }}>{Math.max(Number(type1.days_per_year) - Number(type1.used), 0)} days left this year.{type1.calendar_days ? ' Weekends count.' : ' Weekends and public holidays are not counted.'}</Muted>}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Field label="First day" value={f.starts_on} onChangeText={set('starts_on')} placeholder="YYYY-MM-DD" style={{ flex: 1 }} />
         {!f.half_day && <Field label="Last day" value={f.ends_on} onChangeText={set('ends_on')} placeholder="Same day" style={{ flex: 1 }} />}
       </View>
       <Toggle label="Half a day" value={f.half_day} onChange={set('half_day')} />
+      {f.half_day && <LabeledChips label="Which half are you away?" options={[{ value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' }]} value={f.half_part} onChange={set('half_part')} />}
       <Field label="Reason (only the people who decide see it)" value={f.reason} onChangeText={set('reason')} multiline />
       <ErrorBanner message={err} />
     </Sheet>
@@ -195,7 +214,7 @@ function Register() {
         <Button small tone="secondary" icon="refresh" label="Refresh" loading={r.refreshing} onPress={r.refresh} />
       </View>
       <ErrorBanner message={r.error} onRetry={r.reload} />
-      {r.data && !d.working_day && <InfoBanner message="This is not a working day." style={{ marginTop: space.sm }} />}
+      {r.data && !d.working_day && <InfoBanner message={d.day_off ? `Day off: ${d.day_off}.` : 'This is not a working day.'} style={{ marginTop: space.sm }} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, marginTop: space.sm }}>
         <StatTile label="In" value={String(n('in'))} icon="account-check-outline" tone="success" />
         <StatTile label="Not in" value={String(n('out'))} icon="account-question-outline" tone="warning" />
@@ -210,6 +229,7 @@ function Register() {
               <Text style={[type.bodyStrong, { color: c.text }]}>{p.name}</Text>
               <Muted style={{ fontSize: 12 }}>{p.job}{p.in_at ? ` · in ${hm(p.in_at)}` : ''}{p.out_at ? `, out ${hm(p.out_at)}` : ''}{p.method ? ` · by ${p.method}${p.distance != null ? ` (${p.distance} m)` : ''}` : ''}</Muted>
               {!!(p.edited_by || p.note) && <Muted style={{ fontSize: 12 }}>{p.edited_by ? `Set by ${p.edited_by}` : ''}{p.note ? ` · ${p.note}` : ''}</Muted>}
+              {p.changes > 0 && <Muted style={{ fontSize: 12 }}>Changed by the office {p.changes} time{p.changes === 1 ? '' : 's'}</Muted>}
             </View>
             {p.late_min > 0 && <Badge tone="danger" label={`${p.late_min} min late`} />}
             <Badge label={STATUS[p.status][0]} tone={STATUS[p.status][1]} />
@@ -225,7 +245,11 @@ function MarkSheet({ day, person, onClose, onSaved }) {
   const [f, setF] = useState({ in: person.in_at ? hm(person.in_at) : '', out: person.out_at ? hm(person.out_at) : '', note: person.note || '' });
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const own = !!person.in_at && ['location', 'code'].includes(person.method);
+  const log = useLoad(() => (person.changes > 0 ? rpc('staff_att_history', { p_day: day, p_key: person.person_key }) : Promise.resolve([])), [day, person.person_key]);
+  const was = (x) => (!x ? 'nothing' : x.marked === 'absent' ? 'absent' : x.in_at ? `in ${hm(x.in_at)}${x.out_at ? `, out ${hm(x.out_at)}` : ''}${['location', 'code'].includes(x.in_method) ? ' (clocked in by phone)' : ''}` : 'present');
   const save = async (status) => {
+    if (own && f.note.trim().length < 3) { setErr('They clocked in themselves. Write in the note why you are changing it.'); return; }
     if (status === 'present' && [f.in, f.out].some((v) => v && !isTime(v))) { setErr('Enter times like 07:45.'); return; }
     setBusy(status); setErr('');
     try { await rpc('staff_mark', { p_day: day, p_key: person.person_key, p: { ...f, status } }); onSaved(); } catch (e) { setErr(e.message); }
@@ -242,7 +266,8 @@ function MarkSheet({ day, person, onClose, onSaved }) {
       </View>
       <Field label="Note" value={f.note} onChangeText={(v) => setF((x) => ({ ...x, note: v }))} placeholder="e.g. Phone battery was flat" />
       <ErrorBanner message={err} />
-      <Muted>Your name is saved with the change.</Muted>
+      <Muted>Your name is saved with the change, and what was there before is kept.</Muted>
+      {(log.data || []).map((x) => <Muted key={x.at} style={{ fontSize: 12, marginTop: 4 }}>{hm(x.at)} {x.by}: {was(x.before)} → {x.after ? was(x.after) : 'cleared'}{x.note ? ` · ${x.note}` : ''}</Muted>)}
     </Sheet>
   );
 }
@@ -295,7 +320,7 @@ function LeaveDesk() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.bodyStrong, { color: c.text }]}>{q.name}</Text>
-              <Text style={[type.body, { color: c.text }]}>{q.type_name}{q.paid ? '' : ' (no pay)'} · {days(q.days)} · {fmtDate(q.starts_on)}{q.ends_on !== q.starts_on ? ` – ${fmtDate(q.ends_on)}` : ''}</Text>
+              <Text style={[type.body, { color: c.text }]}>{q.type_name}{q.paid ? '' : ' (no pay)'} · {days(q.days)} · {fmtDate(q.starts_on)}{q.ends_on !== q.starts_on ? ` – ${fmtDate(q.ends_on)}` : ''}{halfText(q)}</Text>
               {!!q.reason && <Muted>{q.reason}</Muted>}
               {!!q.decided_by_name && <Muted style={{ fontSize: 12 }}>{q.status} by {q.decided_by_name}{q.decision_note ? `: ${q.decision_note}` : ''}</Muted>}
             </View>
@@ -417,6 +442,8 @@ function Settings() {
           </View>
         </>)}
         <Toggle label="By the code on the office screen" value={f.by_code} onChange={set('by_code')} />
+        {f.by_code && <Toggle label="With the code, also check the phone is at school" value={f.code_needs_location} onChange={set('code_needs_location')} />}
+        {f.by_code && f.code_needs_location && !(f.lat && f.lng) && <InfoBanner tone="warning" message="This check starts once the school’s location is saved. Turn on By location, tap Use my location now, then save." />}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: space.sm }}>
           <Field label="Work starts" value={f.work_start} onChangeText={set('work_start')} style={{ flex: 1 }} />
           <Field label="Late after (min)" value={f.grace_min} onChangeText={set('grace_min')} keyboardType="numeric" style={{ flex: 1 }} />
@@ -424,6 +451,7 @@ function Settings() {
         </View>
         <MultiChips label="Working days" options={WEEK} value={f.work_days} onChange={set('work_days')} />
       </Card>
+      <Holidays />
       <Card style={{ marginTop: space.sm }}>
         <SectionTitle style={{ marginTop: 0 }}>Types of leave</SectionTitle>
         <Muted>The numbers are starting points from the Employment Act. Check them against your staff contracts. Leave days empty for no limit.</Muted>
@@ -447,6 +475,46 @@ function Settings() {
   );
 }
 
+// Public holidays and the school's own days off: not counted as leave, late or uncovered lessons.
+function Holidays() {
+  const c = useColors();
+  const [year, setYear] = useState(Number(todayKE().slice(0, 4)));
+  const l = useLoad(() => rpc('staff_holiday_list', { p_year: year }), [year]);
+  const [day, setDay] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const save = async (d, n, off) => {
+    if (!isISODate(d)) { setErr('Enter the day as YYYY-MM-DD.'); return; }
+    setBusy(d); setErr('');
+    try { await rpc('staff_holiday_save', { p_day: d, p_name: n, p_off: off }); setDay(''); setName(''); await l.reload(); } catch (e) { setErr(e.message); }
+    setBusy('');
+  };
+  return (
+    <Card style={{ marginTop: space.sm }}>
+      <SectionTitle style={{ marginTop: 0 }}>Days off in {year}</SectionTitle>
+      <Muted>Not counted as leave, and nobody is late. Kenya’s fixed public holidays are filled in. Add Idd days and any extra holiday the Government announces.</Muted>
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+        <Button small tone="ghost" icon="chevron-left" label={String(year - 1)} onPress={() => setYear(year - 1)} />
+        <Button small tone="ghost" icon="chevron-right" label={String(year + 1)} onPress={() => setYear(year + 1)} />
+      </View>
+      {(l.data || []).map((h) => (
+        <View key={h.day} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+          <Text style={[type.body, { color: h.off ? c.text : c.muted, flex: 1 }]}>{fmtDate(h.day)} · {h.name}{h.off ? '' : ' (school works)'}</Text>
+          {h.own ? <Button small tone="ghost" label="Undo" loading={busy === h.day} onPress={() => save(h.day, h.name, null)} />
+            : <Button small tone="ghost" label="We work" loading={busy === h.day} onPress={() => save(h.day, h.name, false)} />}
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: space.sm }}>
+        <Field label="Day" value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" style={{ flex: 1, marginBottom: 0 }} />
+        <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Idd-ul-Fitr" style={{ flex: 2, marginBottom: 0 }} />
+        <Button label="Add" loading={!!day && busy === day} disabled={!day || name.trim().length < 2} onPress={() => save(day, name, true)} />
+      </View>
+      <ErrorBanner message={err || l.error} />
+    </Card>
+  );
+}
+
 // ── Opened by scanning the office QR code (school360://clock/123456) ──────────────────────────
 export function ClockByCode({ navigation, route }) {
   const c = useColors();
@@ -454,10 +522,12 @@ export function ClockByCode({ navigation, route }) {
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [today, setToday] = useState(undefined);
-  useEffect(() => { rpc('my_staff_home').then((h) => setToday(h?.staff ? h.today || {} : null)).catch((e) => setRes({ ok: false, error: e.message })); }, []);
+  const warm = useWarmLocation();
+  const needsLoc = useRef(false);
+  useEffect(() => { rpc('my_staff_home').then((h) => { needsLoc.current = !!h?.settings?.code_needs_location; if (needsLoc.current) warm().catch(() => {}); setToday(h?.staff ? h.today || {} : null); }).catch((e) => setRes({ ok: false, error: e.message })); }, []);
   const go = async (action) => {
     setBusy(true);
-    try { setRes({ ...(await rpc('staff_clock', { p_action: action, p_method: 'code', p_code: code })), action }); } catch (e) { setRes({ ok: false, error: e.message }); }
+    try { setRes({ ...(await rpc('staff_clock', { p_action: action, p_method: 'code', p_code: code, ...locArgs(needsLoc.current ? await warm() : null) })), action }); } catch (e) { setRes({ ok: false, error: e.message }); }
     setBusy(false);
   };
   const { user } = useUser();

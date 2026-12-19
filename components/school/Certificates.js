@@ -21,6 +21,7 @@ async function printCert(id, ready) {
 export default function CertificatesHome() {
   const [q, setQ] = useState('');
   const l = useLoad(() => rpc('cert_list', { p_q: q }), [q]);
+  const ok = useLoad(() => rpc('school_confirmed'), []);
   const [make, setMake] = useState(null);
   const [cancel, setCancel] = useState(null);
   const [busy, setBusy] = useState('');
@@ -32,6 +33,7 @@ export default function CertificatesHome() {
         <Button small icon="certificate-outline" label="Leaving certificate" onPress={() => setMake('leaving')} style={{ marginRight: 8 }} />
         <Button small tone="secondary" icon="file-document-outline" label="Transcript" onPress={() => setMake('transcript')} />
       </>}>
+      {ok.data === false && <InfoBanner tone="warning" style={{ marginTop: space.md }} message="School360 has not confirmed this school yet, so anyone who scans a certificate sees a warning. Contact School360 to be confirmed." />}
       <Field placeholder="Search name, admission number or certificate number" value={q} onChangeText={setQ} autoCorrect={false} style={{ marginTop: space.md }} />
       <ErrorBanner message={err} />
       <DataTable rows={l.data || []} empty={{ title: 'None issued yet', message: 'Choose a learner to issue the first one.' }} columns={[
@@ -47,7 +49,7 @@ export default function CertificatesHome() {
           </View>) },
       ]} />
       {make && <IssueSheet kind={make} onClose={() => setMake(null)} onIssued={(c) => { setMake(null); l.reload(); print(c, c); }} />}
-      <ReasonPrompt visible={!!cancel} title={`Cancel ${cancel?.serial || ''}?`} message="Anyone who scans it will see that it was cancelled. This cannot be undone." confirmLabel="Cancel certificate" danger minLength={3}
+      <ReasonPrompt visible={!!cancel} title={`Cancel ${cancel?.serial || ''}?`} message="Anyone who scans it will see that it was cancelled. This cannot be undone. A learner who left with it goes back to their class." confirmLabel="Cancel certificate" danger minLength={3}
         onClose={() => setCancel(null)} onSubmit={async (reason) => { await rpc('cert_void', { p_id: cancel.id, p_reason: reason }); l.reload(); }} />
     </FinPage>
   );
@@ -68,7 +70,7 @@ function IssueSheet({ kind, onClose, onIssued }) {
       if (!on) return;
       setD(x);
       setF({ admitted_on: x.admitted_on || '', admitted_class: x.admitted_class || '', left_on: todayKE(), left_class: x.class || '', reason: '', conduct: 'Good', ability: '', activities: x.activities || '', remarks: '', signed_by: '',
-        add_alumni: true, include_cbe: true, exams: (x.transcript?.exams || []).map((e) => e.id) });
+        add_alumni: true, take_off: true, include_cbe: true, exams: (x.transcript?.exams || []).map((e) => e.id) });
     }).catch((e) => on && setErr(e.message));
     return () => { on = false; };
   }, [student]);
@@ -109,6 +111,12 @@ function IssueSheet({ kind, onClose, onIssued }) {
           <LabeledChips label="Conduct" options={['Excellent', 'Very good', 'Good', 'Satisfactory'].map((v) => ({ value: v, label: v }))} value={f.conduct} onChange={set('conduct')} />
           <Field label="Academic ability (optional)" value={f.ability} onChangeText={set('ability')} placeholder="e.g. Hard-working, above average in sciences" />
           <Field label="Clubs, sports and posts held" value={f.activities} onChangeText={set('activities')} multiline />
+          {!!d.class && !d.left_on && (
+            <Pressable onPress={() => set('take_off')(!f.take_off)} accessibilityRole="checkbox" accessibilityState={{ checked: f.take_off }} style={{ marginBottom: space.md }}>
+              <Badge icon={f.take_off ? 'check' : undefined} tone={f.take_off ? 'success' : 'neutral'} label="Take the learner off the class list" />
+              <Muted style={{ fontSize: 12 }}>From the day they left: no class notices, chat, registers or new bills. Their records and any fees owed stay. Bus, boarding bed and library books are not changed: check those yourself.</Muted>
+            </Pressable>
+          )}
           <Pressable onPress={() => set('add_alumni')(!f.add_alumni)} accessibilityRole="checkbox" accessibilityState={{ checked: f.add_alumni }} style={{ marginBottom: space.md }}>
             <Badge icon={f.add_alumni ? 'check' : undefined} tone={f.add_alumni ? 'success' : 'neutral'} label="Add to the alumni register" />
             <Muted style={{ fontSize: 12 }}>They are not contacted until they agree on the alumni page.</Muted>

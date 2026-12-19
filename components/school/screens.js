@@ -3,6 +3,7 @@
 import React from 'react';
 import { StackPage } from '../admin/StackPage';
 import SchoolHub from './SchoolHub';
+import Accounts from './Accounts';
 import Messages from './Messages';
 import ExamsHome, { ExamAnalysis, ExamDetail, MarksEntry } from './Exams';
 import BoardingHome, { Dorms, Exeats, PocketMoney, Rollcall, Sickbay } from './Boarding';
@@ -29,6 +30,7 @@ import HealthHome, { HealthProfile } from './Health';
 
 const SCREENS = [
   ['SchHub', 'School', SchoolHub],
+  ['SchAccounts', 'Accounts & invites', Accounts],
   ['SchMessages', 'Messages', Messages],
   ['SchExams', 'Exams', ExamsHome],
   ['SchExam', 'Exam', ExamDetail],

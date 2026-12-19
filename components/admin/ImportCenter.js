@@ -231,12 +231,12 @@ export default function ImportCenter({ initialType = 'students' }) {
             )}
             {kind === 'students' && result.inserted > 0 && (
               <Muted style={{ marginTop: space.md }}>
-                Parents can now sign up in the app with the school name and their child's admission number.
+                Next, open School → Accounts & invites to send parents a code. A parent without a code can still sign up, and waits for your approval.
               </Muted>
             )}
             {kind === 'teachers' && result.inserted > 0 && (
               <Muted style={{ marginTop: space.md }}>
-                Teachers can now sign up in the app with the school name and their TSC number.
+                Next, open School → Accounts & invites to give teachers a code. Without one they wait for your approval.
               </Muted>
             )}
           </Card>
