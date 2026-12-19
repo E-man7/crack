@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "1031908092002",
+    "firebase_url": "https://school360-534a4-default-rtdb.firebaseio.com",
+    "project_id": "school360-534a4",
+    "storage_bucket": "school360-534a4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031908092002:android:356fdb33fc66b6e0dcc93b",
+        "android_client_info": {
+          "package_name": "com.yourcompany.LTrack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBazasijSfIvFqt172bdVVXZ8yZQG-VoE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
