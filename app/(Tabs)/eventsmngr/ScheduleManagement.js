@@ -624,7 +624,14 @@ function CoverTab({ data, tools, canEdit }) {
   const [day, setDay] = useState([]);
   const [mine, setMine] = useState([]);
   const [err, setErr] = useState('');
+  const [away, setAway] = useState([]);
+  const [auto, setAuto] = useState('');
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const loadAway = useCallback(async () => {
+    if (!valid || !canEdit) return;
+    try { setAway((await rpc('leave_cover', { p_from: date, p_to: date })) || []); } catch { setAway([]); } // leave not installed yet
+  }, [date, valid, canEdit]);
+  useEffect(() => { loadAway(); }, [loadAway]);
   const loadDay = useCallback(async () => {
     if (!valid) return;
     try { setDay((await rpc('cover_day', { p_date: date })) || []); } catch (e) { setErr(e.message); }
@@ -640,8 +647,18 @@ function CoverTab({ data, tools, canEdit }) {
     try {
       await rpc('assign_cover', { p_date: date, p_period: l.period, p_class: l.class_name, p_absent: Number(absent), p_cover: coverId, p_note: null });
       supabase.functions.invoke('sms-send', { body: {} }).catch(() => {});
-      await Promise.all([loadPlan(), loadDay()]);
+      await Promise.all([loadPlan(), loadDay(), loadAway()]);
     } catch (e) { say('Could not assign', e.message); }
+  };
+  const autoCover = async (t) => {
+    setAuto(String(t.teacher_id));
+    try {
+      const r = await rpc('auto_cover', { p_date: date, p_teacher: t.teacher_id });
+      supabase.functions.invoke('sms-send', { body: {} }).catch(() => {});
+      await Promise.all([loadPlan(), loadDay(), loadAway()]);
+      say('Cover arranged', `${r.assigned} lesson${r.assigned === 1 ? '' : 's'} given to free teachers.${r.none_free ? ` ${r.none_free} had nobody free: arrange ${r.none_free === 1 ? 'it' : 'them'} by hand.` : ''}`);
+    } catch (e) { say('Could not arrange cover', e.message); }
+    setAuto('');
   };
   const remove = async (id) => { try { await rpc('remove_cover', { p_id: id }); await Promise.all([loadPlan(), loadDay()]); } catch (e) { say('Error', e.message); } };
   return (
@@ -657,6 +674,13 @@ function CoverTab({ data, tools, canEdit }) {
       {canEdit ? (
         <Card>
           <SectionTitle style={{ marginTop: 0 }}>Arrange cover</SectionTitle>
+          {away.map((t) => (
+            <View key={t.teacher_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+              <Text style={[type.body, { color: c.text, flex: 1 }]}>{t.name} is on leave{t.half_day ? ' (half day)' : ''} · {t.uncovered ? `${t.uncovered} of ${t.lessons} lessons to cover` : t.lessons ? 'all covered' : 'no lessons'}</Text>
+              <Button small tone="ghost" label="Choose" onPress={() => setAbsent(String(t.teacher_id))} />
+              {t.uncovered > 0 && <Button small icon="auto-fix" label="Cover all" loading={auto === String(t.teacher_id)} disabled={!!auto} onPress={() => autoCover(t)} />}
+            </View>
+          ))}
           <View style={[styles.pickerBox, { borderColor: c.border }]}>
             <Picker selectedValue={absent} onValueChange={(v) => setAbsent(String(v))} style={{ color: c.text }}>
               <Picker.Item label="Who is absent?" value="" />

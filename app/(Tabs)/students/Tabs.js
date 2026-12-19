@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { palette } from '../../../constants/theme';
 import { View, TouchableOpacity, Modal, StyleSheet, Text, Platform, Alert, Image, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { registerForPushNotifications, unregisterPushNotifications } from '../../../utils/pushNotifications';
 import Home from './Home';
 import Progress from './Progress';
 import Assignments from './Assignments';
@@ -24,6 +23,10 @@ import { ParentHealth } from '../../../components/school/Health';
 import MyChildren from '../../../components/school/Family';
 import { ParentReportCards } from '../../../components/school/Cbe';
 import { ParentMeetings } from '../../../components/school/Meetings';
+import { ParentChat } from '../../../components/school/Chat';
+import { ParentClubs } from '../../../components/school/Clubs';
+import { MyCertificates } from '../../../components/school/Certificates';
+import { useUser } from '../../context/UserContext';
 import Profile from '../../Profile';
 import { useTheme } from '../../ThemeContext';
 import supabase from '../../supabase';
@@ -59,12 +62,6 @@ const TabNavigator = ({ navigation }) => {
   // Bottom tabs on phones, rail / sidebar on tablets and desktop (web and native).
   const nav = useNavLayout();
 
-  // Register this phone for transport push alerts (student and parent accounts).
-  useEffect(() => {
-    registerForPushNotifications().catch(error =>
-      console.warn('Push registration failed:', error?.message || error));
-  }, []);
-
   // Name + photo for the header/menu; cached so it shows offline too.
   const { data: studentInfo } = useCachedQuery('student-header', async ({ user }) => {
     if (!user?.user_metadata?.adm_no) return null;
@@ -96,7 +93,6 @@ const TabNavigator = ({ navigation }) => {
   };
 
   const signOut = async () => {
-    await unregisterPushNotifications();
     await signOutOfApp();
     if (Platform.OS === 'web') {
       window.location.reload();
@@ -106,10 +102,14 @@ const TabNavigator = ({ navigation }) => {
   };
 
   // Family screens, listed in the wide-screen sidebar and in the phone menu.
+  const isParent = useUser().user?.role === 'parent';
   const parentLinks = [
+    ...(isParent ? [{ key: 'chat', label: 'Chat with teachers', icon: 'forum-outline', screen: 'ParentChat' }] : []),
     { key: 'children', label: 'My children', icon: 'account-switch-outline', screen: 'MyChildren' },
     { key: 'reportcards', label: 'Report cards', icon: 'file-document-outline', screen: 'ParentReportCards' },
     { key: 'meetings', label: 'Meetings', icon: 'calendar-account-outline', screen: 'ParentMeetings' },
+    { key: 'clubs', label: 'Clubs & sports', icon: 'soccer', screen: 'ParentClubs' },
+    { key: 'certificates', label: 'Certificates', icon: 'certificate-outline', screen: 'MyCertificates' },
     { key: 'forms', label: 'Forms & RSVPs', icon: 'file-sign', screen: 'ParentForms' },
     { key: 'library', label: 'Library books', icon: 'bookshelf', screen: 'ParentLibrary' },
     { key: 'conduct', label: 'Conduct', icon: 'star-check-outline', screen: 'ParentConduct' },
@@ -427,6 +427,9 @@ const Tabs = ({ navigation }) => {
       />
       <Stack.Screen name="ParentReportCards" component={ParentReportCards} options={{ title: 'Report cards', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentMeetings" component={ParentMeetings} options={{ title: 'Meetings', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="ParentChat" component={ParentChat} options={{ title: 'Chat with teachers', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="ParentClubs" component={ParentClubs} options={{ title: 'Clubs & sports', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="MyCertificates" component={MyCertificates} options={{ title: 'Certificates', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentForms" component={ParentForms} options={{ title: 'Forms & RSVPs', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentLibrary" component={ParentLibrary} options={{ title: 'Library books', headerBackTitle: 'Back' }} />
       <Stack.Screen name="ParentConduct" component={ParentConduct} options={{ title: 'Conduct', headerBackTitle: 'Back' }} />

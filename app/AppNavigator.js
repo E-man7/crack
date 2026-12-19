@@ -19,6 +19,8 @@ import ForgotPassword from './ForgotPassword';
 import UpdatePassword from './UpdatePassword';
 import supabase from './supabase';
 import { linking, documentTitle } from './navigation/linking';
+import PushBridge, { navigationRef } from './navigation/pushBridge';
+import { ClockByCode } from '../components/school/StaffAttendance';
 
 const Stack = createStackNavigator();
 
@@ -79,6 +81,8 @@ const DriverScreen = guarded(DriverHome, ['driver']);
 const AdminScreen = guarded(AdminPortal, ['admin']);
 // Teachers open it from their menu; non-teaching transport managers sign in to it.
 const TransportScreen = guarded(TransportTabs, ['teacher', 'admin']);
+// Opened by scanning the QR code on the office screen.
+const ClockScreen = guarded(ClockByCode, ['teacher', 'admin']);
 
 const AppNavigator = () => {
   const { session, loading, user } = useUser();
@@ -89,7 +93,8 @@ const AppNavigator = () => {
   const initialRoute = session && user ? homeFor(user) : 'SignIn';
 
   return (
-    <NavigationContainer linking={linking} documentTitle={documentTitle} fallback={<Loading />}>
+    <NavigationContainer ref={navigationRef} linking={linking} documentTitle={documentTitle} fallback={<Loading />}>
+      <PushBridge />
       <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="SignIn" component={SignIn} />
         <Stack.Screen name="SignUp" component={SignUp} />
@@ -107,6 +112,7 @@ const AppNavigator = () => {
         <Stack.Screen name="PublicGive" component={PublicGivePage} />
         <Stack.Screen name="PublicAlumni" component={PublicAlumniPage} />
         <Stack.Screen name="TransportTabs" component={TransportScreen} />
+        <Stack.Screen name="Clock" component={ClockScreen} options={{ headerShown: true, title: 'Staff clock-in' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

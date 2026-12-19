@@ -1,8 +1,9 @@
-// Expo push registration for students and parents.
+// Expo push registration for everyone who signs in (families, teachers, office).
 //
 // The device's Expo push token is stored server-side (register_push_token,
-// migration …0008) against the signed-in admission number, so transport alerts
-// sent by the gps-ingest function reach both the student and the parent.
+// migration …0008) against the signed-in account. Bus alerts are sent by the
+// gps-ingest function; every other notice and chat message by push-send
+// (migration 20261218000013). Android also needs Firebase: see android/app/build.gradle.
 // Push needs a development or store build: Expo Go and simulators are skipped.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -13,6 +14,13 @@ import supabase from '../app/supabase';
 export const TRANSPORT_CHANNEL = 'transport';
 
 let registeredToken = null;
+
+// Each Android channel gets its own switch in the phone's settings.
+const CHANNELS = [
+  [TRANSPORT_CHANNEL, 'Bus alerts'],
+  ['notices', 'School notices'],
+  ['chat', 'Chat messages'],
+];
 
 // Show transport alerts as banners even while the app is open.
 if (Platform.OS !== 'web') {
@@ -32,12 +40,12 @@ export async function registerForPushNotifications() {
   if (Platform.OS === 'web' || !Device.isDevice) return null;
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(TRANSPORT_CHANNEL, {
-      name: 'Bus alerts',
+    await Promise.all(CHANNELS.map(([id, name]) => Notifications.setNotificationChannelAsync(id, {
+      name,
       importance: Notifications.AndroidImportance.HIGH,
       sound: 'default',
       vibrationPattern: [0, 250, 250, 250],
-    });
+    })));
   }
 
   let { status } = await Notifications.getPermissionsAsync();
@@ -71,4 +79,21 @@ export async function unregisterPushNotifications() {
   } finally {
     registeredToken = null;
   }
+}
+
+/** Call back with a notification's data when it is tapped, including the one that opened the app. Returns a stop function. */
+export function onNotificationTap(handler) {
+  if (Platform.OS === 'web') return () => {};
+  const seen = new Set();
+  const handle = (response) => {
+    const req = response?.notification?.request;
+    if (!req || seen.has(req.identifier)) return;
+    seen.add(req.identifier);
+    handler(req.content?.data || {});
+  };
+  Notifications.getLastNotificationResponseAsync()
+    .then((r) => { if (r) { handle(r); Notifications.clearLastNotificationResponseAsync?.().catch(() => {}); } })
+    .catch(() => {});
+  const sub = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => sub.remove();
 }

@@ -39,7 +39,7 @@ export default function Messages({ tab: initialTab }) {
     { value: 'sent', label: 'Sent', icon: 'history' },
     ...(leader ? [{ value: 'templates', label: 'Templates', icon: 'text-box-multiple-outline' }] : []),
     { value: 'alerts', label: 'Attendance alerts', icon: 'bell-alert-outline' },
-    ...(leader ? [{ value: 'channels', label: 'WhatsApp & USSD', icon: 'whatsapp' }] : []),
+    ...(leader ? [{ value: 'channels', label: 'App, WhatsApp & USSD', icon: 'cellphone-message' }] : []),
   ];
   return (
     <FinPage title="Messages" subtitle={leader ? 'Reach parents and staff by app notification and SMS.' : `Message the parents of ${tools.class_teacher_of || 'your class'}.`}>
@@ -488,6 +488,35 @@ const PARENT_CHANNELS = [
   { value: 'whatsapp_sms', label: 'WhatsApp, SMS if it fails' },
   { value: 'whatsapp', label: 'WhatsApp only' },
 ];
+// Are app notifications reaching phones? Every notice is also sent as a push notification.
+function PushStatus() {
+  const c = useColors();
+  const s = useLoad(() => rpc('push_status'), []);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const d = s.data || {};
+  const test = async () => {
+    setBusy(true); setMsg('');
+    try { setMsg((await rpc('push_test')) ? 'Sent. It should appear on your phone within a minute.' : 'None of your phones is registered. Open the installed app on a phone, sign in and allow notifications.'); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  if (s.error) return null; // the update is not installed yet
+  return (
+    <Card style={{ marginBottom: space.sm }}>
+      <Text style={[type.bodyStrong, { color: c.text }]}>App notifications</Text>
+      <Muted style={{ marginTop: 4 }}>Free. Every notice also rings on the phones of families and staff who have the app.</Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
+        <StatTile label="Family phones reached" value={String(d.parent_phones ?? '—')} icon="cellphone" />
+        <StatTile label="Sent to phones (7 days)" value={String(d.sent_7d ?? '—')} icon="bell-ring-outline" tone="success" />
+        <StatTile label="Failed (7 days)" value={String(d.failed_7d ?? '—')} icon="bell-off-outline" tone={d.failed_7d ? 'danger' : 'primary'} />
+      </View>
+      {d.waiting > 0 && <InfoBanner tone="warning" message={`${d.waiting} notice${d.waiting === 1 ? ' is' : 's are'} waiting to be sent for more than 2 minutes. The sending service may not be running.`} />}
+      <Button small tone="secondary" icon="bell-check-outline" label="Send a test to my phone" loading={busy} onPress={test} style={{ alignSelf: 'flex-start', marginTop: 6 }} />
+      {!!msg && <Muted style={{ marginTop: 6 }}>{msg}</Muted>}
+    </Card>
+  );
+}
+
 function ParentChannels({ tools }) {
   const c = useColors();
   const a = useLoad(() => rpc('parent_channel_activity'), []);
@@ -501,6 +530,7 @@ function ParentChannels({ tools }) {
   return (
     <View style={{ marginTop: space.md }}>
       <ErrorBanner message={a.error || err} onRetry={a.reload} />
+      <PushStatus />
       <Card>
         <Text style={[type.bodyStrong, { color: c.text }]}>How parents get school messages</Text>
         <Muted style={{ marginTop: 4 }}>Fee reminders, receipts, absence alerts, results and notices that would go by SMS. WhatsApp messages are cheaper than SMS and parents can reply to the bot.</Muted>

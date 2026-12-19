@@ -33,7 +33,6 @@ import profileUpload from './profileUpload';
 import Screen from '../components/layout/Screen';
 import AppSettings from '../components/settings/AppSettings';
 import { notify, confirmAsync, initials } from '../utils/classroom';
-import { unregisterPushNotifications } from '../utils/pushNotifications';
 
 const RELATIONSHIPS = ['Father', 'Mother', 'Guardian', 'Sibling', 'Grandparent', 'Other'];
 
@@ -481,7 +480,6 @@ const Profile = ({ navigation }) => {
   const signOut = async () => {
     const ok = await confirmAsync('Sign out', 'Are you sure you want to sign out?', 'Sign out', true);
     if (!ok) return;
-    await unregisterPushNotifications();
     await signOutOfApp();
     if (Platform.OS === 'web') window.location.reload();
     else navigation.replace('SignIn');

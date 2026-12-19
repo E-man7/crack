@@ -25,6 +25,8 @@ export default function VerifyDocument({ route, code: initial }) {
       let r = await rpc('verify_document', { p_code: clean });
       // Not a finance document: maybe a boarding exeat / gate pass.
       if (!r?.found) { try { const p = await rpc('verify_pass', { p_code: clean }); if (p?.found) r = p; } catch { /* boarding not installed */ } }
+      // … or a leaving certificate / transcript.
+      if (!r?.found) { try { const p = await rpc('verify_certificate', { p_code: clean }); if (p?.found) r = p; } catch { /* not installed */ } }
       setRes(r);
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -34,7 +36,7 @@ export default function VerifyDocument({ route, code: initial }) {
   const good = res?.found && res.status === 'valid';
   const tone = !res ? null : good ? c.success : res.found ? c.warning : c.danger;
   return (
-    <FinPage title="Check a document" subtitle="Receipts, invoices, clearance certificates and exeat gate passes carry a code and QR. Enter the code to confirm it is genuine." maxWidth={620}>
+    <FinPage title="Check a document" subtitle="Receipts, invoices, clearance and leaving certificates, transcripts and exeat gate passes carry a code and QR. Enter the code to confirm it is genuine." maxWidth={620}>
       <Field label="Verification code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 7F3A9C21BE"
         style={{ marginTop: space.md }} onSubmitEditing={() => check()} />
       <Button label="Check" icon="shield-check-outline" onPress={() => check()} loading={busy} />
@@ -63,8 +65,9 @@ export default function VerifyDocument({ route, code: initial }) {
               {res.due_back && <KV label="Due back" value={new Date(res.due_back).toLocaleString()} strong />}
               {res.percent_paid != null && <KV label="Fees paid" value={`${res.percent_paid}%`} />}
               <KV label="Date" value={fmtDate(res.date)} />
+              {(res.lines || []).map(([k, v]) => <KV key={k} label={k} value={v} />)}
               {res.valid_until && <KV label="Valid until" value={fmtDate(res.valid_until)} />}
-              <Muted style={{ marginTop: 6 }}>Compare these details with the paper. If anything differs, contact the school's finance office.</Muted>
+              <Muted style={{ marginTop: 6 }}>Compare these details with the paper. If anything differs, contact the school.</Muted>
             </>
           )}
         </Card>

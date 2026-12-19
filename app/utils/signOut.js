@@ -7,8 +7,13 @@
 // signing out here doesn't sign the person out of their other devices.
 import supabase from '../supabase';
 import { clearQueryCache } from '../queryClient';
+import { unregisterPushNotifications } from '../../utils/pushNotifications';
+import { clearStaffToolsCache } from '../../components/school/lib';
 
 export async function signOutOfApp() {
+  // While still signed in: this phone stops getting this account's notices. Offline it must not hold up signing out.
+  await Promise.race([unregisterPushNotifications(), new Promise((r) => { setTimeout(r, 4000); })]);
+  clearStaffToolsCache();
   let failed = false;
   try {
     const { error } = await supabase.auth.signOut({ scope: 'local' });

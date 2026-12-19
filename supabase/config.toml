@@ -313,3 +313,7 @@ verify_jwt = false
 
 [functions.pay-donate]
 verify_jwt = false
+
+# Woken by the database with its own secret (x-push-secret), not a user login.
+[functions.push-send]
+verify_jwt = false

@@ -101,7 +101,7 @@ packagingOptions {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.6.8"
+        versionName "1.6.9"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -187,4 +187,14 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// Push notifications on Android need Firebase. Put the google-services.json of the Firebase app
+// "com.yourcompany.LTrack" in this folder (android/app). It is only used when it is for this package,
+// so a missing or wrong file doesn't break the build; push is just off.
+def firebaseFile = file('google-services.json')
+if (firebaseFile.exists() && firebaseFile.text.contains("\"${android.defaultConfig.applicationId}\"")) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.warn("android/app/google-services.json is missing or for another package: push notifications will be off in this build.")
 }

@@ -43,6 +43,12 @@ export default function SchoolHub({ navigation }) {
           hint="Fee items (Tuition, Bus, Uniform …) and what each class pays" onPress={() => go('FinBilling')} />}
         <HubTile icon="message-text-outline" label="Messages" onPress={() => go('SchMessages')}
           hint={tools.can_message ? 'Notices to parents or staff by app and SMS; templates; scheduling' : `Message parents of ${tools.class_teacher_of || 'your class'}; your inbox`} />
+        {(!!tools.tsc || tools.can_review_chat) && <HubTile icon="forum-outline" label="Chat with parents" tone="info" badge={tools.chat_unread || null}
+          hint={tools.tsc ? 'Private messages with parents of the learners you teach, with quiet hours' : 'Review reported conversations, set quiet hours'}
+          onPress={() => go('SchChat')} />}
+        <HubTile icon="account-clock-outline" label="Staff attendance & leave" tone="success" badge={tools.leave_waiting || null}
+          hint={tools.leave_waiting ? 'Leave requests are waiting for a decision' : tools.can_message ? 'Who is in today, leave requests, clock-in screen, report' : 'Clock in and out, ask for leave'}
+          onPress={() => go('SchStaff', tools.leave_waiting ? { tab: 'leave' } : undefined)} />
         <HubTile icon="bell-alert-outline" label="Attendance today" tone={absent ? 'danger' : 'success'} badge={absent || null}
           hint={`${absent} absent · ${notMarked} class${notMarked === 1 ? '' : 'es'} not marked. Parents are alerted automatically.`}
           onPress={() => go('SchMessages', { tab: 'alerts' })} />
@@ -52,6 +58,9 @@ export default function SchoolHub({ navigation }) {
           hint="Rate learners strand by strand, competencies and values, report cards, KEMIS export" onPress={() => go('SchCbe')} />}
         <HubTile icon="calendar-account-outline" label="Parent–teacher meetings" tone="info"
           hint={tools.can_message ? 'Families book a time; teachers call the next family on the day' : 'Meetings you host and your queue on the day'} onPress={() => go('SchMeetings')} />
+        <HubTile icon="soccer" label="Clubs & sports" hint="Sign-ups, teams, fixtures and results" onPress={() => go('SchClubs')} />
+        {tools.can_issue_certificates && <HubTile icon="certificate-outline" label="Certificates & transcripts" tone="info"
+          hint="Leaving certificates and transcripts with a QR code to check them" onPress={() => go('SchCertificates')} />}
         <HubTile icon="timetable" label={tools.can_manage_timetable ? 'Timetable & cover' : 'Timetable & my cover'} tone="info"
           hint={tools.can_manage_timetable ? 'Generate, edit by hand, lock lessons, arrange substitutes' : 'School timetable and cover lessons you have been given'}
           onPress={() => go('ScheduleManagement')} />

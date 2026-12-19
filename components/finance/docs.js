@@ -431,3 +431,38 @@ export function p9Html(data, school = {}) {
     <p class="muted small">Generated from School360 payroll. File the employee's return on iTax using these figures.</p></div>`;
   return wrap(`P9 ${data.year}`, (data.cards || []).map(card).join(''));
 }
+
+// ── Leaving certificate and transcript (cert_issue / cert_get) ───────────────────────────────
+const certFoot = (q) => `<div class="foot"><div><div class="sign">${esc(q.data.signed_by || 'Principal')}</div><div class="muted small">Signature &amp; school stamp</div></div>
+    <div class="qr">${qrSvg(verifyLink(q.verify_code))}</div></div>
+    <p class="muted small">Certificate no. <b>${esc(q.serial)}</b> · Issued ${esc(fmtDate(q.issued_at))} · To check it is genuine, scan the QR code or enter <b>${esc(q.verify_code)}</b> in School360 → Check a document.</p>`;
+const certVoid = (q) => (q.status === 'void' ? '<div class="stamp void">CANCELLED</div>' : '');
+const certRows = (rows) => rows.filter(([, v]) => v != null && v !== '').map(([k, v]) => `<tr><td style="width:38%"><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('');
+const certGender = (g) => ({ M: 'Male', F: 'Female' }[String(g || '').trim().toUpperCase()] || g);
+
+export function leavingCertificateHtml(q) {
+  const d = q.data || {};
+  return wrap(`Leaving certificate ${q.serial}`, `<div class="doc">${certVoid(q)}<div class="cert" style="text-align:left">${header(q.school || {})}
+    <div style="text-align:center"><h1>School leaving certificate</h1><div class="muted">No. ${esc(q.serial)}</div>
+    <p>This is to certify that</p><div class="name">${esc(d.name)}</div><p>was a learner at this school.</p></div>
+    <table><tbody>${certRows([
+    ['Admission number', d.adm_no], ['UPI number', d.upi], ['Assessment number', d.assessment_no], ['Gender', certGender(d.gender)], ['Date of birth', d.date_of_birth && fmtDate(d.date_of_birth)],
+    ['Date of admission', d.admitted_on && fmtDate(d.admitted_on)], ['Class on admission', d.admitted_class], ['Date of leaving', fmtDate(d.left_on)], ['Class on leaving', d.left_class],
+    ['Reason for leaving', d.reason], ['Academic ability', d.ability], ['Conduct', d.conduct], ['Clubs, sports and posts held', d.activities], ['Remarks', d.remarks],
+  ])}</tbody></table>${certFoot(q)}</div></div>`);
+}
+
+export function transcriptHtml(q) {
+  const d = q.data || {};
+  const when = (e) => [e.term, e.academic_year].filter(Boolean).join(' ');
+  const exams = (d.exams || []).map((e) => `<h2>${esc(e.name)}${when(e) ? ` · ${esc(when(e))}` : ''}${e.class ? ` · ${esc(e.class)}` : ''}</h2>
+    <table style="page-break-inside:avoid"><thead><tr><th>Subject</th><th class="n">Score${e.out_of ? ` / ${esc(e.out_of)}` : ''}</th><th>Grade</th></tr></thead><tbody>
+    ${(e.subjects || []).map((s) => `<tr><td>${esc(s.subject)}</td><td class="n">${s.absent ? 'Absent' : esc(s.score ?? '')}</td><td>${esc(s.grade || '')}</td></tr>`).join('')}
+    <tr class="total"><td>Mean</td><td class="n">${e.mean_pct == null ? '' : `${esc(Number(e.mean_pct).toFixed(1))}%`}</td><td>${esc(e.mean_grade || '')}</td></tr></tbody></table>`).join('');
+  const cbe = (d.cbe || []).map((t) => `<h2>CBE assessment · ${esc(when(t))}</h2><table style="page-break-inside:avoid"><thead><tr><th>Learning area</th><th>Level</th></tr></thead><tbody>
+    ${(t.areas || []).map((a) => `<tr><td>${esc(a.area)}</td><td>${esc([a.code, a.level].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>`).join('');
+  return wrap(`Transcript ${q.serial}`, `<div class="doc">${certVoid(q)}${header(q.school || {})}
+    <div class="title"><h1>Academic transcript</h1><div class="muted">No. <b>${esc(q.serial)}</b></div></div>
+    <table><tbody>${certRows([['Name', d.name], ['Admission number', d.adm_no], ['UPI number', d.upi], ['Assessment number', d.assessment_no], ['Date of birth', d.date_of_birth && fmtDate(d.date_of_birth)], ['Class', d.class]])}</tbody></table>
+    ${exams}${cbe}${d.remarks ? `<h2>Remarks</h2><p>${esc(d.remarks)}</p>` : ''}${certFoot(q)}</div>`);
+}

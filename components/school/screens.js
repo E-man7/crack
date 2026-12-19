@@ -14,6 +14,10 @@ import Campuses from './Campuses';
 import Group from './Group';
 import CbeHome from './Cbe';
 import MeetingsHome, { MeetingDetail } from './Meetings';
+import StaffChat from './Chat';
+import StaffAttendance from './StaffAttendance';
+import ClubsHome, { ClubDetail } from './Clubs';
+import CertificatesHome from './Certificates';
 import GivingHome from './Giving';
 import Billing, { PlatformConsole } from './Billing';
 import LibraryHome, { LibBorrower, LibCatalogue, LibClassSet } from './Library';
@@ -51,6 +55,11 @@ const SCREENS = [
   ['SchCbe', 'CBE assessment', CbeHome],
   ['SchMeetings', 'Parent–teacher meetings', MeetingsHome],
   ['SchMeeting', 'Meeting', MeetingDetail],
+  ['SchChat', 'Chat with parents', StaffChat],
+  ['SchStaff', 'Staff attendance & leave', StaffAttendance],
+  ['SchClubs', 'Clubs & sports', ClubsHome],
+  ['SchClub', 'Club', ClubDetail],
+  ['SchCertificates', 'Certificates & transcripts', CertificatesHome],
   ['SchGiving', 'Fundraising & alumni', GivingHome],
   ['SchBilling', 'School360 plan', Billing],
   ['SchPlatform', 'School360 console', PlatformConsole],

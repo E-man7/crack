@@ -387,6 +387,8 @@ const MainTabs = ({ navigation }) => {
         { key: 'admin', label: adminPanelLabel, icon: 'shield-account', iconColor: '#ef4444', hidden: !isAdmin, onPress: openAdminPanel },
         { key: 'term', label: 'My Term', icon: 'calendar-month', iconColor: '#10b981', onPress: () => navigation.navigate('MyTerm') },
         { key: 'timetable', label: 'Timetable', icon: 'timetable', iconColor: '#0984e3', onPress: () => navigation.navigate('Timetable') },
+        { key: 'clock', label: 'Clock in & leave', icon: 'account-clock-outline', iconColor: '#10b981', onPress: () => navigation.navigate('SchStaff') },
+        { key: 'chat', label: 'Chat with parents', icon: 'forum-outline', iconColor: '#0984e3', onPress: () => navigation.navigate('SchChat') },
         { key: 'school', label: 'School: forms, exams, messages, bus, AI', icon: 'school-outline', iconColor: '#037f8c', onPress: () => navigation.navigate('SchHub') },
         { key: 'theme', label: isDarkMode ? 'Light Mode' : 'Dark Mode', icon: isDarkMode ? 'weather-sunny' : 'weather-night', iconColor: isDarkMode ? '#f59e0b' : '#6366f1', onPress: toggleTheme },
         { key: 'signout', label: 'Sign Out', icon: 'logout', danger: true, onPress: handleLogout },
@@ -537,6 +539,13 @@ const MainTabs = ({ navigation }) => {
                 />
                 <Text style={styles.menuText}>Timetable</Text>
               </TouchableOpacity>
+
+              {[['Clock in & leave', 'account-clock-outline', 'SchStaff'], ['Chat with parents', 'forum-outline', 'SchChat']].map(([label, icon, screen]) => (
+                <TouchableOpacity key={screen} style={styles.menuItem} activeOpacity={0.7} onPress={() => { setModalVisible(false); navigation.navigate(screen); }}>
+                  <Icon name={icon} size={20} color="#037f8c" style={styles.menuIcon} />
+                  <Text style={styles.menuText}>{label}</Text>
+                </TouchableOpacity>
+              ))}
 
               {/* Exams (marks entry, analysis), messages to parents, boarding */}
               <TouchableOpacity
